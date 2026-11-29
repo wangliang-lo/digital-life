@@ -66,6 +66,36 @@ def _jieba():
     return _JIEBA
 
 
+
+_DATE_IN_RECALL = re.compile(
+    r"(?<![0-9〇零一二三四五六七八九十])(?:([0-9〇零一二三四五六七八九]{4})年)?"
+    r"([0-9一二三四五六七八九十]{1,3})月([0-9一二三四五六七八九十]{1,3})[日号]"
+)
+
+
+def _quoted_turn_date_matches(query: str, folder_date: str) -> bool:
+    """Disambiguate verbatim turns only when the question names a single calendar date."""
+    dates = list(_DATE_IN_RECALL.finditer(query))
+    if len(dates) != 1:
+        return False
+    year, month, day = dates[0].groups()
+    digits = str.maketrans("〇零一二三四五六七八九", "00123456789")
+
+    def number(part: str) -> int:
+        part = part.translate(digits)
+        if "十" in part:
+            tens, units = part.split("十")
+            return int(tens or "1") * 10 + int(units or "0")
+        return int(part)
+
+    try:
+        recorded = datetime.fromisoformat(folder_date[:10])
+        return ((not year or number(year) == recorded.year)
+                and number(month) == recorded.month and number(day) == recorded.day)
+    except ValueError:
+        return False
+
+
 def content_tokens(text: str) -> list[str]:
     """从一句话里取真正有信息量的词。
 
@@ -1020,6 +1050,28 @@ class LibraryMemory:
         keyword_score = 0.0
         if q and q in haystack:
             keyword_score += 20.0
+        elif deep and status == "detail" and q:
+            # A recall question can quote an entire short turn inside a longer
+            # sentence. Tokenization alone loses distinctions between numbered labels.
+            for line in str(row["content"]).splitlines():
+                speaker, sep, utterance = line.partition("：")
+                utterance = utterance.strip()
+                if not sep or speaker not in ("用户说", "对方", "我回答", "她", "爸爸说"):
+                    continue
+                if not 3 <= len(utterance) <= len(q) or utterance not in q:
+                    continue
+                # A quoted number must be complete (e.g. a label ending in 2 versus 20).
+                pattern = re.escape(utterance)
+                if utterance[0].isdigit():
+                    pattern = r"(?<!\d)" + pattern
+                if utterance[-1].isdigit():
+                    pattern += r"(?!\d)"
+                if re.search(pattern, q):
+                    keyword_score += 20.0
+                    if _quoted_turn_date_matches(q, str(row["folder_date"])):
+                        # The exact event date is a second literal match.
+                        keyword_score += 20.0
+                    break
         matched_spans: set[int] = set()
         df_map = getattr(self, "_token_df", None) or {}
         total_docs = getattr(self, "_token_total", 0) or 0

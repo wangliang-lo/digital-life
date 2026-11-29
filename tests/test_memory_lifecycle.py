@@ -29,6 +29,16 @@ GUEST = "conv:test-guest"
 
 
 class MemoryLifecycleTest(unittest.TestCase):
+    def test_dated_quote_distinguishes_repeated_turns(self) -> None:
+        for date in ("2026-10-30", "2026-10-31"):
+            self.lib.add_book(content="她：收好蓝色卡片", summary="整理物品", emotion_tag="平静",
+                              folder_date=date, folder_user="测试员", folder_event="日常",
+                              mv=50, now=self.now)
+        for day, expected in (("三十一", "2026-10-31"), ("三十", "2026-10-30")):
+            result = self.lib.retrieve(f"十月{day}日你说“收好蓝色卡片”，之后呢？",
+                                       impulse=0, deep=True, roll=0, now=self.now)
+            self.assertEqual(result.hits[0].folder_date, expected)
+
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.db = str(Path(self.tmp.name) / "test.db")
