@@ -67,6 +67,47 @@ def _jieba():
 
 
 
+_QUOTED_QUESTION = re.compile(r'“([^”\n]{2,100})”|「([^」\n]{2,100})」|"([^"\n]{2,100})"')
+
+
+def _attribution_bonus(query: str, content: str) -> float:
+    """Prefer a labeled turn supporting the attribution asked about in a quoted question."""
+    quotes = list(_QUOTED_QUESTION.finditer(query))
+    if len(quotes) != 1:
+        return 0.0
+    quote = quotes[0]
+    words = next(value for value in quote.groups() if value is not None)
+    question = query[:quote.start()] + query[quote.end():]
+    if any(word in question for word in ("不是", "并非", "没有", "还是", "并未")):
+        return 0.0
+    reporting = "转述" in question
+    for line in content.splitlines():
+        label, sep, body = line.partition("：")
+        if not sep:
+            continue
+        label, body = label.strip(), body.strip()
+        actor = label.removesuffix("说")
+        if label in ("她", "我回答"):
+            actor = "你"
+        elif label in ("对方", "用户说"):
+            actor = "对方"
+        elif not label.endswith("说") or not re.fullmatch(r"[一-龥]{1,8}", actor):
+            continue
+        if reporting:
+            # Attribute the report to the outer speaker, never to the quoted source.
+            nested = re.fullmatch(r"([一-龥]{1,8}?)(?:说|讲)[：:]?[“「](.+)[”」][。！？]?", body)
+            if nested and not nested[1].endswith(("没", "没有", "未", "不")) and nested[2] == words and any(
+                subject + verb in question for subject in (actor, "谁")
+                for verb in ("转述", "向你转述", "跟你转述")
+            ):
+                return 40.0
+        elif body.strip("“”「」") == words and any(
+            actor + verb in question for verb in ("亲口说", "当时说", "回答", "回复")
+        ):
+            return 40.0
+    return 0.0
+
+
 _DATE_IN_RECALL = re.compile(
     r"(?<![0-9〇零一二三四五六七八九十])(?:([0-9〇零一二三四五六七八九]{4})年)?"
     r"([0-9一二三四五六七八九十]{1,3})月([0-9一二三四五六七八九十]{1,3})[日号]"
@@ -196,12 +237,14 @@ class RetrievalHit:
         prefix = "(翻旧账) " if mood_congruent else ""
         stamp = relative_time_label(self.created_at, now)
         stamp_prefix = f"[{stamp}] " if stamp else ""
+        # Summary-only evidence can establish the gist, but cannot support a verbatim quote.
+        gist = "（只记得大意，原话已忘）" if self.status == "summary" else ""
         if self.fallback and self.status != "ghost":
             # 兜底补位的"最近的事"：标清楚，免得她把它当成对方问的那段回忆。
             label = "[最近的事·未必相关]"
             if self.deep and self.status == "detail" and self.content:
                 return f"{prefix}- {stamp_prefix}{label} {self.content}"
-            return f"{prefix}- {stamp_prefix}{label} {self.summary or '（只有一点模糊的印象）'}"
+            return f"{prefix}- {stamp_prefix}{label} {gist}{self.summary or '（只有一点模糊的印象）'}"
         if self.status == "ghost":
             if self.ghost_hits > 3:
                 return (
@@ -215,7 +258,7 @@ class RetrievalHit:
         if self.deep and self.status == "detail" and self.content:
             return f"{prefix}- {stamp_prefix}[细节] {self.content}"
         if self.summary:
-            return f"{prefix}- {stamp_prefix}[书皮] {self.summary}"
+            return f"{prefix}- {stamp_prefix}[书皮] {gist}{self.summary}"
         return f"{prefix}- {stamp_prefix}[余温] 只记得当时有一点{self.emotion_tag}。"
 
     def to_dict(self) -> dict[str, Any]:
@@ -1072,6 +1115,8 @@ class LibraryMemory:
                         # The exact event date is a second literal match.
                         keyword_score += 20.0
                     break
+        if deep and status == "detail" and any(mark in q for mark in ('“', '「', '"')):
+            keyword_score = max(keyword_score, _attribution_bonus(q, str(row["content"])))
         matched_spans: set[int] = set()
         df_map = getattr(self, "_token_df", None) or {}
         total_docs = getattr(self, "_token_total", 0) or 0

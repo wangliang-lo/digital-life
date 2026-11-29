@@ -22,13 +22,41 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from config import DECAY_IDLE_DAYS, GHOST_TTL_DAYS  # noqa: E402
-from memory import LibraryMemory  # noqa: E402
+from memory import LibraryMemory, RetrievalHit, _attribution_bonus  # noqa: E402
 
 OWNER = "conv:test-owner"
 GUEST = "conv:test-guest"
 
 
 class MemoryLifecycleTest(unittest.TestCase):
+    def test_report_does_not_establish_a_direct_quote(self) -> None:
+        self.assertEqual(_attribution_bonus("小周亲口说“雨伞在门口”是哪段？",
+                                            "小林说：小周说：“雨伞在门口”"), 0)
+        self.assertEqual(_attribution_bonus("小林亲口说“雨伞在门口”是哪段？",
+                                            "对方：雨伞在门口"), 0)
+
+    def test_forgotten_text_in_evidence(self) -> None:
+        hit = RetrievalHit(book_id=1, summary="提到雨伞", content="", emotion_tag="平静",
+                           status="summary", mv=15, score=1, folder_date="", folder_user="",
+                           folder_event="", deep=True)
+        for fallback in (False, True):
+            hit.fallback = fallback
+            self.assertIn("只记得大意，原话已忘", hit.prompt_line())
+        hit.status = "ghost"
+        self.assertNotIn(hit.summary, hit.prompt_line())
+
+    def test_quoted_speaker_and_reporter(self) -> None:
+        turns = ["她：雨伞在门口", "小林说：雨伞在门口", "小林说：小周说：“雨伞在门口”"]
+        for i, turn in enumerate(turns):
+            self.lib.add_book(content=turn, summary=f"记录{i}", emotion_tag="平静",
+                              folder_date="2026-10-30", folder_user="同一联系人", folder_event="日常",
+                              mv=50, now=self.now)
+        for question, expected in [("谁转述了“雨伞在门口”？", turns[2]),
+                                   ("小林亲口说“雨伞在门口”是哪段？", turns[1]),
+                                   ("你回答“雨伞在门口”是哪段？", turns[0])]:
+            result = self.lib.retrieve(question, impulse=0, deep=True, roll=0, now=self.now)
+            self.assertIn(expected, result.hits[0].prompt_line())
+
     def test_dated_quote_distinguishes_repeated_turns(self) -> None:
         for date in ("2026-10-30", "2026-10-31"):
             self.lib.add_book(content="她：收好蓝色卡片", summary="整理物品", emotion_tag="平静",
