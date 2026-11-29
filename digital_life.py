@@ -2165,6 +2165,7 @@ class DigitalLifeV2:
             self.external.start_background()
         self.city = self.external.city
 
+        self._pending_quote = None
         self.history_times = []
         self._state_lock = threading.RLock()
         self.library = LibraryMemory(
@@ -2575,20 +2576,12 @@ class DigitalLifeV2:
     ) -> RetrievalResult:
         value = self.emotion.impulse if impulse is None else impulse
         need_deep = self._needs_deep(query) if deep is None else bool(deep)
-        # 2026-11-24：把三维情绪状态传给检索层（joy, impulse, hurt）。
-        # 注意顺序是 (joy, impulse, hurt)——别跟 EmotionEngine 的属性顺序混。
-        mood = None
-        try:
-            mood = (float(self.emotion.joy), float(self.emotion.impulse), float(self.emotion.hurt))
-        except Exception:  # noqa: BLE001
-            mood = None
         result = self.library.retrieve(
             query=query,
             impulse=value,
             now=self.now(),
             deep=need_deep,
             roll=roll,
-            mood_state=mood,
         )
         # 幽灵记忆的情绪残留：前 3 次命中带来 +2 Hurt；第 4 次起麻木，不再反哺
         if result.hurt_feedback:
@@ -3897,6 +3890,43 @@ class DigitalLifeV2:
             pass
         return feeling
 
+    def _quote_response(self, question, speaker, retrieval, previous):
+        if previous and self.history:
+            owner, prompt, choices, transcripts = previous
+            if owner == speaker and self.history[-1] == {"role": "assistant", "content": prompt}:
+                selection = question.strip(" 。，！？?!")
+                ordinal = {"第一句": 0, "第二句": 1, "前者": 0, "后者": 1, "第一条": 0, "第二条": 1}
+                if selection in ordinal:
+                    index = ordinal[selection]
+                else:
+                    clue = re.sub(r"(?:的)?那(?:个|句|条|次)$", "", selection)
+                    matches = [i for i, (_, words) in enumerate(choices) if len(clue) >= 2 and clue in words]
+                    index = matches[0] if len(matches) == 1 else None
+                if index is not None:
+                    book_id, words = choices[index]
+                    row = self.library.get_book(book_id)
+                    if (row and row["status"] == "detail" and row["folder_user"] == speaker
+                            and row["content"].strip() == transcripts[book_id]):
+                        return f"「{words}」"
+        choices = retrieval.quote_choices(question, speaker)
+        if len(choices) == 1:
+            return f"「{choices[0][1]}」"
+        if len(choices) == 2:
+            # Keep a short literal excerpt that distinguishes each option.
+            labels = []
+            for i, (_, words) in enumerate(choices):
+                parts = re.split(r"[，。！？；]", words)
+                label = next((part for part in parts if part and part not in choices[1-i][1]), "")
+                if not label or len(label) > 24 or "「" in label or "」" in label:
+                    return ""
+                labels.append(label)
+            prompt = f"你指的是第一句「{labels[0]}」，还是第二句「{labels[1]}」？"
+            ids = {book_id for book_id, _ in choices}
+            transcripts = {hit.book_id: hit.content.strip() for hit in retrieval.hits if hit.book_id in ids}
+            self._pending_quote = (speaker, prompt, choices, transcripts)
+            return prompt
+        return ""
+
     def chat(
         self,
         user_text: str,
@@ -4133,10 +4163,12 @@ class DigitalLifeV2:
                     memory_control = parse_text_memory_control(safe_reply)
                 reply = strip_control_tags(safe_reply)
 
-        if source == "llm" and not safety_blocked and not self.trauma_active:
-            quotation = retrieval.direct_quote(text, getattr(self, "current_speaker", "") or user)
-            if quotation:
-                reply, safety_blocked = self._enforce_constitution(f"「{quotation}」")
+        previous_quote, self._pending_quote = self._pending_quote, None
+        if source == "llm" and not safety_blocked and not self.trauma_active and not privacy_names:
+            quote_reply = self._quote_response(text, getattr(self, "current_speaker", "") or user,
+                                              retrieval, previous_quote)
+            if quote_reply:
+                reply, safety_blocked = self._enforce_constitution(quote_reply)
 
         if not reply and self.offline_llm:
             reply = self._local_reply(retrieval)

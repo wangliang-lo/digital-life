@@ -234,6 +234,23 @@ class RetrievalHit:
 
     content_truncated: bool = False
 
+    def complete_turn(self, topic: str, pronoun: str, speaker: str) -> str:
+        if (not speaker or self.folder_user != speaker or self.status != "detail" or not self.deep
+                or self.fallback or self.content_truncated or getattr(self, "assoc", False)):
+            return ""
+        lines = self.content.strip().splitlines()
+        if len(lines) != 1:
+            return ""
+        label, sep, words = lines[0].partition("：")
+        allowed = ("她", "我回答") if pronoun == "你" else ("用户说", "对方", speaker + "说")
+        if not sep or label not in allowed or topic not in words:
+            return ""
+        # Limit automatic quoting to plain, visibly complete direct speech.
+        if (not words.endswith(("。", "！", "？")) or
+                re.search(r"说|转述|提过|听闻|据称|告诉|表示|[：:“”「」【】<>\[\]…]|\.{3}", words)):
+            return ""
+        return words
+
     def quote_evidence(self) -> str:
         """Describe a single labeled transcript turn without inferring a person's identity."""
         if self.status != "detail" or self.fallback or not self.deep:
@@ -309,27 +326,22 @@ class RetrievalResult:
     suppressed_skipped: int = 0
     hurt_feedback: float = 0.0
 
-    def direct_quote(self, question: str, speaker: str) -> str:
-        """Extract one complete turn for an explicit topic-and-speaker lookup."""
+    def quote_choices(self, question: str, speaker: str) -> list[tuple[int, str]]:
+        """Resolve explicit quote questions only when all primary hits support them."""
         match = re.fullmatch(r"(?:上次|那天)说到([一-龥A-Za-z0-9]{2,16})[，,]([我你])当时的原话是什么[？?]?", question.strip())
-        if not match or len(self.hits) != 1:
-            return ""
-        hit = self.hits[0]
-        if (not speaker or hit.folder_user != speaker or hit.status != "detail" or not hit.deep
-                or hit.fallback or hit.content_truncated or getattr(hit, "assoc", False)):
-            return ""
-        lines = hit.content.strip().splitlines()
-        if len(lines) != 1:
-            return ""
-        label, sep, words = lines[0].partition("：")
-        allowed = ("她", "我回答") if match[2] == "你" else ("用户说", "对方", speaker + "说")
-        if not sep or label not in allowed or match[1] not in words:
-            return ""
-        # Limit automatic quoting to plain, visibly complete direct speech.
-        if (not words.endswith(("。", "！", "？")) or
-                re.search(r"说|转述|提过|听闻|据称|告诉|表示|[：:“”「」【】<>\[\]…]|\.{3}", words)):
-            return ""
-        return words
+        primary = [hit for hit in self.hits if not hit.fallback and not getattr(hit, "assoc", False)]
+        if not match or not 1 <= len(primary) <= 2:
+            return []
+        choices = [(hit.book_id, hit.complete_turn(match[1], match[2], speaker)) for hit in primary]
+        if not all(words for _, words in choices):
+            return []
+        if len(choices) == 2 and choices[0][1] == choices[1][1]:
+            return []
+        return choices
+
+    def direct_quote(self, question: str, speaker: str) -> str:
+        choices = self.quote_choices(question, speaker)
+        return choices[0][1] if len(choices) == 1 else ""
 
     @property
     def has_ghost(self) -> bool:
