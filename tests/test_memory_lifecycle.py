@@ -22,13 +22,31 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from config import DECAY_IDLE_DAYS, GHOST_TTL_DAYS  # noqa: E402
-from memory import LibraryMemory, RetrievalHit, _attribution_bonus  # noqa: E402
+from memory import LibraryMemory, RetrievalHit, RetrievalResult, _attribution_bonus  # noqa: E402
 
 OWNER = "conv:test-owner"
 GUEST = "conv:test-guest"
 
 
 class MemoryLifecycleTest(unittest.TestCase):
+    def test_direct_quote_requires_one_matching_intact_turn(self) -> None:
+        question = "上次说到纸盒，我当时的原话是什么？"
+        hit = RetrievalHit(1, "", "对方：把纸盒留在窗边。", "平静", "detail", 50, 1,
+                           "", "测试员", "", deep=True)
+        result = RetrievalResult([hit], True, 0, 1, 0, "")
+        self.assertEqual(result.direct_quote(question, "测试员"), "把纸盒留在窗边。")
+        self.assertFalse(result.direct_quote(question, "另一位"))
+        self.assertFalse(result.direct_quote(question.replace("纸盒", "茶杯"), "测试员"))
+        self.assertFalse(result.direct_quote(question.replace("我当时", "你当时"), "测试员"))
+        result.hits.append(hit)
+        self.assertFalse(result.direct_quote(question, "测试员"))
+        result.hits.pop()
+        hit.content = "对方：邻居说纸盒在窗边。"
+        self.assertFalse(result.direct_quote(question, "测试员"))
+        hit.content = "对方：把纸盒留在窗边。"
+        hit.content_truncated = True
+        self.assertFalse(result.direct_quote(question, "测试员"))
+
     def test_verbatim_evidence_keeps_speaker_and_marks_a_cut(self) -> None:
         hit = RetrievalHit(1, "收放方式", "对方：放到北边。", "平静", "detail", 50, 1,
                            "", "测试员", "", deep=True)

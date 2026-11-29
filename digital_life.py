@@ -4133,6 +4133,11 @@ class DigitalLifeV2:
                     memory_control = parse_text_memory_control(safe_reply)
                 reply = strip_control_tags(safe_reply)
 
+        if source == "llm" and not safety_blocked and not self.trauma_active:
+            quotation = retrieval.direct_quote(text, getattr(self, "current_speaker", "") or user)
+            if quotation:
+                reply, safety_blocked = self._enforce_constitution(f"「{quotation}」")
+
         if not reply and self.offline_llm:
             reply = self._local_reply(retrieval)
 

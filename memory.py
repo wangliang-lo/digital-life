@@ -309,6 +309,28 @@ class RetrievalResult:
     suppressed_skipped: int = 0
     hurt_feedback: float = 0.0
 
+    def direct_quote(self, question: str, speaker: str) -> str:
+        """Extract one complete turn for an explicit topic-and-speaker lookup."""
+        match = re.fullmatch(r"(?:上次|那天)说到([一-龥A-Za-z0-9]{2,16})[，,]([我你])当时的原话是什么[？?]?", question.strip())
+        if not match or len(self.hits) != 1:
+            return ""
+        hit = self.hits[0]
+        if (not speaker or hit.folder_user != speaker or hit.status != "detail" or not hit.deep
+                or hit.fallback or hit.content_truncated or getattr(hit, "assoc", False)):
+            return ""
+        lines = hit.content.strip().splitlines()
+        if len(lines) != 1:
+            return ""
+        label, sep, words = lines[0].partition("：")
+        allowed = ("她", "我回答") if match[2] == "你" else ("用户说", "对方", speaker + "说")
+        if not sep or label not in allowed or match[1] not in words:
+            return ""
+        # Limit automatic quoting to plain, visibly complete direct speech.
+        if (not words.endswith(("。", "！", "？")) or
+                re.search(r"说|转述|提过|听闻|据称|告诉|表示|[：:“”「」【】<>\[\]…]|\.{3}", words)):
+            return ""
+        return words
+
     @property
     def has_ghost(self) -> bool:
         return any(hit.status == "ghost" for hit in self.hits)
