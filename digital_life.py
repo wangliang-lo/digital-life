@@ -530,11 +530,25 @@ def parse_memory_control(text: str) -> tuple[dict[str, Any] | None, str | None]:
 THOUGHT_PATTERN = re.compile(r"\[THOUGHT[:：](.*?)\]", re.S)
 THOUGHT_BARE_PATTERN = re.compile(r"\[THOUGHT\s*\]", re.I)
 THOUGHT_TAG_ONLY_PATTERN = re.compile(r"\[THOUGHT[:：]?", re.I)
+# 冒号后只用横向空白（空格/制表符），避免 \s 把换行或 \r\n 一并吃掉。
+_THOUGHT_HWS = r"[^\S\r\n]"
 # 2026-11-08：她有时不写方括号，直接来一句「THOUGHT: 他把我刚说的话原样发回来了…」，
-# 那种会整段漏进气泡和信道。这一行（到空行/下个标签为止）当独白处理。
+# 那种会整段漏进气泡和信道。只把这一行当独白；下一行起视为对对方说的话。
+# 2026-11-29：以前用 [\s\S]*? 吃到空行或文末，HUMAN_RULES 要求的「独白后紧接着说话」
+# 会被整段收进 thought，最终 reply 变成空字符串。
 THOUGHT_BARE_LINE_PATTERN = re.compile(
-    r"(?m)^\s*(?:THOUGHT|思考|内心独白)\s*[:：]\s*([\s\S]*?)(?=\n\s*\n|\Z)"
+    rf"(?m)^{_THOUGHT_HWS}*(?:THOUGHT|思考|内心独白){_THOUGHT_HWS}*[:：]{_THOUGHT_HWS}*([^\r\n]*)"
 )
+_THOUGHT_OPEN = re.compile(r"[\[［【]\s*THOUGHT\s*[:：]", re.I)
+# 项目支持的真实标签名：复用 strip_control_tags 的白名单 + CONTROL_TAGS + [SKIP] 中文别名。
+# 必须是完整标签名，且后面紧跟合法分隔符（可选横向空白 + : / ： / ] / ］ / 】）。
+# 否则 【不回复笔记】 会因为前缀「不回」、[STICKER草稿] 会因为前缀 STICKER 被误当成标签。
+_PROJECT_TAG_OPEN = re.compile(
+    r"[\[［【]\s*([A-Za-z_][A-Za-z0-9_]*|看图|不回|不接)"
+    r"(?:[^\S\r\n]*[:：\]］】])",
+    re.I,
+)
+_THOUGHT_MAX_LEN = 500
 # 漏出来的第三人称自我分析（不是台词，不能发）
 THIRD_PERSON_LEAK = re.compile(r"(对方|用户|他问|她问|可以讲出来|可以说出来|我应该回)")
 SOLVER_MESSAGE_PATTERN = re.compile(r"\[SOLVER_MESSAGE[:：]\s*(.*?)\]", re.S)
@@ -688,37 +702,136 @@ def extract_retrieve(text: str) -> tuple[str, str]:
         return value, ""
     return value.replace(match.group(0), ""), match.group(1).strip()
 
+def _is_project_tag_name(name: str) -> bool:
+    """是否为仓库已定义的控制/动作标签名（不是普通 【备注】 / [草稿]）。"""
+    value = str(name or "").strip()
+    if not value:
+        return False
+    if _KEEP_TAG_PATTERN.match(value):
+        return True
+    if value.upper() in {tag.upper() for tag in CONTROL_TAGS}:
+        return True
+    return value in ("不回", "不接")
+
+
+def _project_tag_starts_at(text: str, index: int) -> bool:
+    """完整标签名 + 合法分隔符才算项目标签；前缀或貌似标签不算。"""
+    match = _PROJECT_TAG_OPEN.match(text, index)
+    return bool(match and _is_project_tag_name(match.group(1)))
+
+
+def _scan_thought_payload(payload: str) -> tuple[str, str] | None:
+    """扫描独白载荷：找到外层闭合符则返回 (独白, 闭合符之后的文本)。
+
+    普通 【备注】 / [草稿] 只改变括号深度，不会提前结束。
+    遇到项目支持的真实标签则返回 None（不能借走那个标签的闭合符）。
+    """
+    depth = 0
+    index = 0
+    while index < len(payload):
+        if _project_tag_starts_at(payload, index):
+            return None
+        char = payload[index]
+        if char in "]］】":
+            if depth:
+                depth -= 1
+                index += 1
+                continue
+            thought = payload[:index].strip()[:_THOUGHT_MAX_LEN]
+            return thought, payload[index + 1:]
+        if char in "[［【":
+            depth += 1
+        index += 1
+    return None
+
+
+def _first_line_tag_index(line: str) -> int | None:
+    index = 0
+    while index < len(line):
+        if _project_tag_starts_at(line, index):
+            return index
+        index += 1
+    return None
+
+
+def _take_bracketed_thought(value: str, opened: re.Match[str]) -> tuple[str, str]:
+    """从一处 [THOUGHT: 起，返回 (独白, 去掉这段独白标签后的文本)。
+
+    已闭合的独白可以跨行；其中的普通 【备注】、[草稿] 要留到真正的外层闭合符。
+    未闭合时若同一行出现真实控制标签，独白在标签前结束，把标签让出来。
+    既无闭合符也无同行标签边界时：开头那一行归入独白，下一行起恢复为正文
+    （格式损坏时的恢复策略，也包括控制标签出现在后续行的情况）。
+    """
+    start = opened.start()
+    payload = value[opened.end():]
+    first, sep, rest = payload.partition("\n")
+    tag_at = _first_line_tag_index(first)
+    closed_first = _scan_thought_payload(first)
+    if tag_at is not None:
+        closer_at = None
+        if closed_first is not None:
+            closer_at = len(first) - len(closed_first[1]) - 1
+        if closer_at is None or tag_at <= closer_at:
+            thought = first[:tag_at].replace("\r", "").strip()[:_THOUGHT_MAX_LEN]
+            leftover = first[tag_at:] + (("\n" + rest) if sep else "")
+            return thought, value[:start] + leftover
+    if closed_first is not None:
+        thought, after = closed_first
+        leftover = after.lstrip("\r") + (("\n" + rest) if sep else "")
+        return thought, value[:start] + leftover
+    # 第一行没有闭合：只有后续行能找到外层闭合、且中间没有真实控制标签时，才收成跨行独白。
+    if sep:
+        closed_all = _scan_thought_payload(payload)
+        if closed_all is not None:
+            thought, after = closed_all
+            return thought, value[:start] + after
+    # 格式损坏、没有明确边界：独白只收开头行，下一行视为可见正文。
+    thought = first.replace("\r", "").strip()[:_THOUGHT_MAX_LEN]
+    return thought, value[:start] + (rest if sep else "")
+
+
 def extract_thought(text: str) -> tuple[str, str]:
-    """取出内心独白并从正文移除。"""
+    """取出内心独白并从正文移除。一条输出里可以有多段独白，按出现顺序合并。"""
     value = str(text or "")
-    thought = ""
-    # 先处理没有方括号的「THOUGHT: …」（她 2026-11-08 写过一次）
-    bare = THOUGHT_BARE_LINE_PATTERN.search(value)
-    if bare:
-        thought = bare.group(1).strip()[:500]
-        value = (value[: bare.start()] + value[bare.end():]).strip()
-    match = THOUGHT_PATTERN.search(value)
-    if match:
-        thought = match.group(1).strip()[:500]
-        value = value.replace(match.group(0), "")
-    else:
-        # 2026-11-02：她有时写 [THOUGHT: ...］（全角）或者干脆没闭合，
-        # 只认 ASCII 的 ] 会把"声音发出去之后有点不好意思…"整段漏进气泡。
-        # 但绝不能吞掉后面的控制标签：遇到 [SELF_CONTROL / [MEMORY_CONTROL 就停。
-        loose = re.search(
-            r"[\[［【]\s*THOUGHT\s*[:：](.*?)(?:[\]］】]"
-            r"|(?=\n\s*[\[［【]\s*(?:SELF_CONTROL|MEMORY_CONTROL|STICKER|KEEP_MEMORY|PROACTIVE_LATER))"
-            r"|$)",
-            value,
-            re.S | re.I,
-        )
-        if loose:
-            thought = loose.group(1).strip()[:500]
-            value = (value[: loose.start()] + value[loose.end():]).strip()
-    # 模型有时只写 [THOUGHT] 不带冒号；至少别把这个标签发给对方。
-    value = THOUGHT_BARE_PATTERN.sub("", value).strip()
-    # 冒号版没有闭合 ] 时也至少去掉标签，别让标签漏进气泡。
-    value = THOUGHT_TAG_ONLY_PATTERN.sub("", value).strip()
+    thoughts: list[str] = []
+
+    def _remember(part: str) -> None:
+        piece = str(part or "").strip()
+        if piece:
+            thoughts.append(piece)
+
+    while True:
+        bare = THOUGHT_BARE_LINE_PATTERN.search(value)
+        opened = _THOUGHT_OPEN.search(value)
+        tagged = THOUGHT_BARE_PATTERN.search(value)
+        candidates: list[tuple[int, str, re.Match[str]]] = []
+        if bare:
+            candidates.append((bare.start(), "bare", bare))
+        if opened:
+            candidates.append((opened.start(), "open", opened))
+        if tagged:
+            candidates.append((tagged.start(), "emptytag", tagged))
+        if not candidates:
+            break
+        _pos, kind, match = min(candidates, key=lambda item: (item[0], item[1]))
+        if kind == "bare":
+            # 裸写独白也只消费到同行真实控制标签之前，把标签让给后续解析。
+            content = match.group(1).replace("\r", "")
+            tag_at = _first_line_tag_index(content)
+            if tag_at is not None:
+                _remember(content[:tag_at])
+                value = value[: match.start()] + content[tag_at:] + value[match.end():]
+            else:
+                _remember(content)
+                value = value[: match.start()] + value[match.end():]
+        elif kind == "open":
+            piece, value = _take_bracketed_thought(value, match)
+            _remember(piece)
+        else:
+            value = value[: match.start()] + value[match.end():]
+
+    # 模型有时只写残缺的 [THOUGHT 或 [THOUGHT:；至少别把这个标签发给对方。
+    value = THOUGHT_TAG_ONLY_PATTERN.sub("", value)
     # 注意：不要在这里删"结尾的 ]"——回复末尾很可能就是最后一个控制标签的右括号。
     value = re.sub(r"\n{3,}", "\n\n", value).strip()
     cleaned = value
@@ -737,6 +850,7 @@ def extract_thought(text: str) -> tuple[str, str]:
         value = cleaned
     # 结尾被截断的半个标签，例如 "...[LATER" 或 "[STICKER: 疑惑"
     value = re.sub(r"[\[［【]\s*[A-Z_]{3,}[^\]］】\n]*$", "", value).strip()
+    thought = "\n".join(thoughts)[:_THOUGHT_MAX_LEN]
     return value, thought
 
 
@@ -6478,6 +6592,7 @@ class DigitalLifeV4Test(unittest.TestCase):
         # 2026-11-08：条数上限从写死的 2 改成 MAX_HITS（现在是 3），这里跟着它走，
         # 断言的本意没变——同一条记忆不要在提示词里堆很多遍。
         self.assertLessEqual(prompt.count("咖啡约定"), MAX_HITS)
+        self.assertIn("咖啡约定3", prompt)
 
         self.life.history = [
             {"role": "user", "content": f"u{i}"} if i % 2 == 0 else {"role": "assistant", "content": f"a{i}"}
