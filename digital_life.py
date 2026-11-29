@@ -3892,22 +3892,29 @@ class DigitalLifeV2:
 
     def _quote_response(self, question, speaker, retrieval, previous):
         if previous and self.history:
-            owner, prompt, choices, transcripts = previous
+            owner, prompt, choices, transcripts, can_reprompt = previous
             if owner == speaker and self.history[-1] == {"role": "assistant", "content": prompt}:
                 selection = question.strip(" 。，！？?!")
                 ordinal = {"第一句": 0, "第二句": 1, "前者": 0, "后者": 1, "第一条": 0, "第二条": 1}
                 if selection in ordinal:
-                    index = ordinal[selection]
+                    matches = [ordinal[selection]]
                 else:
                     clue = re.sub(r"(?:的)?那(?:个|句|条|次)$", "", selection)
                     matches = [i for i, (_, words) in enumerate(choices) if len(clue) >= 2 and clue in words]
-                    index = matches[0] if len(matches) == 1 else None
-                if index is not None:
-                    book_id, words = choices[index]
-                    row = self.library.get_book(book_id)
-                    if (row and row["status"] == "detail" and row["folder_user"] == speaker
-                            and row["content"].strip() == transcripts[book_id]):
-                        return f"「{words}」"
+                if matches:
+                    # Both options must still support the question, including before
+                    # repeating excerpts that may since have been forgotten or edited.
+                    for book_id, transcript in transcripts.items():
+                        row = self.library.get_book(book_id)
+                        if (not row or row["status"] != "detail" or row["folder_user"] != speaker
+                                or row["content"].strip() != transcript):
+                            return ""
+                    if len(matches) == 1:
+                        return f"「{choices[matches[0]][1]}」"
+                    if can_reprompt:
+                        clarification = f"两句都提到了「{clue}」。{prompt}"
+                        self._pending_quote = (speaker, clarification, choices, transcripts, False)
+                        return clarification
         choices = retrieval.quote_choices(question, speaker)
         if len(choices) == 1:
             return f"「{choices[0][1]}」"
@@ -3923,7 +3930,7 @@ class DigitalLifeV2:
             prompt = f"你指的是第一句「{labels[0]}」，还是第二句「{labels[1]}」？"
             ids = {book_id for book_id, _ in choices}
             transcripts = {hit.book_id: hit.content.strip() for hit in retrieval.hits if hit.book_id in ids}
-            self._pending_quote = (speaker, prompt, choices, transcripts)
+            self._pending_quote = (speaker, prompt, choices, transcripts, True)
             return prompt
         return ""
 

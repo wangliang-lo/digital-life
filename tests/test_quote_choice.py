@@ -11,7 +11,7 @@ class QuoteChoiceTest(unittest.TestCase):
     first = "把木章倒扣在灰布下面，露出一角月牙。"
     second = "把木章放进第二只抽屉。"
 
-    def run_pair(self, selection, *, forget=False, speaker="测试员"):
+    def run_pair(self, selection, *, forget=False, speaker="测试员", followups=(), forget_after=False):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
             root = Path(temp)
             with patch.dict(os.environ, {"XIAOYU_BOOKSHELF": str(root / "shelf")}), DigitalLifeV2(
@@ -32,6 +32,11 @@ class QuoteChoiceTest(unittest.TestCase):
                     with life.library.conn:
                         life.library.conn.execute("UPDATE books SET status='summary',content=''")
                 reply = chat(selection, speaker)
+                if forget_after:
+                    with life.library.conn:
+                        life.library.conn.execute("UPDATE books SET status='summary',content='' WHERE content LIKE '%灰布%'")
+                for text, who in followups:
+                    reply = chat(text, who)
                 return prompt, reply
 
     def test_select_by_distinctive_word(self):
@@ -44,6 +49,19 @@ class QuoteChoiceTest(unittest.TestCase):
         self.assertEqual(reply, f"「{expected}」")
 
     def test_shared_clue_changed_speaker_and_forgotten_text(self):
-        self.assertEqual(self.run_pair("木章那句")[1], "普通回复。")
+        prompt, clarification = self.run_pair("木章那句")
+        self.assertEqual(clarification, f"两句都提到了「木章」。{prompt}")
+        self.assertEqual(self.run_pair("木章那句", forget=True)[1], "普通回复。")
         self.assertEqual(self.run_pair("第二句", forget=True)[1], "普通回复。")
         self.assertEqual(self.run_pair("第二句", speaker="访客")[1], "普通回复。")
+
+    def test_ambiguous_then_distinctive(self):
+        self.assertEqual(self.run_pair("木章那句", followups=[("抽屉那次", "测试员")])[1], f"「{self.second}」")
+
+    def test_pending_pair_expires(self):
+        for interruption, who in [("换个话题", "测试员"), ("木章那句", "访客"), ("木章那句", "测试员")]:
+            with self.subTest(interruption=interruption, who=who):
+                turns = [(interruption, who), ("抽屉那次", "测试员")]
+                self.assertEqual(self.run_pair("木章那句", followups=turns)[1], "普通回复。")
+        self.assertEqual(self.run_pair("木章那句", forget_after=True,
+                                       followups=[("抽屉那次", "测试员")])[1], "普通回复。")
