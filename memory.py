@@ -232,6 +232,22 @@ class RetrievalHit:
     # 不是"被问到的那件事"，只是时间上最近发生的事（兜底补位），必须让她看得出来
     fallback: bool = False
 
+    content_truncated: bool = False
+
+    def quote_evidence(self) -> str:
+        """Describe a single labeled transcript turn without inferring a person's identity."""
+        if self.status != "detail" or self.fallback or not self.deep:
+            return ""
+        lines = self.content.strip().splitlines()
+        if len(lines) != 1:
+            return ""
+        speaker, sep, words = lines[0].partition("：")
+        if not sep or not words.strip() or speaker not in ("对方", "用户说", "我回答", "她", "爸爸说"):
+            return ""
+        incomplete = self.content_truncated or words.rstrip().endswith(("…", "..."))
+        label = "发言残片，仅可引用可见部分" if incomplete else "对话记录，可逐字引用此发言"
+        return f"[{label}；发言标签={speaker}] {words}"
+
     def prompt_line(self, mood_congruent: bool = False, now: datetime | None = None) -> str:
         """给大模型的单行记忆。幽灵只给情绪，不给细节。"""
         prefix = "(翻旧账) " if mood_congruent else ""

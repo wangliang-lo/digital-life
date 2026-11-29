@@ -2690,12 +2690,13 @@ class DigitalLifeV2:
 
         # 直接复用 RetrievalHit.prompt_line，ghost 的 summary 为空也没问题。
         # 2026-11-08：原来硬取 2 条（`hits[:2]`），MAX_HITS 调大也没用；改成跟着 MAX_HITS 走。
+        wants_quote = bool(re.search(r"原话|原句|一字不差|逐字", user_text))
         memory_lines = [
-            hit.prompt_line(False, self.now())
+            (hit.quote_evidence() if wants_quote else "") or hit.prompt_line(False, self.now())
             for hit in retrieval.hits[:MAX_HITS]
         ]
         blocks.extend(["", "想起的事：", *memory_lines] if memory_lines else ["", "想起的事：无"])
-        if memory_lines and re.search(r"原话|原句|一字不差|逐字", user_text):
+        if memory_lines and wants_quote:
             blocks.append(
                 "对方问原话时，若相关细节里明确写着当时的发言人和原句，直接照录对应的话。"
                 "核对是谁说的；摘要、转述和残句只能说明大意，缺的字不要补。"

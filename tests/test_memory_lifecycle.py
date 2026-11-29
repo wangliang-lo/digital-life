@@ -29,6 +29,19 @@ GUEST = "conv:test-guest"
 
 
 class MemoryLifecycleTest(unittest.TestCase):
+    def test_verbatim_evidence_keeps_speaker_and_marks_a_cut(self) -> None:
+        hit = RetrievalHit(1, "收放方式", "对方：放到北边。", "平静", "detail", 50, 1,
+                           "", "测试员", "", deep=True)
+        self.assertIn("发言标签=对方", hit.quote_evidence())
+        self.assertIn("可逐字引用", hit.quote_evidence())
+        hit.content_truncated = True
+        self.assertIn("发言残片", hit.quote_evidence())
+        hit.status = "summary"
+        self.assertEqual(hit.quote_evidence(), "")
+        hit.status = "detail"
+        hit.fallback = True
+        self.assertEqual(hit.quote_evidence(), "")
+
     def test_report_does_not_establish_a_direct_quote(self) -> None:
         self.assertEqual(_attribution_bonus("小周亲口说“雨伞在门口”是哪段？",
                                             "小林说：小周说：“雨伞在门口”"), 0)
