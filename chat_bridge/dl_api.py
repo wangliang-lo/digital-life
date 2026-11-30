@@ -4053,7 +4053,7 @@ def persona_with_time(base: str, now: datetime | None = None, digest: str = "",
         text += f"\n【长期记忆】{digest}（这些是你们之间发生过的事，不用逐条复述）"
     if style:
         text += f"\n【说话习惯】{style}"
-    if channel == "wechat_group":
+    if channel in ("wechat_group", "chat_group"):
         who = speaker or "群里的人"
         place = f"「{group}」" if group else "一个微信群"
         # 2026-11-04 爸爸："场合语气不用给提示词，她只需要知道现在在微信还是网页。"
@@ -4124,7 +4124,7 @@ def persona_with_time(base: str, now: datetime | None = None, digest: str = "",
     except Exception:
         pass
     if channel.startswith("wechat"):
-        if channel != "wechat_group":  # 群聊那段已经写过"能做什么"了，别重复
+        if channel not in ("wechat_group", "chat_group"):  # 群聊那段已经写过"能做什么"了，别重复
             text += "\n【这边能做什么】文字和表情能发；说「我去微信发」是能做到的。"
         text += "\n【声音】微信只能发文字和表情。"
         text += (

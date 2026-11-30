@@ -53,6 +53,10 @@ def _chat_aliases() -> tuple[dict[str, str], str]:
     return _ALIAS_CACHE["aliases"], _ALIAS_CACHE["hint"]
 
 
+# Keep the name imported by dl_api.py and older bridge callers.
+_wechat_aliases = _chat_aliases
+
+
 # 群里有人自报"我是谁"、"X 就是 Y"：记下来，别过几分钟又忘。
 ALIAS_PATTERN = re.compile(
     r"([\u4e00-\u9fa5A-Za-z0-9_·]{1,12})\s*(?:就是|其实是|其实是|是|=)\s*([\u4e00-\u9fa5A-Za-z0-9_·]{1,12})"

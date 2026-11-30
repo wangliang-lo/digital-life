@@ -86,12 +86,14 @@ python chat_bridge/web_ui.py --port 8899 --api http://127.0.0.1:8000
 
 ## 接自己的渠道
 
-核心接口只有两个：
+自定义渠道最常用的是这两个接口：
 
 ```
 POST /chat     {"message": "...", "user_id": "...", "sender": "..."}
 GET  /health   {"ok": true, "service": "digital-life"}
 ```
+
+完整请求字段、响应结构和错误码见 [HTTP API 契约](docs/API.md)。
 
 **这个仓库只在本地跑核心与网页端。** 它不附带任何第三方平台的接入实现 ——
 想接 IM、短视频、社交平台或语音助手，**由你自己写适配层**调用上面这两个接口；
