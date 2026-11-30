@@ -33,6 +33,7 @@ if str(HERE) not in sys.path:
 
 from digital_life import (  # noqa: E402
     DigitalLifeV2,
+    RetrievalResult,
     SKIP_PATTERN,
     extract_solver_channel,
     extract_thought,
@@ -399,6 +400,68 @@ class ThoughtBoundaryRound3Test(unittest.TestCase):
     def test_bare_thought_yields_same_line_self_control_via_chat(self) -> None:
         self._assert_chat_surfaces(self._case("bare_thought_same_line_self_control_chat"))
 
+
+class UnreadBookPromptVisibilityTest(unittest.TestCase):
+    """书架自动提示不得提前泄露未读章节的摘要、情绪或正文。
+
+    背景：read_at 为空时，模型曾经能引用"还没读到"的章节内容，
+    说明未读摘要此前是通过书架段进 prompt 的。摘要只能经 [READ_BOOK] 显式取。
+    这里全部用合成书目和合成文本，不含任何真实书摘。
+    """
+
+    def test_prompt_hides_unread_summary_until_explicit_read(self) -> None:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
+            root = Path(temp)
+            life = make_life(root, "好。")
+            try:
+                conn = life._bookshelf_conn()
+                conn.executemany(
+                    "INSERT INTO book_chapters "
+                    "(book_name, chapter_num, summary, emotion, read_at, content) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    [
+                        (
+                            "合成测试书",
+                            5,
+                            "未读摘要占位甲",
+                            "未读情绪占位甲",
+                            "",
+                            "未读正文占位甲",
+                        ),
+                        (
+                            "合成测试书",
+                            6,
+                            "未读摘要占位乙",
+                            "未读情绪占位乙",
+                            "",
+                            "未读正文占位乙",
+                        ),
+                    ],
+                )
+                conn.commit()
+                conn.close()
+
+                empty_retrieval = RetrievalResult([], False, 30.0, 0.5, 0.0, "")
+                prompt = life._build_messages("我想读书", empty_retrieval, None)[0]["content"]
+
+                self.assertIn("《合成测试书》第5章", prompt)
+                self.assertIn("《合成测试书》第6章", prompt)
+                for hidden_text in (
+                    "未读摘要占位甲",
+                    "未读情绪占位甲",
+                    "未读正文占位甲",
+                    "未读摘要占位乙",
+                    "未读情绪占位乙",
+                    "未读正文占位乙",
+                ):
+                    self.assertNotIn(hidden_text, prompt)
+
+                _, explicit_read, _ = life._apply_reading_tags(
+                    "[READ_BOOK: 合成测试书, 5]"
+                )
+                self.assertIn("未读摘要占位甲", explicit_read)
+            finally:
+                life.close()
 
 
 if __name__ == "__main__":

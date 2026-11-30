@@ -2847,7 +2847,7 @@ class DigitalLifeV2:
         if shelf:
             blocks.extend([
                 "", "【你的书架】", shelf,
-                "怎么读由你决定：书目、摘要和情绪都已备好，你按自己的兴趣挑；想翻摘要用 [READ_BOOK: 书名, 1]，想读原文用 [READ_FULL: 书名, 1]（数字是章节号）；读不读、读哪本都随你。",
+                "怎么读由你决定：书架只列未读章节目录，不提前提供章节内容；想翻摘要用 [READ_BOOK: 书名, 1]，想读原文用 [READ_FULL: 书名, 1]（数字是章节号）；读不读、读哪本都随你。",
             ])
 
         # 完整 Schema 不能省：模型全靠它输出控制标签。
@@ -3699,10 +3699,10 @@ class DigitalLifeV2:
                 "SELECT book_name, COUNT(*), SUM(summary!=''), SUM(read_at!='')"
                 " FROM book_chapters GROUP BY book_name ORDER BY MIN(id)"
             ).fetchall()
-            # 已读章节只从默认书架上收起来，正文仍保留在库里；她想重读时仍可按章节翻原文。
+            # 未读章节只列目录，摘要和正文须经显式读书标签提供，避免提前看到内容却仍记为未读。
             rows = conn.execute(
-                "SELECT book_name, chapter_num, summary, emotion FROM book_chapters"
-                " WHERE summary!='' AND read_at='' AND content!=''"
+                "SELECT book_name, chapter_num FROM book_chapters"
+                " WHERE read_at='' AND content!=''"
                 " ORDER BY book_name, chapter_num LIMIT 3"
             ).fetchall()
             conn.close()
@@ -3720,12 +3720,9 @@ class DigitalLifeV2:
                 entries.append(f"《{book}》{count}段（摘要{summarized}/已读{read}）")
             lines.append("书目：" + "；".join(entries))
         if rows:
-            lines.append("最近可读：")
-        for book, chapter, summary, emotion_text in rows:
-            label = f"《{book}》第{chapter}章"
-            if emotion_text:
-                label += f"（情绪：{emotion_text}）"
-            lines.append(f"{label}：{summary}")
+            lines.append("未读章节目录：")
+        for book, chapter in rows:
+            lines.append(f"《{book}》第{chapter}章")
         # 2026-11-04：一本一本按顺序读。跳着读她自己也接不上（她问过"不按顺序能看明白吗"）。
         try:
             plan = self.shelf_plan()
