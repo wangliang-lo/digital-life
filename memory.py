@@ -849,6 +849,10 @@ class LibraryMemory:
         - version 只增不减；外部记录被改写时传更大的版本号，旧正文才会被新正文替换
         """
         now = now or datetime.now()
+        # 2026-12-01 修：INSERT 分支原来直接把调用方给的 mv 写库（kept=180/reading=120/short=105），
+        # 只有 ON CONFLICT 更新分支才被 MV_CAP 截断，导致生产库里 49 条 mv>100。
+        # 写入前统一夹到 [0, MV_CAP]，与打分时的 min(mv, MV_CAP) 口径一致。
+        mv = max(0.0, min(float(mv), MV_CAP))
         embedding = self._make_embedding(f"{summary} {content}") if self.embed_on_write else []
         now_text = dt_to_str(now)
         decay_value = max(CONTROL_DECAY_MIN, min(CONTROL_DECAY_MAX, float(decay_rate)))
