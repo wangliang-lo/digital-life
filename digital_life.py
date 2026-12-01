@@ -403,6 +403,25 @@ def remove_control_tag(text: str, tag: str) -> str:
     return text[:index] + text[close + 1 :]
 
 
+# 2026-12-01：**格式隔离**。她写日记时模板里的段首词（「想说的话」「问题」）
+# 曾单独成行漏进消息通道，她自己也发现了（「光有个壳没装东西」）。
+# 只丢「整行只有一个模板标题」的行，有正文的一律保留。
+_TEMPLATE_ONLY = re.compile(
+    r"^\s*(?:想说的话|没说出口的?是?|问题|留一个还没想通的问题|感受|动量|基线|"
+    r"今天|此刻|备注|状态|天气)\s*[:：]?\s*$"
+)
+
+
+def strip_template_lines(text: str) -> str:
+    """丢掉"只有一个模板标题、没有正文"的行。有正文的行一律保留。"""
+    raw = str(text or "")
+    if not raw.strip():
+        return raw
+    kept = [ln for ln in raw.split("\n")
+            if ln.strip() and not _TEMPLATE_ONLY.match(ln)]
+    return "\n".join(kept).strip()
+
+
 _KEEP_TAG_PATTERN = re.compile(
     r"^(?:DRAW|DOODLE|STICKER|WECHAT_STICKER|WECHAT_SEND|DOUYIN_SEND|GARDEN|RPS|GUESS|DICE"
     r"|TICTAC|TICTAC_NEW|TOY|WANT|WANT_BOOK|WEB_SEARCH|MOMENTS|AVATAR|SOLVER_MESSAGE"
@@ -4264,6 +4283,11 @@ class DigitalLifeV2:
             reply = safe_reply
             control_errors.append("safety_blocked_before_control")
         else:
+            # 2026-12-01：剔掉只有模板标题的行（日记段首词漏进消息通道）。
+            try:
+                safe_reply = strip_template_lines(safe_reply)
+            except Exception:  # noqa: BLE001
+                pass
             native = parse_native_control_block(safe_reply)
             if native is not None:
                 reply, self_control, memory_control, native_errors = native

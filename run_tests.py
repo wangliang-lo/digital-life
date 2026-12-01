@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python
+#!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """小鱼的完整测试入口（内建 71 个 + 记忆生命周期/备份恢复）。
 
@@ -108,6 +108,7 @@ def main(argv: list[str] | None = None) -> int:
         "tests.test_reply_shape",
         "tests.test_empty_reply_paths",
         "tests.test_api_contract",
+        "tests.test_template_lines",
     ]
     loader = unittest.defaultTestLoader
     suite = unittest.TestSuite(loader.loadTestsFromName(name) for name in names)
