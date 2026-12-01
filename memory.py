@@ -314,6 +314,17 @@ class RetrievalHit:
             "score_breakdown": self.score_breakdown or {},
         }
 
+_RECALL_TOPIC = r"(?:上次|上回|那天|那次)(?:说到|提到)?([一-龥A-Za-z0-9]{2,16}?)(?:的事)?[，,]\s*"
+MEANING_REQUEST = re.compile(_RECALL_TOPIC + r"我当时(?:是什么意思|为什么(?:要)?这么做)[？?]?")
+_QUOTE_REQUEST = re.compile(
+    _RECALL_TOPIC + r"([我你])(?:当时的原话是什么|(?:当时|上回|上次)?(?:具体|是)?怎么说的(?:来着)?)[？?]?"
+)
+
+
+def quote_request(text: str):
+    return _QUOTE_REQUEST.fullmatch(text.strip())
+
+
 @dataclass
 class RetrievalResult:
     hits: list[RetrievalHit]
@@ -328,7 +339,7 @@ class RetrievalResult:
 
     def quote_choices(self, question: str, speaker: str) -> list[tuple[int, str]]:
         """Resolve explicit quote questions only when all primary hits support them."""
-        match = re.fullmatch(r"(?:上次|那天)说到([一-龥A-Za-z0-9]{2,16})[，,]([我你])当时的原话是什么[？?]?", question.strip())
+        match = quote_request(question)
         primary = [hit for hit in self.hits if not hit.fallback and not getattr(hit, "assoc", False)]
         if not match or not 1 <= len(primary) <= 2:
             return []
@@ -342,6 +353,57 @@ class RetrievalResult:
     def direct_quote(self, question: str, speaker: str) -> str:
         choices = self.quote_choices(question, speaker)
         return choices[0][1] if len(choices) == 1 else ""
+
+    def meaning_reply(self, question: str, speaker: str) -> str:
+        request = MEANING_REQUEST.fullmatch(question.strip())
+        if not request or self.refused or len(self.hits) != 1:
+            return ""
+        words = self.hits[0].complete_turn(request[1], "我", speaker)
+        if not words:
+            return ""
+        # Preserve the entire statement, including negation and uncertainty.
+        # Do not infer an unstated purpose from the action it describes.
+        if re.search(r"因为|为了|以免|免得|目的是|是想", words):
+            return f"你当时是这样解释的：「{words}」"
+        return f"你当时说的是：「{words}」再往下猜你的用意，我就没把握了。"
+
+    def missing_recall_reply(self, question: str, conversation: list[dict], speaker: str = "") -> str:
+        request = quote_request(question)
+        if request and not conversation and not self.refused and len(self.hits) == 1:
+            other = "我" if request[2] == "你" else "你"
+            if self.hits[0].complete_turn(request[1], other, speaker):
+                who = "我" if request[2] == "你" else "你"
+                return f"这条记录里没有{who}当时的原话。"
+        if self.refused or any(hit.status not in ("ghost", "summary") for hit in self.hits):
+            return ""
+        request = request or re.fullmatch(_RECALL_TOPIC + r"我们当时聊了什么[？?]?", question.strip())
+        if not request:
+            return ""
+        if conversation:
+            # Only cite an explicit restatement from the immediately preceding user
+            # turn. Describe where it is visible without assigning a speaker identity.
+            if (not (request.lastindex == 2 and request[2] == "你")
+                    and len(conversation) >= 2 and conversation[-2].get("role") == "user"):
+                prior = conversation[-2].get("content")
+                restated = re.fullmatch(r"我刚才说的是[：:]([^\n「」【】<>\[\]]{2,160}[。！？])", prior) if isinstance(prior, str) else None
+                if restated and request[1] in restated[1]:
+                    return f"刚才这段对话里写的是：「{restated[1]}」"
+            # Other recent conversation may contain the answer. Prefer the normal
+            # answer path to asserting that an original has been forgotten.
+            return ""
+        summaries = [hit for hit in self.hits if hit.status == "summary"]
+        if summaries:
+            if len(summaries) != 1:
+                return ""
+            hit = summaries[0]
+            gist = hit.summary.strip()
+            if (not speaker or hit.folder_user != speaker or hit.fallback or getattr(hit, "assoc", False)
+                    or request[1] not in gist or len(gist) > 160
+                    or re.search(r"[\r\n<>\[\]【】]|\|\|\|", gist)):
+                return ""
+            ending = "" if gist.endswith(("。", "！", "？", "…")) else "。"
+            return f"原话记不清了，只记得大意：{gist}{ending}"
+        return "当时具体说了什么，我想不起来了。"
 
     @property
     def has_ghost(self) -> bool:

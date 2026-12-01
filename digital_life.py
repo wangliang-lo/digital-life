@@ -172,7 +172,7 @@ from utils import (
     strip_wrapper_tags,
 )
 from emotion import EmotionEngine, EmotionPulse
-from memory import LibraryMemory, RetrievalHit, RetrievalResult
+from memory import LibraryMemory, RetrievalHit, RetrievalResult, quote_request, MEANING_REQUEST
 
 import logging
 
@@ -2698,7 +2698,8 @@ class DigitalLifeV2:
     # ---------- 检索 ----------
 
     def _needs_deep(self, text: str) -> bool:
-        return any(trigger in text for trigger in DEEP_TRIGGERS)
+        return (any(trigger in text for trigger in DEEP_TRIGGERS) or bool(quote_request(text))
+                or bool(MEANING_REQUEST.fullmatch(text.strip())))
 
     def retrieve(
         self,
@@ -2822,6 +2823,12 @@ class DigitalLifeV2:
             for hit in retrieval.hits[:MAX_HITS]
         ]
         blocks.extend(["", "想起的事：", *memory_lines] if memory_lines else ["", "想起的事：无"])
+        if (not retrieval.refused
+                and all(hit.status == "ghost" for hit in retrieval.hits)
+                and re.search(r"原话|原句|当时.{0,8}(?:说|聊)|怎么说的|说过什么", user_text)):
+            evidence = "这次翻到的记忆只留下情绪。" if memory_lines else "这次没有翻到相关记忆。"
+            blocks.append(evidence + "先看可见对话：若发言人已经给出所问的原句，就引用那句。"
+                          "否则只回答“具体说了什么，我想不起来了”。提问中的物品名不能证明当时发生了什么。")
         if memory_lines and wants_quote:
             blocks.append(
                 "对方问原话时，若相关细节里明确写着当时的发言人和原句，直接照录对应的话。"
@@ -4311,6 +4318,13 @@ class DigitalLifeV2:
                                               retrieval, previous_quote)
             if quote_reply:
                 reply, safety_blocked = self._enforce_constitution(quote_reply)
+            elif not (read_extra or external_context or obsession or dream_info or image_data_url or skip_this):
+                evidence_reply = retrieval.missing_recall_reply(text, messages[1:-1],
+                                                                getattr(self, "current_speaker", "") or user)
+                if not evidence_reply and not messages[1:-1]:
+                    evidence_reply = retrieval.meaning_reply(text, getattr(self, "current_speaker", "") or user)
+                if evidence_reply:
+                    reply, safety_blocked = self._enforce_constitution(evidence_reply)
 
         if not reply and self.offline_llm:
             reply = self._local_reply(retrieval)
@@ -6142,6 +6156,75 @@ class DigitalLifeV3Test(unittest.TestCase):
         self.assertIn("不记得具体细节", ghost_prompt)
         self.assertIn("淡淡的委屈感", ghost_prompt)
         self.assertIn("怎么都想不起来", self.life._local_reply(ghost))
+
+    def test_only_ghost_evidence_for_quote_questions(self) -> None:
+        ghost = RetrievalHit(1, "", "", "平静", "ghost", 0, 1, "", "", "")
+        summary = RetrievalHit(2, "记得大意", "", "平静", "summary", 15, 1, "", "", "")
+        for question, hits, expected in [
+            ("上次的原话是什么？", [ghost], True),
+            ("我当时聊了什么？", [ghost, ghost], True),
+            ("陪我坐会儿。", [ghost], False),
+            ("上次的原话是什么？", [ghost, summary], False),
+            ("上次的原话是什么？", [], False),
+        ]:
+            with self.subTest(question=question, count=len(hits)):
+                result = RetrievalResult(hits, True, 0, 1, 0, "")
+                prompt = self.life._build_messages(question, result, None)[0]["content"]
+                self.assertEqual("这次翻到的记忆只留下情绪" in prompt, expected)
+                self.assertEqual("这次没有翻到相关记忆" in prompt, not hits)
+
+    def test_missing_recall_preserves_other_sources(self) -> None:
+        question = "上次说到纸盒，我当时的原话是什么？"
+        empty = RetrievalResult([], True, 0, 1, 0, "")
+        self.assertIn("想不起来", empty.missing_recall_reply(question, []))
+        self.assertFalse(empty.missing_recall_reply("纸盒怎么折？", []))
+        history = [{"role": "user", "content": "我刚才说的是：把纸盒放进柜子。"},
+                   {"role": "assistant", "content": "嗯。"}]
+        self.assertIn("「把纸盒放进柜子。」", empty.missing_recall_reply(question, history))
+        self.assertFalse(empty.missing_recall_reply(question.replace("纸盒", "雨伞"), history))
+        empty.hits.append(RetrievalHit(1, "谈过折纸", "", "平静", "summary", 15, 1, "", "", ""))
+        self.assertFalse(empty.missing_recall_reply(question, []))
+
+    def test_summary_only_reply_requires_one_grounded_gist(self) -> None:
+        question = "上次说到纸盒，我当时的原话是什么？"
+        hit = RetrievalHit(1, "聊过纸盒的收放方式", "", "平静", "summary", 15, 1, "", "甲", "")
+        result = RetrievalResult([hit], True, 0, 1, 0, "")
+        self.assertEqual(result.missing_recall_reply(question, [], "甲"),
+                         "原话记不清了，只记得大意：聊过纸盒的收放方式。")
+        self.assertFalse(result.missing_recall_reply(question, [], "乙"))
+        self.assertFalse(result.missing_recall_reply(question.replace("纸盒", "风筝"), [], "甲"))
+        for flag in ("fallback", "assoc"):
+            setattr(hit, flag, True)
+            self.assertFalse(result.missing_recall_reply(question, [], "甲"))
+            setattr(hit, flag, False)
+        result.hits.append(hit)
+        self.assertFalse(result.missing_recall_reply(question, [], "甲"))
+
+    def test_natural_quote_requests_keep_topic_and_speaker(self) -> None:
+        hit = RetrievalHit(1, "", "对方：纸盒留在窗边。", "平静", "detail", 50, 1, "", "甲", "", deep=True)
+        result = RetrievalResult([hit], True, 0, 1, 0, "")
+        for question in ("那次纸盒的事，我具体怎么说的来着？", "上回提到纸盒，我当时怎么说的？"):
+            self.assertTrue(self.life._needs_deep(question))
+            self.assertEqual(result.direct_quote(question, "甲"), "纸盒留在窗边。")
+        for question in ("那次纸盒的事，我当时是什么意思？", "那次纸盒的事，你怎么说的？",
+                         "那次信封的事，我具体怎么说的来着？", "我上回怎么说的来着？"):
+            self.assertFalse(result.direct_quote(question, "甲"))
+        other = "那次纸盒的事，你怎么说的？"
+        self.assertEqual(result.missing_recall_reply(other, [], "甲"), "这条记录里没有我当时的原话。")
+        self.assertFalse(result.missing_recall_reply(other, [{"role": "assistant", "content": "有记录。"}], "甲"))
+
+    def test_meaning_requires_attributed_evidence(self) -> None:
+        q = "那次纸盒的事，我当时是什么意思？"
+        hit = RetrievalHit(1, "", "对方：把纸盒留在窗边。", "平静", "detail", 50, 1, "", "甲", "", deep=True)
+        result = RetrievalResult([hit], True, 0, 1, 0, "")
+        self.assertTrue(self.life._needs_deep(q))
+        self.assertIn("没把握", result.meaning_reply(q, "甲"))
+        hit.content += "不是为了晾干，是为了方便取用。"
+        self.assertIn("不是为了晾干，是为了方便取用。", result.meaning_reply(q, "甲"))
+        self.assertFalse(result.meaning_reply(q, "乙"))
+        self.assertFalse(result.meaning_reply("纸盒是什么意思？", "甲"))
+        hit.content_truncated = True
+        self.assertFalse(result.meaning_reply(q, "甲"))
 
     def test_profound_memory_gets_slow_decay_rate(self) -> None:
         for minute in range(3):
