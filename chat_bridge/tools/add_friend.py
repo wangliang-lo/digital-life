@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+import os
 import argparse
 import json
 import shutil
@@ -20,8 +21,9 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CONFIG = Path(r"C:\Users\Lenovo\Desktop\aihuman\data\workspace\config\chatagent.json")
-IO_CFG = Path(r"C:\Users\Lenovo\Desktop\aihuman\data\workspace\state\chat-io-config.json")
+WORKSPACE = Path(os.environ.get("XIAOYU_WORKSPACE") or (Path(__file__).resolve().parent.parent / "data" / "workspace"))
+CONFIG = WORKSPACE / "config" / "chatagent.json"
+IO_CFG = WORKSPACE / "state" / "chat-io-config.json"
 sys.path.insert(0, str(ROOT))
 
 MAIN = "conv:9e52b4549f424e730d8871644385bcce63768cc74b8f8ec7ffa895f62ca73eeb"

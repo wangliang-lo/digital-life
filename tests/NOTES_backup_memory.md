@@ -1,5 +1,5 @@
 **覆盖**：`snapshot()` 用 tmp_path 里现造的两表小库导出 → 断言 `.gz` 存在、解压后可打开、表和行数/内容都在（真实 `data/xiaoyu.db` 全程不碰）；文件名严格匹配 `xiaoyu-YYYYMMDD.db.gz` 且同日只留一份；`upload()` 在 scp 返回非零、以及 `subprocess.run` 直接抛 `FileNotFoundError` 两种情况下都不删本地备份（前者返回 False）；`main()` 上传失败返回 1 且本地文件仍在、成功返回 0 且写一条 `ok=true` 日志、导出失败返回 1 且不调 upload、`--dry` 返回 0 且不上传；远端清理命令断言 `find ... -name 'xiaoyu-*.db.gz' -mtime +14 -delete`、无 `-mtime -14`、无 `rm -rf`，且 scp 只出现在上传那一次调用里。
-**怎么跑**：`cd PROJECT_ROOT && C:\Users\Lenovo\anaconda3\python.exe -m pytest tests/test_backup_memory.py -q`（15 passed，约 0.3s）。
+**怎么跑**：`cd PROJECT_ROOT && python -m pytest tests/test_backup_memory.py -q`（15 passed，约 0.3s）。
 **没覆盖**：真实 ssh/scp 与网络、公网服务器的实际清理结果（只断言命令行文本）、gzip 写入中途失败/磁盘满、`backup_one()`（已有 `test_backup_restore.py` 覆盖）、WAL 模式或并发写入时的在线备份正确性、日志文件不可写时的降级行为。
 
 ## 读代码发现的问题（未改生产文件）

@@ -2815,6 +2815,13 @@ class DigitalLifeV2:
             ]
         )
 
+        try:
+            facts_block = self.library.prompt_facts_block(user_text)
+        except Exception:  # noqa: BLE001
+            facts_block = ""
+        if facts_block:
+            blocks.extend(["", facts_block])
+
         # 直接复用 RetrievalHit.prompt_line，ghost 的 summary 为空也没问题。
         # 2026-11-08：原来硬取 2 条（`hits[:2]`），MAX_HITS 调大也没用；改成跟着 MAX_HITS 走。
         wants_quote = bool(re.search(r"原话|原句|一字不差|逐字", user_text))
@@ -4071,6 +4078,94 @@ class DigitalLifeV2:
             return prompt
         return ""
 
+    def _state_gate_conflict(self, text: str) -> str:
+        if os.environ.get("XIAOYU_STATE_GATE") != "1":
+            return ""
+        try:
+            conn = self._bookshelf_conn()
+            rows = list(conn.execute(
+                "SELECT book_name, COUNT(*) AS total, COUNT(NULLIF(read_at, '')) AS done,"
+                " MAX(NULLIF(read_at, '')) AS last_read"
+                " FROM book_chapters GROUP BY book_name ORDER BY last_read DESC"))
+            conn.close()
+        except Exception:  # noqa: BLE001
+            return ""
+        info = {str(name): (int(total), int(done)) for name, total, done, _ in rows}
+        notes: list[str] = []
+
+        def _reading_now() -> str:
+            for name, (total, done) in info.items():
+                if 0 < done < total:
+                    return f"她正在读《{name}》（已读 {done}/{total} 章）"
+            return "她手上没有在读的书"
+
+        for match in re.finditer(
+                r"你(?:现在|正在|已经|刚刚){0,2}(?:开始|在|正)?(?:读|看|翻)(?:着|的是)?《([^》]{1,30})》",
+                text):
+            name = match.group(1).strip()
+            if name in info and info[name][1] == 0:
+                notes.append(f"《{name}》她零章已读、还没开始读；{_reading_now()}。")
+
+        finished_books: set[str] = set()
+        for sentence in re.findall(r"[^。！？!?；;，,\n]+", text):
+            if re.search(r"没|未|不是", re.sub(r"《[^》]*》", "", sentence)):
+                continue
+            for match in re.finditer(
+                    r"(?:你(?:已经)?(?:读|看)完(?:了)?《([^》]{1,30})》"
+                    r"|你把《([^》]{1,30})》[^。！？!?；;\n]*?(?:读|看)完(?:了)?"
+                    r"|《([^》]{1,30})》(?:都|已经)(?:读|看)完(?:了)?)", sentence):
+                name = next(group for group in match.groups() if group is not None).strip()
+                if (name not in finished_books and name in info
+                        and info[name][1] < info[name][0]):
+                    finished_books.add(name)
+                    notes.append(f"《{name}》只读了 {info[name][1]}/{info[name][0]} 章，没读完。")
+
+        slot = self._slot_label()
+        for match in re.finditer(
+                r"(?<!不是)(?<!并非)(?:(?:现在|这会儿)(?:是|都|已经)?"
+                r"(凌晨|早上|上午|中午|下午|傍晚|晚上)|(?:^|[。！？!?；;，,\n\s])(凌晨|早上|上午|中午|下午|傍晚|晚上)这会儿)",
+                text):
+            claimed = match.group(1) or match.group(2)
+            if slot and claimed != slot:
+                notes.append(f"现在是{slot}，不是{claimed}。")
+
+        if not notes:
+            return ""
+        summary = "；".join(notes)
+        try:
+            logging.getLogger(__name__).info("state_gate_hit: %s", summary[:120])
+        except Exception:  # noqa: BLE001
+            pass
+        _log_path = os.environ.get("XIAOYU_STATE_GATE_LOG")
+        if _log_path:
+            try:
+                _path = Path(_log_path)
+                _path.parent.mkdir(parents=True, exist_ok=True)
+                with _path.open("a", encoding="utf-8") as _fh:
+                    _fh.write(json.dumps(
+                        {"at": self.now().isoformat(timespec="seconds"),
+                         "text": text[:200], "note": summary},
+                        ensure_ascii=False) + "\n")
+            except Exception:  # noqa: BLE001
+                pass
+        return summary
+
+    def _slot_label(self) -> str:
+        hour = self.now().hour
+        if hour < 6:
+            return "凌晨"
+        if hour < 9:
+            return "早上"
+        if hour < 11:
+            return "上午"
+        if hour < 13:
+            return "中午"
+        if hour < 17:
+            return "下午"
+        if hour < 19:
+            return "傍晚"
+        return "晚上"
+
     def chat(
         self,
         user_text: str,
@@ -4095,7 +4190,7 @@ class DigitalLifeV2:
             self.library.prefer_user = str(getattr(self, "current_speaker", "") or "") or None
             self.library.hide_owner_names = set(privacy_names) if privacy_names else None
             self.library.hide_owner_users = (
-                set(privacy_names) | {"father", "Father", "FATHER", "爸爸", "王子瑞", "主人", "你"}
+                set(privacy_names) | {"father", "Father", "FATHER", "爸爸", "主人", "你"}
                 if privacy_names else None
             )
         except Exception:  # noqa: BLE001
@@ -4160,6 +4255,16 @@ class DigitalLifeV2:
             obsession=obsession,
             image_data_url=image_data_url,
         )
+        try:
+            state_conflict = self._state_gate_conflict(text)
+            if state_conflict:
+                messages.append({
+                    "role": "system",
+                    "content": ("【系统核对】对方这句话里有与事实不符的地方：" + state_conflict
+                                + " 不要顺着这个说法答；如果要点出来，一句就够。"),
+                })
+        except Exception:  # noqa: BLE001
+            pass
         try:
             self._evict_old_history()
         except Exception:  # noqa: BLE001

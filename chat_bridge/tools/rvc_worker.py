@@ -25,7 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent          # chat_bridge
 JOBS = ROOT / "data" / "voice" / "jobs"
 RVC_ROOT = Path(r"PROJECT_ROOT\vendor\rvc")
-RVC_PY = Path(r"C:\Users\Lenovo\anaconda3\envs\rvc312\python.exe")
+RVC_PY = Path(os.environ.get("RVC_PYTHON") or sys.executable)
 MAX_AGE_HOURS = 6
 
 

@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $root
 
-$py = 'C:\Users\Lenovo\anaconda3\python.exe'
+if ($env:PYTHON_EXE) { $py = $env:PYTHON_EXE } else { $py = 'python' }
 if (-not (Test-Path $py)) {
   $cmd = Get-Command python -ErrorAction SilentlyContinue
   if ($cmd) { $py = $cmd.Source } else { $py = 'python' }
@@ -124,7 +124,7 @@ Start-Once 'sleep_cycle' @('tools\sleep_cycle.py', '--daemon') 'tools\sleep_cycl
 $douyinWatcher = Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyContinue |
   Where-Object { $_.CommandLine -like '*command_watcher*' }
 if (-not $douyinWatcher) {
-  $env:NODE_PATH = "C:\Users\Lenovo\.dsh\profiles\desktop\node_modules"
+  if ($env:DSH_NODE_MODULES) { $env:NODE_PATH = $env:DSH_NODE_MODULES } else { $env:NODE_PATH = './node_modules' }
   Start-Process -FilePath "C:\Program Files\nodejs\node.exe" -ArgumentList "tools\command_watcher.cjs" `
     -WorkingDirectory $root -WindowStyle Hidden `
     -RedirectStandardOutput "$root\logs\command_watcher.out.log" `
@@ -165,7 +165,7 @@ Start-Once 'asr_server' @('tools\asr_server.py', '--port', '8005', '--model', 'm
 $douyinInbox = Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyContinue |
   Where-Object { $_.CommandLine -like '*douyin_inbox*' }
 if (-not $douyinInbox) {
-  $env:NODE_PATH = "C:\Users\Lenovo\.dsh\profiles\desktop\node_modules"
+  if ($env:DSH_NODE_MODULES) { $env:NODE_PATH = $env:DSH_NODE_MODULES } else { $env:NODE_PATH = './node_modules' }
   Start-Process -FilePath "C:\Program Files\nodejs\node.exe" `
     -ArgumentList "tools\douyin_inbox.mjs --watch 300" -WorkingDirectory $root -WindowStyle Hidden `
     -RedirectStandardOutput "$root\logs\douyin_inbox.out.log" `

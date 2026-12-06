@@ -14,6 +14,7 @@ DSH 原来由模型在聊天里顺手打标签；IM的大脑换成小鱼之后�
 """
 from __future__ import annotations
 
+import os
 import argparse
 import json
 import sys
@@ -23,7 +24,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 # IM读取服务的配置在 IMAgent 的工作区里，不在本项目目录。
-STATE = Path(r"C:\Users\Lenovo\Desktop\aihuman\data\workspace\state")
+STATE = Path(os.environ.get("XIAOYU_WORKSPACE") or (Path(__file__).resolve().parent.parent / "data" / "workspace")) / "state"
 
 
 def reader() -> tuple[str, str]:

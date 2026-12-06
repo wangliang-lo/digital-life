@@ -17,6 +17,7 @@
 """
 from __future__ import annotations
 
+import os
 import argparse
 import sys
 from pathlib import Path
@@ -91,7 +92,7 @@ def transcribe(path: Path) -> str:
 
         model = WhisperModel(
             "medium", device="cpu", compute_type="int8",
-            download_root=str(Path(r"C:/aihuman/models/whisper")),
+            download_root=str(Path(os.environ.get("WHISPER_MODEL_DIR", "./models/whisper"))),
         )
         segments, _ = model.transcribe(
             str(path), language="zh", beam_size=1, vad_filter=True,

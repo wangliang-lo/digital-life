@@ -10,7 +10,7 @@
 通过 monkeypatch 模块的 __file__ 指向 tmp_path（源码里是
 `Path(__file__).resolve().parent / "data"`，没有可改的路径常量）。
 
-运行：C:/Users/Lenovo/anaconda3/python.exe -m pytest tests/test_intent_router.py -q
+运行：python -m pytest tests/test_intent_router.py -q
 """
 from __future__ import annotations
 

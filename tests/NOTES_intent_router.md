@@ -2,7 +2,7 @@
 
 **覆盖什么**：`route`/`_parse`/`snapshot` 共 36 例——空消息与超长（>300 字，含 300 字边界仍走模型）、正常 JSON、被散文包裹的 JSON、垃圾输出（`哈哈`/``/`{bad json`/`null`）、`_llm` 抛 `TimeoutError`/`OSError`/`ValueError`、actions 结构过滤（非 dict、空 type 丢弃，type 转小写去空格，多字段透传）、`actions[:4]` 截断、`snapshot` 空目录/坏 JSON/非 dict JSON 均不抛错且能读出正常数据。`_llm` 全程被 monkeypatch 替身替换，无任何网络；`snapshot` 读的 data 目录靠 monkeypatch 模块 `__file__` 指向 `tmp_path`（源码第 60-61 行是 `Path(__file__).resolve().parent / "data"`，没有路径常量可改），真实 `chat_bridge/data/` 一次都没碰。
 
-**怎么跑**：`cd PROJECT_ROOT && C:\Users\Lenovo\anaconda3\python.exe -m pytest tests/test_intent_router.py -q` → `36 passed`。
+**怎么跑**：`cd PROJECT_ROOT && python -m pytest tests/test_intent_router.py -q` → `36 passed`。
 
 **没覆盖什么**：`_llm` 本体（真 HTTP、payload 字段、`_load_key` 的 `.env` 读取）、`ACTIONS_HELP` 文案内容、`dl_api.py` 里对返回动作的执行；`snapshot` 的 board 长度非 9 的畸形数据只手动看过没写成断言（已在下文 bug 3 记录）。
 

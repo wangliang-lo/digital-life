@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 
-const ROOT = 'C:/Users/Lenovo/.dsh/profiles/desktop/node_modules/dsh-douyin-browser-local';
+const ROOT = process.env.DSH_DOUYIN_ROOT || './node_modules/dsh-douyin-browser-local';
 const locationFile = path.join(os.homedir(), '.dsh', 'douyin-browser', 'runtime-location.json');
 let stateDir;
 try {

@@ -9,7 +9,7 @@
 5. 去重：同一句话不会存成两条
 
 运行：
-    cd C:\\aihuman && python -m unittest tests.test_memory_lifecycle -v
+    cd PROJECT_ROOT && python -m unittest tests.test_memory_lifecycle -v
 """
 from __future__ import annotations
 

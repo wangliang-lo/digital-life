@@ -10,13 +10,14 @@
 """
 from __future__ import annotations
 
+import os
 import json
 import subprocess
 from pathlib import Path
 
 WE = Path(r"D:\_steam_backup\steam\steamapps\workshop\content\431960")
 OUT = Path(r"PROJECT_ROOT\chat_bridge\web\bg")
-FFMPEG = r"C:\Users\Lenovo\AppData\Local\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-9.0.2-full_build\bin\ffmpeg.exe"
+FFMPEG = os.environ.get("FFMPEG_BIN", "ffmpeg")
 
 # 工坊 id → 输出名（我自己挑的语义名）
 PICKS = {

@@ -4,6 +4,7 @@ from __future__ import annotations
 import functools
 import json
 import math
+import os
 import random
 import re
 import sqlite3
@@ -499,6 +500,7 @@ class LibraryMemory:
         self.rng = rng or random.Random()
         # 后台梦境线程也会写库；连接跨线程复用，所有 DB 操作由 RLock 串行化。
         self._db_lock = threading.RLock()
+        self._vec_cache: tuple[int, int, bool, list[tuple[int, list[float], float]]] | None = None
         self.conn = sqlite3.connect(str(self.path), check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA journal_mode=WAL;")
@@ -541,7 +543,23 @@ class LibraryMemory:
                     version       INTEGER NOT NULL DEFAULT 1,
                     created_at    TEXT NOT NULL,
                     last_accessed TEXT NOT NULL,
-                    weight_source TEXT NOT NULL DEFAULT ''
+                    weight_source TEXT NOT NULL DEFAULT '',
+                    superseded_by INTEGER DEFAULT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS facts (
+                    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id        TEXT NOT NULL DEFAULT 'default',
+                    subject        TEXT NOT NULL DEFAULT 'owner',
+                    fact_key       TEXT NOT NULL,
+                    fact_value     TEXT NOT NULL,
+                    category       TEXT NOT NULL DEFAULT 'fact',
+                    confidence     REAL NOT NULL DEFAULT 0.85,
+                    status         TEXT NOT NULL DEFAULT 'active',
+                    superseded_by  INTEGER DEFAULT NULL,
+                    source_book_id INTEGER DEFAULT NULL,
+                    created_at     TEXT NOT NULL,
+                    updated_at     TEXT NOT NULL
                 );
 
                 CREATE TABLE IF NOT EXISTS dreams (
@@ -609,15 +627,31 @@ class LibraryMemory:
         self._migrate_legacy_schema()
         self._migrate_trace_tokens()
         self._migrate_book_weight()
+        self._migrate_book_superseded()
 
         self._dedupe_books_for_unique_index()
+        self._dedupe_active_facts()
+
+        _books_idx_sql = self.conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'idx_books_dedup'"
+        ).fetchone()
+        if _books_idx_sql is not None and "superseded" not in str(_books_idx_sql["sql"] or "").lower():
+            with self.conn:
+                self.conn.execute("DROP INDEX IF EXISTS idx_books_dedup")
+
+        _facts_idx_sql = self.conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'idx_facts_user_active'"
+        ).fetchone()
+        if _facts_idx_sql is not None and "unique" not in str(_facts_idx_sql["sql"] or "").lower():
+            with self.conn:
+                self.conn.execute("DROP INDEX IF EXISTS idx_facts_user_active")
 
         with self.conn:
             self.conn.executescript(
                 """
                 CREATE UNIQUE INDEX IF NOT EXISTS idx_books_dedup
                     ON books(user_id, folder_date, folder_event, summary)
-                    WHERE status != 'ghost';
+                    WHERE status NOT IN ('ghost', 'superseded');
                 CREATE INDEX IF NOT EXISTS idx_books_user_status ON books(user_id, status);
                 CREATE INDEX IF NOT EXISTS idx_books_user_date ON books(user_id, folder_date);
                 CREATE INDEX IF NOT EXISTS idx_books_user_event ON books(user_id, folder_event);
@@ -625,6 +659,9 @@ class LibraryMemory:
                 CREATE INDEX IF NOT EXISTS idx_books_user_access ON books(user_id, last_accessed);
                 CREATE INDEX IF NOT EXISTS idx_books_user_obsession ON books(user_id, unresolved, last_mentioned);
                 CREATE INDEX IF NOT EXISTS idx_books_source ON books(user_id, source_id) WHERE source_id != '';
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_facts_user_active
+                    ON facts(user_id, subject, fact_key)
+                    WHERE status = 'active';
                 CREATE INDEX IF NOT EXISTS idx_dreams_user ON dreams(user_id, is_discussed, expire_at);
                 CREATE INDEX IF NOT EXISTS idx_dreams_expire ON dreams(expire_at);
                 CREATE INDEX IF NOT EXISTS idx_diaries_user ON diaries(user_id, is_discussed, created_at);
@@ -649,6 +686,22 @@ class LibraryMemory:
             with self.conn:
                 self.conn.execute(
                     "ALTER TABLE books ADD COLUMN weight_source TEXT NOT NULL DEFAULT ''")
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _migrate_book_superseded(self) -> None:
+        """老库补 superseded_by 列，用于记忆显式覆写。"""
+        try:
+            cols = {row[1] for row in self.conn.execute("PRAGMA table_info(books)")}
+        except Exception:  # noqa: BLE001
+            return
+        if "superseded_by" in cols:
+            return
+        try:
+            with self.conn:
+                self.conn.execute(
+                    "ALTER TABLE books ADD COLUMN superseded_by INTEGER DEFAULT NULL"
+                )
         except Exception:  # noqa: BLE001
             pass
 
@@ -757,17 +810,17 @@ class LibraryMemory:
                 self.conn.execute("DROP TABLE meta_legacy_v2")
 
     def _dedupe_books_for_unique_index(self) -> None:
-        """旧库可能已有重复书页；先合并再建唯一索引，避免迁移直接失败。"""
+        """旧库可能已有重复书页；先合并再建唯一索引，避免迁移直接失败（永不删 superseded 历史）。"""
         groups = self.conn.execute(
             "SELECT user_id, folder_date, folder_event, summary, COUNT(*) AS n "
-            "FROM books WHERE status != 'ghost' "
+            "FROM books WHERE status NOT IN ('ghost', 'superseded') "
             "GROUP BY user_id, folder_date, folder_event, summary HAVING n > 1"
         ).fetchall()
         for group in groups:
             rows = self.conn.execute(
                 "SELECT id, mv, last_accessed, unresolved FROM books "
                 "WHERE user_id = ? AND folder_date = ? AND folder_event = ? AND summary = ? "
-                "AND status != 'ghost' ORDER BY mv DESC, last_accessed DESC, id DESC",
+                "AND status NOT IN ('ghost', 'superseded') ORDER BY mv DESC, last_accessed DESC, id DESC",
                 (
                     group["user_id"],
                     group["folder_date"],
@@ -795,6 +848,29 @@ class LibraryMemory:
                 self.conn.executemany(
                     "DELETE FROM books WHERE id = ? AND user_id = ?",
                     [(book_id, str(group["user_id"])) for book_id in duplicate_ids],
+                )
+
+    def _dedupe_active_facts(self) -> None:
+        """清理老库重复 active 事实行，保证同一键最多一条 active。"""
+        groups = self.conn.execute(
+            "SELECT user_id, subject, fact_key, COUNT(*) AS n "
+            "FROM facts WHERE status = 'active' "
+            "GROUP BY user_id, subject, fact_key HAVING n > 1"
+        ).fetchall()
+        for group in groups:
+            rows = self.conn.execute(
+                "SELECT id FROM facts WHERE user_id = ? AND subject = ? AND fact_key = ? "
+                "AND status = 'active' ORDER BY id DESC",
+                (group["user_id"], group["subject"], group["fact_key"]),
+            ).fetchall()
+            if len(rows) <= 1:
+                continue
+            keep_id = int(rows[0]["id"])
+            old_ids = [int(r["id"]) for r in rows[1:]]
+            with self.conn:
+                self.conn.executemany(
+                    "UPDATE facts SET status = 'superseded', superseded_by = ? WHERE id = ?",
+                    [(keep_id, oid) for oid in old_ids],
                 )
 
     # ---------- 通用 ----------
@@ -867,7 +943,7 @@ class LibraryMemory:
                 "weight_source) "
                 "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
                 "ON CONFLICT(user_id, folder_date, folder_event, summary) "
-                "WHERE status != 'ghost' DO UPDATE SET "
+                "WHERE status NOT IN ('ghost', 'superseded') DO UPDATE SET "
                 "mv = MIN(?, mv + 5), "
                 "last_accessed = excluded.last_accessed, "
                 "unresolved = MAX(unresolved, excluded.unresolved), "
@@ -903,7 +979,7 @@ class LibraryMemory:
             )
             row = self.conn.execute(
                 "SELECT * FROM books WHERE user_id = ? AND folder_date = ? "
-                "AND folder_event = ? AND summary = ? AND status != 'ghost' "
+                "AND folder_event = ? AND summary = ? AND status NOT IN ('ghost', 'superseded') "
                 "ORDER BY id DESC LIMIT 1",
                 (self.user_id, str(folder_date), str(folder_event), str(summary)),
             ).fetchone()
@@ -1185,7 +1261,7 @@ class LibraryMemory:
         """
         status = str(row["status"])
         if status == "ghost":
-            haystack = " ".join(
+            summary_head = " ".join(
                 [
                     str(row["emotion_tag"]),
                     str(row["folder_user"]),
@@ -1193,22 +1269,35 @@ class LibraryMemory:
                     str(row["folder_date"]),
                 ]
             )
+            content_body = ""
         else:
-            parts = [
-                str(row["summary"]),
-                str(row["emotion_tag"]),
-                str(row["folder_user"]),
-                str(row["folder_event"]),
-                str(row["folder_date"]),
-            ]
-            if deep and status == "detail":
-                parts.append(str(row["content"]))
-            haystack = " ".join(parts)
+            summary_head = " ".join(
+                [
+                    str(row["summary"]),
+                    str(row["emotion_tag"]),
+                    str(row["folder_user"]),
+                    str(row["folder_event"]),
+                    str(row["folder_date"]),
+                ]
+            )
+            content_body = str(row["content"]) if deep and status == "detail" else ""
+        haystack = f"{summary_head} {content_body}".strip()
+        summary_end = len(summary_head)
 
         q = query.strip()
+        length_norm = 1.0
+        if content_body and os.environ.get("XIAOYU_LEN_NORM") != "0":
+            content_len = len(content_body)
+            if content_len > 240:
+                length_norm = 1.0 / (1.0 + 0.35 * math.log1p((content_len - 240) / 240.0))
+            if str(row.get("origin") or "") == "diary" and not re.search(r"日记|成长|那篇|写过", q):
+                length_norm *= 0.5
+
         keyword_score = 0.0
-        if q and q in haystack:
+        if q and q in summary_head:
             keyword_score += 20.0
+        elif q and content_body and q in content_body:
+            keyword_score += 20.0 * length_norm
         elif deep and status == "detail" and q:
             # A recall question can quote an entire short turn inside a longer
             # sentence. Tokenization alone loses distinctions between numbered labels.
@@ -1244,12 +1333,16 @@ class LibraryMemory:
                 rarity = 0.25 + 0.75 * (1.0 - df / total_docs)
             base = 5.0 if len(token) >= 3 else 3.0
             # 同一个字区间只算一次：否则"叫什么/叫什/什么"互相重叠，一句普通问句就能顶掉真事
+            # 2026-12-06：TF 饱和封顶为 1，每个查询词只计首个不重叠命中；
+            # 仅对长正文（content 区）应用 length_norm，不误伤 summary 精准命中。
             start = haystack.find(token)
             while start != -1:
                 span = range(start, start + len(token))
                 if not any(position in matched_spans for position in span):
                     matched_spans.update(span)
-                    keyword_score += base * rarity
+                    token_scale = 1.0 if start < summary_end else length_norm
+                    keyword_score += base * rarity * token_scale
+                    break
                 start = haystack.find(token, start + 1)
 
         emotion_score = 0.0
@@ -1288,13 +1381,16 @@ class LibraryMemory:
         breakdown = {
             "semantic_score": round(semantic_score, 4),
             "keyword_score": round(keyword_score, 4),
+            "length_norm": round(length_norm, 4),
             "emotion_score": round(emotion_score, 4),
             "importance_score": round(importance_score, 4),
             "recency_score": round(recency_score, 4),
         }
         return total, breakdown
 
-    def search_by_keywords(self, query: str, limit: int = 5) -> list[dict[str, Any]]:
+    def search_by_keywords(
+        self, query: str, limit: int = 5, exclude_probe: bool = False
+    ) -> list[dict[str, Any]]:
         """翻旧账：不看分数，直接在书皮/正文里按词找。
 
         2026-11-16：她"想不起来"的时候，应该能主动翻库，而不是只回最近的事。
@@ -1302,13 +1398,14 @@ class LibraryMemory:
         tokens = [tok for tok in content_tokens(strip_question_scaffold(query)) if len(tok) >= 2][:4]
         if not tokens:
             return []
-        conds = " OR ".join("(summary LIKE ? OR content LIKE ?)" for _ in tokens)
+        conds = " OR ".join("(summary LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\')" for _ in tokens)
         params: list[Any] = []
         for tok in tokens:
             escaped = str(tok).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             params.extend([f"%{escaped}%", f"%{escaped}%"])
+        probe_cond = " AND LOWER(TRIM(folder_user)) != 'probe'" if exclude_probe else ""
         sql = (
-            "SELECT * FROM books WHERE user_id = ? AND status != 'suppressed' AND ("
+            f"SELECT * FROM books WHERE user_id = ? AND status NOT IN ('suppressed', 'superseded'){probe_cond} AND ("
             + conds + ") ORDER BY mv DESC LIMIT ?"
         )
         try:
@@ -1340,6 +1437,8 @@ class LibraryMemory:
         now: datetime | None = None,
         deep: bool = False,
         roll: float | None = None,
+        read_only: bool = False,
+        exclude_probe: bool = True,
     ) -> RetrievalResult:
         """
         概率检索：
@@ -1349,6 +1448,88 @@ class LibraryMemory:
         冲动越高，越容易拒绝检索；但再愤怒也保留 10% 概率。
         日常只读 summary/emotion_tag；只有 deep=True 才加载 detail 的 content。
         """
+        _saved_state = (
+            getattr(self, "_token_df", None),
+            getattr(self, "_token_total", 0),
+        )
+        try:
+            return self._retrieve_impl(
+                query=query,
+                impulse=impulse,
+                now=now,
+                deep=deep,
+                roll=roll,
+                read_only=read_only,
+                exclude_probe=exclude_probe,
+            )
+        finally:
+            if read_only:
+                self._token_df, self._token_total = _saved_state
+
+    def _vector_candidates(
+        self,
+        query_embedding: Sequence[float],
+        limit: int = 100,
+        probe_excluded: bool = True,
+    ) -> list[int]:
+        if os.environ.get("XIAOYU_COARSE_NO_VECTOR") == "1" or not query_embedding:
+            return []
+        q_norm = math.sqrt(sum(float(x) * float(x) for x in query_embedding))
+        if q_norm == 0:
+            return []
+        q_unit = [float(x) / q_norm for x in query_embedding]
+        q_dim = len(q_unit)
+        probe_sql = " AND LOWER(TRIM(folder_user)) != 'probe'" if probe_excluded else ""
+        stat = self.conn.execute(
+            f"SELECT COUNT(*) AS n, COALESCE(MAX(id), 0) AS mx FROM books WHERE user_id = ? "
+            f"AND status NOT IN ('suppressed', 'superseded'){probe_sql} "
+            "AND embedding NOT IN ('', '[]')",
+            (self.user_id,),
+        ).fetchone()
+        sig = (int(stat["n"]), int(stat["mx"]), bool(probe_excluded))
+        cache = getattr(self, "_vec_cache", None)
+        if cache is None or cache[:3] != sig:
+            rows = self.conn.execute(
+                f"SELECT id, embedding FROM books WHERE user_id = ? "
+                f"AND status NOT IN ('suppressed', 'superseded'){probe_sql} "
+                "AND embedding NOT IN ('', '[]')",
+                (self.user_id,),
+            ).fetchall()
+            entries: list[tuple[int, list[float]]] = []
+            for row in rows:
+                try:
+                    emb = json.loads(str(row["embedding"] or "[]"))
+                except json.JSONDecodeError:
+                    continue
+                if not isinstance(emb, list) or not emb:
+                    continue
+                norm = math.sqrt(sum(float(v) * float(v) for v in emb))
+                if norm == 0:
+                    continue
+                entries.append((int(row["id"]), [float(v) / norm for v in emb]))
+            cache = (*sig, entries)
+            self._vec_cache = cache
+        entries = cache[3]
+        scored: list[tuple[float, int]] = []
+        for bid, unit_emb in entries:
+            if len(unit_emb) != q_dim:
+                continue
+            sim = sum(a * b for a, b in zip(q_unit, unit_emb))
+            if sim > 0.0:
+                scored.append((sim, bid))
+        scored.sort(reverse=True)
+        return [bid for _, bid in scored[: max(1, int(limit))]]
+
+    def _retrieve_impl(
+        self,
+        query: str,
+        impulse: float,
+        now: datetime | None = None,
+        deep: bool = False,
+        roll: float | None = None,
+        read_only: bool = False,
+        exclude_probe: bool = True,
+    ) -> RetrievalResult:
         now = now or datetime.now()
         impulse = clamp(impulse)
         retrieve_prob = max(RETRIEVAL_PROB_MIN, 1.0 - impulse / RETRIEVAL_PROB_DIVISOR)
@@ -1369,12 +1550,17 @@ class LibraryMemory:
                 note="[冲动脑：拒绝深度检索]",
             )
 
-        self.purge_ghosts(now)
+        if not read_only:
+            self.purge_ghosts(now)
+        probe_excluded = exclude_probe and os.environ.get("XIAOYU_EXCLUDE_PROBE") != "0"
+        _probe_sql = " AND LOWER(TRIM(folder_user)) != 'probe'" if probe_excluded else ""
+        scoring_query = strip_question_scaffold(query)
+        query_embedding = self._make_embedding(scoring_query) if self.embedding_fn else None
         # 合并记忆时（cross_user=True）：她只有一份脑，检索要能看到所有渠道的记忆，
         # 否则IM上就认不出抖音聊过的人。
         if getattr(self, "cross_user", False):
             rows = self.conn.execute(
-                "SELECT * FROM books WHERE status != 'suppressed'"
+                f"SELECT * FROM books WHERE status NOT IN ('suppressed', 'superseded'){_probe_sql}"
             ).fetchall()
             suppressed_skipped = int(
                 self.conn.execute(
@@ -1382,16 +1568,106 @@ class LibraryMemory:
                 ).fetchone()["n"]
             )
         else:
-            rows = self.conn.execute(
-                "SELECT * FROM books WHERE user_id = ? AND status != 'suppressed'",
-                (self.user_id,),
-            ).fetchall()
+            _coarse_top = int(os.environ.get("XIAOYU_COARSE_TOP") or 400)
+            total_rows = int(
+                self.conn.execute(
+                    "SELECT COUNT(*) AS n FROM books WHERE user_id = ? "
+                    f"AND status NOT IN ('suppressed', 'superseded'){_probe_sql}",
+                    (self.user_id,),
+                ).fetchone()["n"]
+            )
+            if not os.environ.get("XIAOYU_NO_COARSE") and total_rows >= max(_coarse_top * 3, 1200):
+                light_rows = self.conn.execute(
+                    "SELECT id,summary,emotion_tag,folder_user,folder_event,folder_date,mv,status "
+                    "FROM books WHERE user_id = ? "
+                    f"AND status NOT IN ('suppressed', 'superseded'){_probe_sql}",
+                    (self.user_id,),
+                ).fetchall()
+                query_tokens = content_tokens(scoring_query)
+
+                def _coarse_score(row: Any) -> tuple[int, int]:
+                    summary_text = str(row["summary"] or "")
+                    return (
+                        sum(
+                            5 if len(token) >= 3 else 3
+                            for token in query_tokens
+                            if token and token in summary_text
+                        ),
+                        int(row["id"]),
+                    )
+
+                _scored_light = sorted(light_rows, key=_coarse_score, reverse=True)
+                if (
+                    query_embedding is None
+                    and len(scoring_query.strip()) >= 2
+                    and not os.environ.get("XIAOYU_COARSE_NO_BIGRAM")
+                    and _scored_light
+                    and _coarse_score(_scored_light[0])[0] == 0
+                ):
+                    _bigram_pool = sorted(
+                        light_rows,
+                        key=lambda r: (float(r["mv"] or 0.0), int(r["id"])),
+                        reverse=True,
+                    )[:2000]
+                    _ids = [
+                        int(row["id"])
+                        for row in sorted(
+                            _bigram_pool,
+                            key=lambda r: (
+                                self._ngram_similarity(scoring_query, str(r["summary"] or "")),
+                                int(r["id"]),
+                            ),
+                            reverse=True,
+                        )[:_coarse_top]
+                    ]
+                else:
+                    _ids = [int(row["id"]) for row in _scored_light[:_coarse_top]]
+                _seen = set(_ids)
+                _q_like = scoring_query.strip()
+                if len(_q_like) >= 2 and not os.environ.get("XIAOYU_COARSE_NO_LIKE"):
+                    escaped = str(_q_like).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+                    like_rows = self.conn.execute(
+                        "SELECT id FROM books WHERE user_id = ? "
+                        f"AND status NOT IN ('suppressed', 'superseded'){_probe_sql} "
+                        "AND content LIKE ? ESCAPE '\\' ORDER BY mv DESC LIMIT 200",
+                        (self.user_id, f"%{escaped}%"),
+                    ).fetchall()
+                    for row in like_rows:
+                        rid = int(row["id"])
+                        if rid not in _seen:
+                            _seen.add(rid)
+                            _ids.append(rid)
+                if query_embedding:
+                    for rid in self._vector_candidates(query_embedding, limit=100, probe_excluded=probe_excluded):
+                        if rid not in _seen:
+                            _seen.add(rid)
+                            _ids.append(rid)
+                if _ids:
+                    placeholders = ",".join("?" for _ in _ids)
+                    rows = self.conn.execute(
+                        "SELECT * FROM books WHERE user_id = ? "
+                        f"AND status NOT IN ('suppressed', 'superseded') AND id IN ({placeholders})",
+                        (self.user_id, *_ids),
+                    ).fetchall()
+                else:
+                    rows = []
+            else:
+                rows = self.conn.execute(
+                    "SELECT * FROM books WHERE user_id = ? "
+                    f"AND status NOT IN ('suppressed', 'superseded'){_probe_sql}",
+                    (self.user_id,),
+                ).fetchall()
             suppressed_skipped = int(
                 self.conn.execute(
                     "SELECT COUNT(*) AS n FROM books WHERE user_id = ? AND status = 'suppressed'",
                     (self.user_id,),
                 ).fetchone()["n"]
             )
+        if probe_excluded:
+            rows = [
+                row for row in rows
+                if str(row["folder_user"] or "").strip().casefold() != "probe"
+            ]
 
         # 2026-11-15 修：访客会把主人的事当成自己的事（"你考试过了没"）。
         # 除了按名字藏私事，还要按 folder_user 整类藏掉主人相关的记忆。
@@ -1430,8 +1706,6 @@ class LibraryMemory:
 
         # 打分用"去掉问句脚手架"的查询：问的是"下雨天"，不是"你还记得"。
         # 回忆判定（memory_cue）仍然看原句，两者别混。
-        scoring_query = strip_question_scaffold(query)
-        query_embedding = self._make_embedding(scoring_query) if self.embedding_fn else None
         scored: list[tuple[float, dict[str, Any], dict[str, float]]] = []
         # 词的稀有度：满库都有的词（"叫什么""什么"）不能和"只猫"这种只在一本书里出现的词同分。
         # 不这样做，问"我那只猫叫什么"会命中一堆"你叫什么名字"的旧记忆。
@@ -1518,7 +1792,9 @@ class LibraryMemory:
                         # 2026-11-16：先真的翻旧账——按查询里的词在库里扫一遍，
                         # 扫到了就给她；扫不到才退回"最近发生的事"。
                         try:
-                            found = self.search_by_keywords(scoring_query, limit=5)
+                            found = self.search_by_keywords(
+                                scoring_query, limit=5, exclude_probe=probe_excluded
+                            )
                         except Exception:  # noqa: BLE001
                             found = []
                         if found:
@@ -1570,27 +1846,29 @@ class LibraryMemory:
                 summary = ""
                 ghost_hits += 1
                 # 幽灵不再增加 MV；多次命中会触发情感麻木
-                with self.conn:
-                    self.conn.execute(
-                        "UPDATE books SET ghost_hits = ?, last_accessed = ? "
-                        "WHERE id = ? AND user_id = ?",
-                        (ghost_hits, dt_to_str(now), int(book["id"]), self.user_id),
-                    )
+                if not read_only:
+                    with self.conn:
+                        self.conn.execute(
+                            "UPDATE books SET ghost_hits = ?, last_accessed = ? "
+                            "WHERE id = ? AND user_id = ?",
+                            (ghost_hits, dt_to_str(now), int(book["id"]), self.user_id),
+                        )
                 if ghost_hits <= 3:
                     hurt_feedback += 2.0
             else:
                 # 普通书页命中：+5 MV，刷新 TTL
-                with self.conn:
-                    self.conn.execute(
-                        "UPDATE books SET mv = ?, last_accessed = ? "
-                        "WHERE id = ? AND user_id = ?",
-                        (
-                            min(MV_CAP, float(book["mv"]) + MV_PER_HIT),
-                            dt_to_str(now),
-                            int(book["id"]),
-                            self.user_id,
-                        ),
-                    )
+                if not read_only:
+                    with self.conn:
+                        self.conn.execute(
+                            "UPDATE books SET mv = ?, last_accessed = ? "
+                            "WHERE id = ? AND user_id = ?",
+                            (
+                                min(MV_CAP, float(book["mv"]) + MV_PER_HIT),
+                                dt_to_str(now),
+                                int(book["id"]),
+                                self.user_id,
+                            ),
+                        )
 
             hits.append(
                 RetrievalHit(
@@ -1626,7 +1904,8 @@ class LibraryMemory:
             # 先放真答案，再放问句回声，最后放兜底的"最近的事"。
             hits = sorted(hits, key=lambda h: (1 if h.fallback else 0, 1 if _is_echo(h) else 0))
 
-        self._reinforce(hits, now)
+        if not read_only:
+            self._reinforce(hits, now)
 
         return RetrievalResult(
             hits=hits,
@@ -2017,6 +2296,172 @@ class LibraryMemory:
             )
         return self.get_book(book_id)
 
+    # ---------- Semantic Fact Ledger & Belief Superseding ----------
+
+    def upsert_fact(
+        self,
+        subject: str,
+        fact_key: str,
+        fact_value: str,
+        *,
+        category: str = "fact",
+        confidence: float = 0.85,
+        source_book_id: int | None = None,
+        now: datetime | None = None,
+    ) -> dict[str, Any]:
+        """写入或更新一条稳定语义事实；同 key 新值自动将旧记录标为 superseded。"""
+        subj = str(subject or "").strip() or "owner"
+        key = str(fact_key or "").strip()
+        val = str(fact_value or "").strip()
+        if not key or not val:
+            raise ValueError("fact_key and fact_value must be non-empty")
+        cat = str(category or "").strip() or "fact"
+        conf = clamp(float(confidence), 0.0, 1.0)
+        stamp = dt_to_str(now or self.now())
+
+        existing = self.conn.execute(
+            "SELECT * FROM facts WHERE user_id = ? AND subject = ? AND fact_key = ? "
+            "AND status = 'active' ORDER BY id DESC LIMIT 1",
+            (self.user_id, subj, key),
+        ).fetchone()
+        if existing is not None and str(existing["fact_value"]) == val:
+            new_conf = max(float(existing["confidence"]), conf)
+            with self.conn:
+                self.conn.execute(
+                    "UPDATE facts SET confidence = ?, category = ?, updated_at = ? WHERE id = ?",
+                    (new_conf, cat, stamp, int(existing["id"])),
+                )
+            row = dict(self.conn.execute("SELECT * FROM facts WHERE id = ?", (int(existing["id"]),)).fetchone())
+            row["replaced_id"] = None
+            row["previous_value"] = None
+            return row
+
+        replaced_id = int(existing["id"]) if existing is not None else None
+        previous_value = str(existing["fact_value"]) if existing is not None else None
+        with self.conn:
+            if replaced_id is not None:
+                self.conn.execute(
+                    "UPDATE facts SET status = 'superseded', updated_at = ? "
+                    "WHERE user_id = ? AND subject = ? AND fact_key = ? AND status = 'active'",
+                    (stamp, self.user_id, subj, key),
+                )
+            cur = self.conn.execute(
+                "INSERT INTO facts(user_id, subject, fact_key, fact_value, category, confidence, "
+                "status, superseded_by, source_book_id, created_at, updated_at) "
+                "VALUES(?, ?, ?, ?, ?, ?, 'active', NULL, ?, ?, ?)",
+                (self.user_id, subj, key, val, cat, conf, source_book_id, stamp, stamp),
+            )
+            new_id = int(cur.lastrowid)
+            if replaced_id is not None:
+                self.conn.execute(
+                    "UPDATE facts SET superseded_by = ? "
+                    "WHERE user_id = ? AND subject = ? AND fact_key = ? "
+                    "AND status = 'superseded' AND superseded_by IS NULL",
+                    (new_id, self.user_id, subj, key),
+                )
+        row = dict(self.conn.execute("SELECT * FROM facts WHERE id = ?", (new_id,)).fetchone())
+        row["replaced_id"] = replaced_id
+        row["previous_value"] = previous_value
+        return row
+
+    def retract_fact(self, subject: str, fact_key: str, *, now: datetime | None = None) -> int:
+        """撤回一条当前生效的稳定事实，返回受影响行数。"""
+        subj = str(subject or "").strip() or "owner"
+        key = str(fact_key or "").strip()
+        if not key:
+            return 0
+        stamp = dt_to_str(now or self.now())
+        with self.conn:
+            cur = self.conn.execute(
+                "UPDATE facts SET status = 'retracted', updated_at = ? "
+                "WHERE user_id = ? AND subject = ? AND fact_key = ? AND status = 'active'",
+                (stamp, self.user_id, subj, key),
+            )
+        return int(cur.rowcount or 0)
+
+    def _is_hidden_fact(self, row: dict[str, Any]) -> bool:
+        hide_users = set(getattr(self, "hide_owner_users", None) or ())
+        hide_names = set(getattr(self, "hide_owner_names", None) or ())
+        hidden = {str(n).strip().casefold() for n in (hide_users | hide_names) if str(n).strip()}
+        if not hidden:
+            return False
+        subj_cf = str(row.get("subject") or "").strip().casefold()
+        blob_cf = (
+            subj_cf + " " + str(row.get("fact_key") or "").casefold() + " " + str(row.get("fact_value") or "").casefold()
+        )
+        return subj_cf in hidden or any(name in blob_cf for name in hidden)
+
+    def get_active_facts(
+        self,
+        subject: str | None = None,
+        *,
+        category: str | None = None,
+        query: str = "",
+        limit: int = 8,
+    ) -> list[dict[str, Any]]:
+        """返回当前仍生效的稳定事实，遵守访客隔离并按查询词相关性排序。"""
+        sql = "SELECT * FROM facts WHERE user_id = ? AND status = 'active'"
+        params: list[Any] = [self.user_id]
+        if subject is not None:
+            sql += " AND subject = ?"
+            params.append(str(subject).strip())
+        if category is not None:
+            sql += " AND category = ?"
+            params.append(str(category).strip())
+        sql += " ORDER BY updated_at DESC, id DESC"
+        rows = [
+            dict(r) for r in self.conn.execute(sql, params).fetchall()
+            if not self._is_hidden_fact(dict(r))
+        ]
+
+        q_tokens = [t for t in content_tokens(strip_question_scaffold(query)) if t]
+        if q_tokens:
+            def _rank_key(row: dict[str, Any]) -> tuple[int, str, int]:
+                text_blob = f"{row['subject']} {row['fact_key']} {row['fact_value']}"
+                hits = sum(1 for tok in q_tokens if tok in text_blob)
+                return (hits, str(row.get("updated_at") or ""), int(row["id"]))
+
+            rows.sort(key=_rank_key, reverse=True)
+        return rows[: max(1, int(limit))]
+
+    def get_fact_history(self, subject: str, fact_key: str) -> list[dict[str, Any]]:
+        """按时间演化顺序返回同一事实键的所有历史版本（active/superseded/retracted，含访客隔离）。"""
+        subj = str(subject or "").strip() or "owner"
+        key = str(fact_key or "").strip()
+        rows = self.conn.execute(
+            "SELECT * FROM facts WHERE user_id = ? AND subject = ? AND fact_key = ? ORDER BY id ASC",
+            (self.user_id, subj, key),
+        ).fetchall()
+        return [dict(r) for r in rows if not self._is_hidden_fact(dict(r))]
+
+    def prompt_facts_block(self, query: str = "", *, limit: int = 6) -> str:
+        """拼装可直接注入系统提示词的稳定事实区块。"""
+        facts = self.get_active_facts(query=query, limit=limit)
+        if not facts:
+            return ""
+        labels = {
+            "preference": "偏好",
+            "promise": "约定",
+            "identity": "身份",
+            "relation": "关系",
+        }
+        lines = ["【记得的稳定事实（以最新为准）】"]
+        for item in facts:
+            cat = labels.get(str(item.get("category") or ""), "事实")
+            lines.append(f"- [{cat}] {item['subject']}：{item['fact_value']}")
+        return "\n".join(lines)
+
+    def supersede_book(self, old_book_id: int, new_book_id: int, now: datetime | None = None) -> bool:
+        """显式标记一条旧情节书已被新记录覆写，退出常规检索与翻旧账。"""
+        stamp = dt_to_str(now or self.now())
+        with self.conn:
+            cur = self.conn.execute(
+                "UPDATE books SET status = 'superseded', superseded_by = ?, last_accessed = ? "
+                "WHERE id = ? AND user_id = ?",
+                (int(new_book_id), stamp, int(old_book_id), self.user_id),
+            )
+        return bool(cur.rowcount and cur.rowcount > 0)
+
     # ---------- meta ----------
 
     def load_meta(self) -> dict[str, Any]:
@@ -2058,6 +2503,8 @@ for _db_method_name in (
     "has_diary_on", "next_undiscussed_diary", "mark_diary_discussed", "count_diaries",
     "add_snapshot", "get_snapshots", "count_snapshots", "add_trace",
     "get_traces", "count_traces", "find_similar_book", "reinforce_book",
+    "upsert_fact", "retract_fact", "get_active_facts", "get_fact_history",
+    "prompt_facts_block", "supersede_book",
     "load_meta", "save_meta",
 ):
     setattr(LibraryMemory, _db_method_name, _with_db_lock(getattr(LibraryMemory, _db_method_name)))

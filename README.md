@@ -1,5 +1,11 @@
 # Digital Life —— 一个会过日子、会记事的数字生命
 
+[中文](README.md) | [English](README_EN.md)
+
+![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
+![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)
+![SQLite](https://img.shields.io/badge/Memory-SQLite%20Local-003B57.svg)
+
 这不是一个"AI 聊天框"。
 
 它是一个跑在你电脑上的**个人数字生命**：有自己的睡眠节律、会困、会记仇、会遗忘、
@@ -14,9 +20,10 @@
 
 - **有身体节律**：褪黑素曲线、皮质醇、睡眠状态机。夜里它真的会"想不动"，
   凌晨到点会被强制入睡（皮质醇高时会顺延）。
-- **有记忆的衰减**：记忆分 `detail → summary → ghost` 三阶，长期不被想起就淡掉；
+- **有记忆的衰减**：情景记忆分 `detail → summary → ghost` 三阶，长期不被想起就淡成情绪残影；
+  稳定事实单独落在语义事实账本里，新习惯会显式覆写旧设定，不靠「等它慢慢忘」；
   被反复想起会加固，也可能会"免疫"。
-- **有时间感**：知道自己现在几点、在哪个房间、手头在做什么，不会假装 24 小时待命。
+- **有时间感**：知道自己现在几点、在哪个房间、手头在做什么，并配有 `State Gate` 权威状态核验，不会顺着错误前提瞎编。
 - **会过日子**：院子里的菜按真实天数生长，两天不浇水会蔫；书按章节读；棋自己下。
 - **能被接在任何聊天渠道前面**：核心是一个 HTTP 服务，前端、IM、语音都只是外壳。
 
@@ -69,6 +76,48 @@
 | `physiology.py` | 褪黑素、睡眠节律 |
 | `prompt_builder.py` | 人格提示词拼装 |
 | `http_handler.py` | HTTP 接口层 |
+
+## 三层记忆架构（不靠黑盒云端，单文件 SQLite 搞定）
+
+区别于把所有对话直接塞进向量库的冷冰冰 RAG，`memory.py` 将记忆拆成**情景 + 语义 + 护栏**三层，同时跑通了大库 3 万条记忆下的亚秒级混合检索：
+
+1. **情景记忆三阶衰减（`books` 表）**：`detail`（完整对话） → `summary`（仅剩书皮梗概） → `ghost`（只剩「有点开心/委屈」的情绪残影） → 过期清理；创伤记忆 `suppressed` 白天隐身、夜间才进梦境。
+2. **语义事实账本与显式覆写（`facts` 表 + `superseded_by`）**：用户的长期偏好、约定与关键身份独立存表；调用 `upsert_fact()` 写入新偏好（比如从冰美式改成只喝热茶）时，自动把旧值标为 `superseded` 并保留完整演化链 `get_fact_history()`；旧情节也可通过 `supersede_book()` 显式淘汰。
+3. **混合两阶段粗筛 + BM25 长文归一 + State Gate 事实核验**：
+   - 大库下先走「轻列摘要粗筛 + 转义 `LIKE` 正文救回 + 内存缓存向量候选（`_vector_candidates`，可通过 `XIAOYU_COARSE_NO_VECTOR=1` 关闭）+ 零命中字符 bigram 退回（`XIAOYU_COARSE_NO_BIGRAM=1` 可关闭）」，再只对几百条候选精算得分；
+   - 引入词频饱和封顶（`max_occ=1`）与 BM25 风格长文归一化（抑制千字成长日记压制短单轮对话）；
+   - 开启 `XIAOYU_STATE_GATE=1` 时，自动核对书架已读进度与当前时段，防止模型顺着对方错话顺口胡编；`read_only=True` 支持无副作用评测，`exclude_probe=True` 默认隔离探针数据。
+
+### 独立使用记忆引擎（最小示例）
+
+```python
+from datetime import datetime
+from memory import LibraryMemory
+
+lib = LibraryMemory("life.db", user_id="demo")
+old = lib.add_book("周六打算去爬山", "周末爬山计划", "开心", "2026-12-01", "你", "计划", mv=60.0)
+new = lib.add_book("改期了，周日去看展", "周末改期看展", "期待", "2026-12-02", "你", "计划", mv=65.0)
+lib.supersede_book(old["id"], new["id"])  # 旧计划退出正常检索
+
+lib.upsert_fact("owner", "饮品偏好", "冰美式", category="preference")
+lib.upsert_fact("owner", "饮品偏好", "热乌龙茶", category="preference")  # 自动标旧值为 superseded
+print(lib.prompt_facts_block("喝什么"))
+# 【记得的稳定事实（以最新为准）】
+# - [偏好] owner：热乌龙茶
+
+res = lib.retrieve("周末看展", impulse=0.0, now=datetime.now(), deep=True, read_only=True)
+print([h.summary for h in res.hits])
+```
+
+### 30,000 条真实记忆挑战集基准（`lib_30000_v2.db` 冻结库，n=300）
+
+| 组别 | 全集 R@1 | 全集 R@5 | 全集 R@25 | 低重叠切片 (262 题) R@1 | 延迟 p50 |
+|---|---:|---:|---:|---:|---:|
+| 旧版基线（严格只读） | 44.3% (133/300) | 69.7% | 87.0% | 43.9% (115/262) | 512.7 ms |
+| **新版粗筛（含 TF 饱和）** | **80.3% (241/300)** | **90.7%** | **96.3%** | **78.2% (205/262)** | **534.1 ms** |
+| 新版全扫（无粗筛对比） | 74.7% (224/300) | 89.3% | 97.0% | 72.5% (190/262) | 6468.8 ms |
+
+> 严格只读配对 McNemar 检验：R@1 净提升 **+108 题**（胜 113 / 负 5，`p = 1.10e-27`），时延相比全扫快 **~12.1×**。
 
 ## 快速开始
 
@@ -156,6 +205,7 @@ python tools/import_memories.py --file my.json     # 导入自己写的一段经
 ## 安全
 
 - 密钥只从环境变量或 `data/*.txt` 读取，**不进仓库**（`.gitignore` 已排除）。
+- 禁止使用 `git add -f` 提交本地运行账本 `memory_ledger.jsonl` 或任何 `*.jsonl` / `*.db` 运行数据（`.gitignore` 已屏蔽，包含个人记忆载荷）。
 - 对外暴露网页时请务必启用登录（`web_ui.py` 自带会话登录与邀请码注册）。
 - 公网部署建议加一层反向代理和 IP 白名单。
 

@@ -55,7 +55,7 @@ plugins:
     enabled: true
     api_base_url: http://127.0.0.1:8000
     wake_words: [她, 小鱼]
-    stickers_dir: C:/aihuman/chat_bridge/stickers
+    stickers_dir: ./chat_bridge/stickers
 ```
 
 常用字段：

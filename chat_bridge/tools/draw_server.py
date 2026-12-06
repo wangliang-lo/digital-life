@@ -2,10 +2,10 @@
 # -*- coding: utf-8 -*-
 """本地生图服务：加载一个 diffusers 管线，对外提供 A1111 兼容的 txt2img 接口。
 
-默认模型目录 C:\\aihuman\\models\\sd-turbo（可用环境变量 DRAW_MODEL 覆盖），
+默认模型目录 ./models/sd-turbo（可用环境变量 DRAW_MODEL 覆盖），
 监听 http://127.0.0.1:7860，供 tools/draw.py 调用。
 
-    C:\\aihuman\\draw-venv...   →  实际用 PYTHONPATH=C:\\aihuman\\drawlibs 跑
+    python   →  实际用 PYTHONPATH=./drawlibs 跑
 
 接口：
     GET  /sdapi/v1/options        → 200，用于探活

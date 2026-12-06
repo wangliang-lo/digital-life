@@ -5,7 +5,7 @@
 所有路径都用 tmp_path，所有外部命令都用假的 subprocess.run 挡掉。
 
 运行：
-    cd C:\\aihuman && python -m pytest tests/test_backup_memory.py -q
+    cd PROJECT_ROOT && python -m pytest tests/test_backup_memory.py -q
 """
 from __future__ import annotations
 

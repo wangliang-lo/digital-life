@@ -3,7 +3,7 @@
 const fs = require('fs');
 const { chromium } = require('playwright');
 
-const OUT = 'C:/aihuman/chat_bridge/data/panel_probe.jsonl';
+const OUT = './chat_bridge/data/panel_probe.jsonl';
 
 (async () => {
   const browser = await chromium.connectOverCDP('http://127.0.0.1:9227');

@@ -243,7 +243,7 @@ class ASRConfig:
     local_model: str = "small"           # tiny / base / small / medium / large-v3
     device: str = "cpu"                  # cpu | cuda
     compute_type: str = "int8"           # int8 | float16 | int8_float16
-    download_root: str = "C:/aihuman/models/whisper"   # 已预下载 medium
+    download_root: str = "./models/whisper"   # 已预下载 medium
     language: str = "zh"
     timeout: float = 120.0
 

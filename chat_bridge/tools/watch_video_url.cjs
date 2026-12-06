@@ -11,7 +11,7 @@ function arg(name, fallback = '') {
 
 (async () => {
   const url = arg('url');
-  const outDir = arg('out', 'C:/aihuman/chat_bridge/data/share_frames');
+  const outDir = arg('out', './chat_bridge/data/share_frames');
   if (!/^https?:\/\/(www\.)?(douyin\.com|v\.douyin\.com)\//.test(url)) {
     console.log(JSON.stringify({ ok: false, error: '不是抖音链接' }));
     process.exit(0);

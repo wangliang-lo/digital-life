@@ -9,7 +9,7 @@
 5. 校验表结构、记录数、关键字段，并真的用它检索一次
 
 运行：
-    cd C:\\aihuman && python -m unittest tests.test_backup_restore -v
+    cd PROJECT_ROOT && python -m unittest tests.test_backup_restore -v
 """
 from __future__ import annotations
 

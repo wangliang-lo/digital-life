@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """调 Claude（中转站版）。给小满自己用的命令行入口。
 
-Key 存在仓库外：C:\\Users\\Lenovo\\.claude-relay-key（一行）。
+Key 存在仓库外：~/.claude-relay-key（一行）。
 也可以用环境变量 CLAUDE_KEY 覆盖。
 
 接口是 OpenAI 兼容：POST https://xxtf.baby/v1/chat/completions

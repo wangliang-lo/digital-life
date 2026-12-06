@@ -464,7 +464,7 @@ AUTH_SECRET = _auth_secret()
 SOLVER_INBOX = ROOT / "data" / "solver_channel.jsonl"
 PC_REQUESTS = ROOT / "data" / "pc_requests.jsonl"
 # IM桥接缓冲的消息（也是网页 IM 通道的"收件箱"）
-SOCIAL_MESSAGES = Path(r"C:\Users\Lenovo\Desktop\aihuman\data\workspace\state\social-messages.json")
+SOCIAL_MESSAGES = Path(os.environ.get("XIAOYU_WORKSPACE") or (ROOT / "data" / "workspace")) / "state" / "social-messages.json"
 
 
 # 2026-11-15：网页有人进来时，给她一个提示，看她想不想先说一句。

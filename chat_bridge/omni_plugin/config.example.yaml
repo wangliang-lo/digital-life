@@ -66,7 +66,7 @@ plugins:
     fixed_user_id: default
     stickers_enabled: true
     # 和 chat_bridge 共用同一个表情目录（绝对路径最稳）
-    stickers_dir: C:/aihuman/chat_bridge/stickers
+    stickers_dir: ./chat_bridge/stickers
     sticker_chance: 0.25
     sticker_max_kb: 2048
     proactive_enabled: true

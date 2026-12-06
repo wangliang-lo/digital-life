@@ -2,7 +2,7 @@
 # If life_loop.py exits for any reason, start it again 5 seconds later.
 $ErrorActionPreference = 'Continue'
 $root = 'PROJECT_ROOT\chat_bridge'
-$python = 'C:\Users\Lenovo\anaconda3\python.exe'
+if ($env:PYTHON_EXE) { $python = $env:PYTHON_EXE } else { $python = 'python' }
 $log = Join-Path $root 'logs\life_loop.out.log'
 $err = Join-Path $root 'logs\life_loop.err.log'
 

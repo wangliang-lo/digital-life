@@ -60,7 +60,7 @@ Start-Sleep -Seconds 8
 
 Write-Host ""
 Write-Host "== health =="
-$py = "C:\Users\Lenovo\anaconda3\python.exe"
+if ($env:PYTHON_EXE) { $py = $env:PYTHON_EXE } else { $py = 'python' }
 if (-not (Test-Path $py)) { $py = "python" }
 & $py (Join-Path $root "tools\health.py")
 

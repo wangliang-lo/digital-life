@@ -5,7 +5,7 @@
 $ErrorActionPreference = "Continue"
 
 $env:DEEPSEEK_BASE_URL = "http://127.0.0.1:8003"
-$exe = "C:\Users\Lenovo\Desktop\aihuman\app\IMAgent.exe"
+if ($env:IM_AGENT_EXE) { $exe = $env:IM_AGENT_EXE } else { $exe = './app/IMAgent.exe' }
 
 Write-Host "DEEPSEEK_BASE_URL=$env:DEEPSEEK_BASE_URL"
 Write-Host "start $exe"
@@ -18,7 +18,7 @@ try {
 } catch { }
 if (-not $bridgeUp) {
     Write-Host "starting bridge on 8003 ..."
-    $py = "C:\Users\Lenovo\anaconda3\python.exe"
+    if ($env:PYTHON_EXE) { $py = $env:PYTHON_EXE } else { $py = 'python' }
     if (-not (Test-Path $py)) { $py = "python" }
     Start-Process -FilePath $py `
         -ArgumentList @("PROJECT_ROOT\chat_bridge\tools\anthropic_bridge.py", "--port", "8003", "--api", "http://127.0.0.1:8000") `

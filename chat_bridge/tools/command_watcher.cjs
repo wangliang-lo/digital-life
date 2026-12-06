@@ -2,7 +2,7 @@
 const fs = require('fs');
 const { sendStickerTo } = require('./douyin_sticker_to.cjs');
 
-const CMD = 'C:/aihuman/chat_bridge/data/douyin_command.json';
+const CMD = './chat_bridge/data/douyin_command.json';
 const RES = CMD.replace(/\.json$/, '.result.json');
 
 setInterval(async () => {

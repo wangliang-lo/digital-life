@@ -2,7 +2,7 @@
 """共用夹具。
 
 三件事：
-1. 用源码 exec 出被测模块（不 import 生产包，也不写 __pycache__ 到 C:\\aihuman）。
+1. 用源码 exec 出被测模块（不 import 生产包，也不写 __pycache__ 到 PROJECT_ROOT）。
 2. 把 garden.STATE / garden.LOG 重定向到 pytest 的临时目录。
 3. 把“今天”换成可推进的 FakeClock —— 被测模块里所有日期都走 _today()，
    所以替换这一个函数就够了，不用改生产文件。

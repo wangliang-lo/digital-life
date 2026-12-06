@@ -17,7 +17,7 @@ DATA = ROOT / "data"
 LOCK = DATA / "life_supervisor.lock"
 LOG = ROOT / "logs" / "life_loop.out.log"
 ERR = ROOT / "logs" / "life_loop.err.log"
-PYTHON = sys.executable or r"C:\Users\Lenovo\anaconda3\python.exe"
+PYTHON = sys.executable or "python"
 
 
 

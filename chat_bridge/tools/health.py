@@ -11,6 +11,7 @@ IM没开 ≠ 故障（账号封着），抖音没开 ≠ 故障（她睡了）�
 """
 from __future__ import annotations
 
+import os
 import argparse
 import json
 import socket
@@ -21,7 +22,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-WS = Path(r"C:\Users\Lenovo\Desktop\aihuman\data\workspace")
+WS = Path(os.environ.get("XIAOYU_WORKSPACE") or (Path(__file__).resolve().parent.parent / "data" / "workspace"))
 
 OK, DEGRADED, FAIL = "ok", "degraded", "fail"
 

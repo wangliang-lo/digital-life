@@ -17,6 +17,7 @@ IM那个 app（IMAgent）里面的 DSH 用的是 DeepSeek provider，请求走
 """
 from __future__ import annotations
 
+import os
 import argparse
 import base64
 import hashlib
@@ -643,7 +644,7 @@ def _reader_image(image_id: str) -> str:
     2026-11-04：插件把图片做成"本地 reader 的 /api/v1/images/<id>"，
     它自己不把字节发给模型；我们来拿，拿完交给视觉。
     """
-    cfg_path = Path(r"C:\Users\Lenovo\Desktop\aihuman\data\workspace\state\chat-io-config.json")
+    cfg_path = Path(os.environ.get("XIAOYU_WORKSPACE") or (Path(__file__).resolve().parent.parent / "data" / "workspace")) / "state" / "chat-io-config.json"
     try:
         cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
     except Exception:  # noqa: BLE001
@@ -682,7 +683,7 @@ def find_recent_image(sender: str, within: float = 180.0) -> str:
     2026-11-04 爸爸："IM她看不清图。" 以前只拿 text，从来没人去把图捞回来。
     现在按"最近一条带图、同一个人发的"找到 imageId，再从 reader 取字节。
     """
-    store = Path(r"C:\Users\Lenovo\Desktop\aihuman\data\workspace\state\social-messages.json")
+    store = Path(os.environ.get("XIAOYU_WORKSPACE") or (Path(__file__).resolve().parent.parent / "data" / "workspace")) / "state" / "social-messages.json"
     media_dir = store.parent / "media"
     try:
         data = json.loads(store.read_text(encoding="utf-8"))

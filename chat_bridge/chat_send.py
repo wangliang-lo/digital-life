@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import os
 import json
 import re
 import time
@@ -17,7 +18,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-WORKSPACE = Path(r"C:\Users\Lenovo\Desktop\aihuman\data\workspace")
+WORKSPACE = Path(os.environ.get("XIAOYU_WORKSPACE") or (Path(__file__).resolve().parent / "data" / "workspace"))
 IO_CONFIG = WORKSPACE / "state" / "chat-io-config.json"
 NATIVE_TOKEN = WORKSPACE / "state" / "hook" / "native-token.txt"
 HOOK_BASE = "http://127.0.0.1:30001"

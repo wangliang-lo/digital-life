@@ -42,7 +42,7 @@ def load_model(size: str, device: str = "cpu", compute: str = "int8"):
             from faster_whisper import WhisperModel  # noqa: PLC0415
 
             started = time.time()
-            # 本机已经预下载过 medium（C:/aihuman/models/whisper），
+            # 本机已经预下载过 medium（./models/whisper），
             # 给 download_root 才不会去 HuggingFace 现拉（那边多半连不上）。
             root = os.environ.get("ASR_DOWNLOAD_ROOT", r"PROJECT_ROOT\models\whisper")
             kwargs: dict = {"device": device, "compute_type": compute}

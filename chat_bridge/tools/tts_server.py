@@ -4,8 +4,8 @@
 
 她本来只有嘴（文字），这个进程给她一副嗓子。
 
-    C:\\aihuman\\tts-venv\\Scripts\\python.exe tools\\tts_server.py
-    C:\\aihuman\\tts-venv\\Scripts\\python.exe tools\\tts_server.py --port 7861
+    python tools\\tts_server.py
+    python tools\\tts_server.py --port 7861
 
 接口（只用标准库，不依赖 fastapi）：
     GET  /health              -> {"ok": true, "device": "cuda:0", "model": "..."}
@@ -39,7 +39,7 @@ DEFAULT_MODEL = PROJECT / "models" / "breeze-tts-2"
 VOICE_DIR = ROOT / "data" / "voice"
 # RVC：把 Breeze 合成出来的声音换成她自己的音色（训练脚本见 tools/rvc_train.py）
 RVC_ROOT = Path(r"PROJECT_ROOT\vendor\rvc")
-RVC_PY = Path(r"C:\Users\Lenovo\anaconda3\envs\rvc312\python.exe")
+RVC_PY = Path(os.environ.get("RVC_PYTHON") or sys.executable)
 
 # 音色交给 RVC（参考录音训出来的），所以这里只要"自然、清楚、语速正常"的底子。
 # 以前那段"软软糯糯、语速慢、尾音粘一下"是克隆参考的阶段写的；

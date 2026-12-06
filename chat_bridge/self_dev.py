@@ -179,7 +179,7 @@ def propose(text: str, llm_call: Callable[[str], str]) -> dict[str, Any]:
     否则她一句"我想少说点话"就能把自己的提示词改掉。
     """
     prompt = (
-        "你在维护一个 Python/JS 项目，根目录是 C:\\aihuman\\chat_bridge。\n"
+        "你在维护一个 Python/JS 项目，根目录是 chat_bridge。\n"
         "下面是小鱼自己说的一段话，她可能想改点什么：\n" + text + "\n\n"
         "如果她的话里确实有一个可以落成代码的改动，给出方案；如果只是情绪或想法，就返回空。\n"
         "输出严格 JSON，不要解释：\n"
@@ -218,7 +218,7 @@ def propose(text: str, llm_call: Callable[[str], str]) -> dict[str, Any]:
 
 def handle_dev_request(text: str, llm_call: Callable[[str], str], restart_api: Callable[[], None] | None = None) -> tuple[bool, str]:
     prompt = (
-        "你在维护一个 Python/JS 项目，根目录是 C:\\aihuman\\chat_bridge。\n"
+        "你在维护一个 Python/JS 项目，根目录是 chat_bridge。\n"
         "用户的要求：" + text + "\n\n"
         "只能改一个文件，必须给出精确的原文片段和替换片段。\n"
         "输出严格 JSON，不要解释：\n"

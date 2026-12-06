@@ -8,13 +8,14 @@
 """
 from __future__ import annotations
 
+import os
 import argparse
 import subprocess
 import sys
 from pathlib import Path
 
 RVC_ROOT = Path(r"PROJECT_ROOT\vendor\rvc")
-PY = Path(r"C:\Users\Lenovo\anaconda3\envs\rvc312\python.exe")
+PY = Path(os.environ.get("RVC_PYTHON") or sys.executable)
 
 
 def main() -> int:

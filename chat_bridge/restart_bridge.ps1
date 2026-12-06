@@ -1,8 +1,8 @@
-# Replace every process listening on 8003 with the current bridge code.
+﻿# Replace every process listening on 8003 with the current bridge code.
 # The old script only killed one owner from Get-NetTCPConnection; Windows allows
 # several sockets to listen on the same port, so stale processes survived.
 $ErrorActionPreference = "Continue"
-$py = "C:\Users\Lenovo\anaconda3\python.exe"
+if ($env:PYTHON_EXE) { $py = $env:PYTHON_EXE } else { $py = 'python' }
 $script = "PROJECT_ROOT\chat_bridge\tools\anthropic_bridge.py"
 $port = 8003
 

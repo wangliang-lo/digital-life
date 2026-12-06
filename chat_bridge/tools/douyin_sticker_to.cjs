@@ -6,7 +6,7 @@ const path = require('path');
 const { chromium } = require('playwright');
 
 const CDP = process.env.DOUYIN_CDP || 'http://127.0.0.1:9227';
-const LIBRARY = 'C:/aihuman/chat_bridge/stickers/files';
+const LIBRARY = './chat_bridge/stickers/files';
 
 const normalize = (value) => String(value || '').replace(/\s+/g, '');
 
@@ -119,7 +119,7 @@ async function sendStickerTo(name) {
   // 结果把"分享视频截图"当表情包发了。现在只拿有正经标签、不是截图的那批。
   const localFiles = (() => {
     try {
-      const raw = fs.readFileSync('C:/aihuman/chat_bridge/stickers/index.json', 'utf8');
+      const raw = fs.readFileSync('./chat_bridge/stickers/index.json', 'utf8');
       const items = (JSON.parse(raw).stickers || []);
       return items
         .filter((item) => {

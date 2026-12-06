@@ -39,3 +39,4 @@ _traces.json
 # 基准图表要进仓库（2026-11-25）
 !docs/charts/
 !docs/charts/*.png
+*.bak-*

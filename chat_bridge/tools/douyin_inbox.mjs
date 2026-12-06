@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const CDP = process.env.DOUYIN_CDP || 'http://127.0.0.1:9227';
-const OUT = 'C:/aihuman/chat_bridge/data/douyin_inbox.json';
+const OUT = './chat_bridge/data/douyin_inbox.json';
 const watchIndex = process.argv.indexOf('--watch');
 const watchSeconds = watchIndex > 0 ? Number(process.argv[watchIndex + 1]) || 300 : 0;
 
