@@ -6593,7 +6593,7 @@ class DigitalLifeV4Test(unittest.TestCase):
         breakdown = hit.to_dict()["score_breakdown"]
         self.assertEqual(
             set(breakdown),
-            {"semantic_score", "keyword_score", "emotion_score", "importance_score", "recency_score"},
+            {"semantic_score", "keyword_score", "emotion_score", "importance_score", "recency_score", "length_norm"},
         )
         self.assertGreater(breakdown["semantic_score"], 0)
         self.assertLessEqual(breakdown["importance_score"], 0.5)
