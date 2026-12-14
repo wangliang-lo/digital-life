@@ -1,0 +1,384 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""2026-12-14 待修清单修复的离线回归测试。"""
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timedelta
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parent.parent
+BRIDGE = ROOT / "chat_bridge"
+if not BRIDGE.exists():
+    BRIDGE = ROOT / "wechat_bridge"
+TOOLS = BRIDGE / "tools"
+for p in (ROOT, BRIDGE, TOOLS):
+    if str(p) not in sys.path:
+        sys.path.insert(0, str(p))
+
+import canvas  # noqa: E402
+import dl_api  # noqa: E402
+from digital_life import DigitalLifeV2, strip_control_tags  # noqa: E402
+import her_state  # noqa: E402
+import life_loop  # noqa: E402
+import backup_memory  # noqa: E402
+
+
+class Fixes20261214Test(unittest.TestCase):
+    # --- #2 画布流程 ---
+    def test_paint_and_practice_tags_survive_strip(self) -> None:
+        raw = "[DRAW: 蓝鱼][PAINT: 红圆 左边][PAINT_LOOK][PAINT_UNDO][PRACTICE: 鱼][PRACTICE_SAVE][PRACTICE_PICK: 鱼, 1][PAINT_DONE: 蓝鱼] 画好了"
+        cleaned = strip_control_tags(raw)
+        for tag in ("[DRAW:", "[PAINT:", "[PAINT_LOOK]", "[PAINT_UNDO]", "[PRACTICE:", "[PRACTICE_SAVE]", "[PRACTICE_PICK:", "[PAINT_DONE:"):
+            self.assertIn(tag, cleaned)
+        self.assertIn("画好了", cleaned)
+
+    def test_canvas_cleanup_stale_empty_and_old_strokes(self) -> None:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
+            tmp = Path(tmp_dir)
+            state_path = tmp / "canvas.json"
+            drawn_dir = tmp / "drawn"
+            preview_path = drawn_dir / "canvas-live.png"
+            with patch.object(canvas, "DATA", tmp), \
+                 patch.object(canvas, "STATE", state_path), \
+                 patch.object(canvas, "FINAL_DIR", drawn_dir), \
+                 patch.object(canvas, "PREVIEW", preview_path):
+                old_empty = (datetime.now().astimezone() - timedelta(hours=7)).isoformat(timespec="seconds")
+                state_path.write_text(json.dumps({"strokes": [], "batches": [], "title": "旧空画布", "started_at": old_empty, "updated_at": ""}), encoding="utf-8")
+                res1 = canvas.cleanup_stale()
+                self.assertEqual(res1["action"], "cleared_empty")
+                self.assertFalse(state_path.exists())
+
+                old_work = (datetime.now().astimezone() - timedelta(hours=25)).isoformat(timespec="seconds")
+                state_path.write_text(json.dumps({
+                    "strokes": [{"shape": "circle", "color": "red", "place": "中", "size": "中"}],
+                    "batches": [1],
+                    "title": "旧画",
+                    "started_at": old_work,
+                    "updated_at": old_work,
+                }), encoding="utf-8")
+                res2 = canvas.cleanup_stale()
+                self.assertEqual(res2["action"], "auto_finished")
+                self.assertTrue(res2["result"]["ok"])
+                self.assertTrue((drawn_dir / res2["result"]["name"]).exists())
+
+    def test_maybe_draw_and_multi_paint(self) -> None:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
+            tmp = Path(tmp_dir)
+            state_path = tmp / "canvas.json"
+            drawn_dir = tmp / "drawn"
+            preview_path = drawn_dir / "canvas-live.png"
+            with patch.object(canvas, "DATA", tmp), \
+                 patch.object(canvas, "STATE", state_path), \
+                 patch.object(canvas, "FINAL_DIR", drawn_dir), \
+                 patch.object(canvas, "PREVIEW", preview_path), \
+                 patch("doodle.OUT_DIR", drawn_dir), \
+                 patch("space.go"), \
+                 patch("attention.focus"):
+                cleaned, res = dl_api.maybe_draw("[DRAW: 蓝鱼 中] 画条鱼")
+                self.assertEqual(cleaned, "画条鱼")
+                self.assertIsNotNone(res)
+                self.assertTrue(str(res.get("name") or "").startswith("doodle-"))
+                self.assertTrue((drawn_dir / res["name"]).exists())
+
+                cleaned2, res2 = dl_api.maybe_draw("[DRAW: 窗外] 起个标题")
+                self.assertEqual(cleaned2, "起个标题")
+                self.assertTrue(res2 and res2.get("canvas"))
+
+                reply, paint_res = dl_api.maybe_paint("[PAINT: 红圆 左边] [PAINT: 黄太阳 右上] [PAINT_DONE: 风景] 完成")
+                self.assertEqual(reply, "完成")
+                self.assertTrue(paint_res and paint_res.get("finished"))
+                self.assertTrue(str(paint_res.get("name") or "").startswith("her-"))
+                self.assertTrue((drawn_dir / paint_res["name"]).exists())
+
+    # --- #1 醒来后上下文边界 ---
+    def test_wake_preserves_last_sleep_and_cuts_history(self) -> None:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
+            tmp = Path(tmp_dir)
+            sleep_file = tmp / "sleep_state.json"
+            marker = tmp / "asleep.marker"
+            since_dt = datetime.now() - timedelta(hours=10)
+            until_dt = datetime.now() - timedelta(hours=1)
+            sleep_file.write_text(json.dumps({
+                "asleep": True,
+                "since": since_dt.astimezone().isoformat(timespec="seconds"),
+                "until": until_dt.astimezone().isoformat(timespec="seconds"),
+                "hours": 9.0,
+                "reason": "test",
+            }), encoding="utf-8")
+            with patch.object(dl_api, "SLEEP_STATE", sleep_file), \
+                 patch.object(dl_api, "ASLEEP_MARKER", marker), \
+                 patch.object(dl_api, "_enter_global_sleep"):
+                dl_api.set_sleep_state(wake=True)
+            saved = json.loads(sleep_file.read_text(encoding="utf-8"))
+            self.assertFalse(saved["asleep"])
+            self.assertIn("last_sleep", saved)
+            self.assertTrue(saved["last_sleep"]["woke_at"])
+
+            captured: dict = {}
+
+            def fake_llm(msgs):
+                captured["messages"] = msgs
+                return "早安。"
+
+            life = DigitalLifeV2(
+                tmp / "xiaoyu.db",
+                auto_load=False,
+                embed_on_write=False,
+                offline_llm=False,
+                llm_fn=fake_llm,
+                rng_seed=1,
+            )
+            try:
+                old_ts = since_dt - timedelta(minutes=20)
+                life.history = [
+                    {"role": "user", "content": "睡前聊聊"},
+                    {"role": "assistant", "content": "嗯，再翻两页就睡。"},
+                ]
+                life.history_times = [old_ts, old_ts]
+                life.last_interaction = old_ts
+                with patch.dict(os.environ, {"XIAOYU_BOOKSHELF": str(tmp / "shelf")}), \
+                     patch.object(life.external, "context_for_query", return_value=""):
+                    life.chat("【自由时间】早", user="solver-channel", remember=False)
+                joined = "\n".join(str(m.get("content") or "") for m in captured["messages"])
+                self.assertNotIn("再翻两页就睡", joined)
+                self.assertIn("时间边界", joined)
+            finally:
+                life.close()
+
+    def test_gap_over_3h_cuts_history(self) -> None:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
+            tmp = Path(tmp_dir)
+            captured: dict = {}
+            life = DigitalLifeV2(
+                tmp / "test.db",
+                auto_load=False,
+                embed_on_write=False,
+                offline_llm=False,
+                llm_fn=lambda msgs: captured.update({"messages": msgs}) or "新话题。",
+            )
+            try:
+                old_ts = datetime.now() - timedelta(hours=4)
+                life.history = [
+                    {"role": "user", "content": "四小时前的话"},
+                    {"role": "assistant", "content": "四小时前的回复"},
+                ]
+                life.history_times = [old_ts, old_ts]
+                life.last_interaction = old_ts
+                with patch.dict(os.environ, {"XIAOYU_BOOKSHELF": str(tmp / "shelf")}), \
+                     patch.object(life.external, "context_for_query", return_value=""):
+                    life.chat("现在怎么样", user="测试", remember=True)
+                joined = "\n".join(str(m.get("content") or "") for m in captured["messages"])
+                self.assertNotIn("四小时前的回复", joined)
+                self.assertIn("超过 3 小时", joined)
+            finally:
+                life.close()
+
+    # --- #4 空回复区分与重试 ---
+    def test_empty_reply_silent_no_retry_and_tags_only_retries_once(self) -> None:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
+            tmp = Path(tmp_dir)
+            calls = []
+
+            def silent_llm(msgs):
+                calls.append(msgs)
+                return "[SOLVER_SILENT]"
+
+            life = DigitalLifeV2(tmp / "s.db", auto_load=False, embed_on_write=False, llm_fn=silent_llm)
+            try:
+                with patch.dict(os.environ, {"XIAOYU_BOOKSHELF": str(tmp / "shelf")}), \
+                     patch.object(life.external, "context_for_query", return_value=""):
+                    res = life.chat("自由时间", user="solver-channel", remember=False)
+                self.assertEqual(len(calls), 1)
+                self.assertEqual(res["empty_reason"], "solver_silent")
+            finally:
+                life.close()
+
+            calls2 = []
+
+            def tags_then_text(msgs):
+                calls2.append(msgs)
+                if len(calls2) == 1:
+                    return '[SELF_CONTROL: {"joy_delta":0,"hurt_delta":0,"impulse_delta":0,"resolve_obsession":false,"reason":"ok"}]'
+                return "刚想了一下，还是说一句。"
+
+            life2 = DigitalLifeV2(tmp / "t.db", auto_load=False, embed_on_write=False, llm_fn=tags_then_text)
+            try:
+                with patch.dict(os.environ, {"XIAOYU_BOOKSHELF": str(tmp / "shelf")}), \
+                     patch.object(life2.external, "context_for_query", return_value=""):
+                    res2 = life2.chat("自由时间", user="solver-channel", remember=False)
+                self.assertEqual(len(calls2), 2)
+                self.assertEqual(res2["reply"], "刚想了一下，还是说一句。")
+                self.assertEqual(res2["empty_reason"], "")
+            finally:
+                life2.close()
+
+            life3 = DigitalLifeV2(tmp / "o.db", auto_load=False, embed_on_write=False, llm_fn=lambda _m: "")
+            try:
+                with patch.dict(os.environ, {"XIAOYU_BOOKSHELF": str(tmp / "shelf")}), \
+                     patch.object(life3.external, "context_for_query", return_value=""):
+                    res3 = life3.chat("自由时间", user="solver-channel", remember=False)
+                self.assertEqual(res3["empty_reason"], "offline")
+                self.assertIsNone(res3["trace_id"])
+                self.assertEqual(life3.library.get_traces(limit=5), [])
+            finally:
+                life3.close()
+
+    # --- #3 读书进度限流与校准 ---
+    def test_reading_tick_limits_and_claim_pause(self) -> None:
+        if not (TOOLS / "reading_tick.py").exists():
+            self.skipTest("reading_tick.py is private")
+        import reading_tick  # noqa: PLC0415
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
+            tmp = Path(tmp_dir)
+            db = tmp / "xiaoyu.db"
+            life_path = tmp / "life_state.json"
+            state_path = tmp / "reading_tick_state.json"
+            log_path = tmp / "reading_log.jsonl"
+            con = sqlite3.connect(db)
+            con.execute("CREATE TABLE book_chapters (book_name TEXT, chapter_num INTEGER, summary TEXT, emotion TEXT, content TEXT, read_at TEXT, created_at TEXT)")
+            con.execute("CREATE TABLE traces (id INTEGER PRIMARY KEY, created_at TEXT, reply TEXT)")
+            for ch in range(1, 38):
+                read_at = "2026-12-10T20:00:00+08:00" if ch <= 36 else ""
+                con.execute("INSERT INTO book_chapters VALUES (?,?,?,?,?,?,?)", ("人间草木", ch, f"s{ch}", "", "c", read_at, ""))
+            con.execute("INSERT INTO traces (created_at, reply) VALUES (?, ?)",
+                        (datetime.now().replace(tzinfo=None).isoformat(timespec="seconds"), "明天把第35章收干净"))
+            con.commit()
+            con.close()
+
+            life_path.write_text(json.dumps({
+                "activity": "reading",
+                "since": (datetime.now().astimezone() - timedelta(minutes=20)).isoformat(timespec="seconds"),
+            }), encoding="utf-8")
+
+            with patch.object(reading_tick, "DB", db), \
+                 patch.object(reading_tick, "LIFE", life_path), \
+                 patch.object(reading_tick, "STATE", state_path), \
+                 patch.object(reading_tick, "LOG", log_path):
+                rc = reading_tick.main()
+                self.assertEqual(rc, 0)
+                con = sqlite3.connect(db)
+                r36 = con.execute("SELECT read_at FROM book_chapters WHERE chapter_num=36").fetchone()[0]
+                r37 = con.execute("SELECT read_at FROM book_chapters WHERE chapter_num=37").fetchone()[0]
+                con.close()
+                self.assertTrue(r36)
+                self.assertEqual(r37, "")
+                st = json.loads(state_path.read_text(encoding="utf-8"))
+                self.assertEqual(st["claimed"]["chapter"], 35)
+                self.assertIn("暂停", st["paused_reason"])
+
+                now = datetime.now().astimezone()
+                log_path.write_text("\n".join(json.dumps({"at": now.isoformat(timespec="seconds"), "book": "俗世奇人", "chapter": i}) for i in (1, 2, 3)) + "\n", encoding="utf-8")
+                self.assertEqual(reading_tick._today_count(now), 3)
+                self.assertEqual(reading_tick._cn_to_int("三十五"), 35)
+
+    # --- #5 老程陪练快速降级 ---
+    def test_laocheng_gemini_timeout_no_retry_loop(self) -> None:
+        if not (TOOLS / "laocheng_train.py").exists():
+            self.skipTest("laocheng_train.py is private")
+        import laocheng_train  # noqa: PLC0415
+
+        with patch("urllib.request.urlopen", side_effect=TimeoutError("timed out")) as mocked_open, \
+             patch.object(laocheng_train, "_log"):
+            out = laocheng_train.gemini("k", "sys", [], "")
+        self.assertEqual(out, "")
+        self.assertEqual(mocked_open.call_count, 1)
+
+    # --- #6 备份守护 ---
+    def test_backup_wall_clock_and_timeouts(self) -> None:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
+            tmp = Path(tmp_dir)
+            hb = tmp / "backup_heartbeat.json"
+            log_path = tmp / "backup_log.jsonl"
+            t1 = (datetime.now().astimezone() - timedelta(hours=25)).isoformat(timespec="seconds")
+            t2 = (datetime.now().astimezone() - timedelta(hours=2)).isoformat(timespec="seconds")
+            log_path.write_text(
+                json.dumps({"at": t1, "ok": True}) + "\n" + json.dumps({"at": t2, "ok": False}) + "\n",
+                encoding="utf-8",
+            )
+            with patch.object(backup_memory, "HEARTBEAT", hb), \
+                 patch.object(backup_memory, "LOG", log_path):
+                last_ok = backup_memory._last_success_at()
+                self.assertIsNotNone(last_ok)
+                self.assertEqual(last_ok.isoformat(timespec="seconds"), t1)
+                backup_memory._write_heartbeat("idle", t2, t1)
+                self.assertTrue(hb.exists())
+                data = json.loads(hb.read_text(encoding="utf-8"))
+                self.assertEqual(data["status"], "idle")
+
+            timeouts = []
+
+            def fake_run(cmd, **kwargs):
+                timeouts.append(kwargs.get("timeout"))
+                class R:
+                    returncode = 0
+                    stdout = ""
+                    stderr = ""
+                return R()
+
+            with patch("subprocess.run", side_effect=fake_run):
+                ok = backup_memory.upload(tmp / "a.gz")
+            self.assertTrue(ok)
+            self.assertEqual(timeouts, [60, 600, 60])
+
+    # --- #7 电脑睡眠后剩余分钟不为负 & 强制结算 ---
+    def test_her_state_nonnegative_and_life_loop_gap_settle(self) -> None:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
+            tmp = Path(tmp_dir)
+            life_file = tmp / "life_state.json"
+            hb_file = tmp / "life_heartbeat.json"
+            events_file = tmp / "life_events.jsonl"
+            past = (datetime.now().astimezone() - timedelta(minutes=45)).isoformat(timespec="seconds")
+            life_file.write_text(json.dumps({
+                "activity": "drawing",
+                "label": "画画",
+                "room": "easel",
+                "since": past,
+                "ends_at": past,
+            }), encoding="utf-8")
+            hb_file.write_text(json.dumps({"at": past}), encoding="utf-8")
+
+            with patch.object(her_state, "DATA", tmp), \
+                 patch.object(her_state.space, "sync_from_activity", return_value={"room": "easel", "name": "画架"}), \
+                 patch.object(her_state.space, "settle", return_value={"room": "easel", "name": "画架"}), \
+                 patch.object(her_state.space, "minutes_here", return_value=45.0), \
+                 patch.object(her_state.attention, "snapshot", return_value={"mode": "focus", "target": "画画", "calls": []}):
+                snap = her_state.snapshot()
+                self.assertEqual(snap["activity_remaining_min"], 0.0)
+                self.assertTrue(snap["activity_overdue"])
+                rendered = her_state.render(snap)
+                self.assertIn("已超时", rendered)
+
+            sleep_patch = (
+                patch.object(life_loop, "_is_asleep", return_value=False)
+                if hasattr(life_loop, "_is_asleep")
+                else patch.object(life_loop, "_sleep", return_value={})
+            )
+            with patch.object(life_loop, "DATA", tmp), \
+                 patch.object(life_loop, "STATE", life_file), \
+                 patch.object(life_loop, "HEARTBEAT", hb_file), \
+                 patch.object(life_loop, "EVENTS", events_file), \
+                 sleep_patch, \
+                 patch.object(life_loop, "_maybe_fall_asleep", return_value=False), \
+                 patch.object(life_loop, "_follow_intent", return_value=None), \
+                 patch.object(life_loop.space, "settle"), \
+                 patch.object(life_loop.space, "where", return_value={"room": "easel"}), \
+                 patch.object(life_loop.space, "go"), \
+                 patch.object(life_loop.attention, "idle"), \
+                 patch.object(life_loop.attention, "focus"), \
+                 patch.object(life_loop.attention, "snapshot", return_value={"mode": "focus", "calls": ["x"]}), \
+                 patch.object(canvas, "STATE", tmp / "canvas.json"), \
+                 patch.object(canvas, "cleanup_stale", return_value={"action": "none"}):
+                new_state = life_loop.tick(json.loads(life_file.read_text(encoding="utf-8")))
+            self.assertNotEqual(new_state["ends_at"], past)
+
+
+if __name__ == "__main__":
+    unittest.main()

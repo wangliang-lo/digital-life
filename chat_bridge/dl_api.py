@@ -362,7 +362,20 @@ def set_sleep_state(hours: float | None = None, wake: bool = False, reason: str 
                     _space.go("bed")
             except Exception:  # noqa: BLE001
                 pass
-            payload = {"asleep": False, "updated_at": datetime.now().astimezone().isoformat(timespec="seconds")}
+            woke_iso = datetime.now().astimezone().isoformat(timespec="seconds")
+            last_sleep: dict[str, Any] = {}
+            if was_asleep or prev.get("since"):
+                last_sleep = {
+                    "since": str(prev.get("since") or ""),
+                    "until": str(prev.get("until") or ""),
+                    "woke_at": woke_iso,
+                    "reason": str(prev.get("reason") or ""),
+                }
+            elif isinstance(prev.get("last_sleep"), dict) and prev.get("last_sleep"):
+                last_sleep = dict(prev["last_sleep"])
+            payload: dict[str, Any] = {"asleep": False, "updated_at": woke_iso}
+            if last_sleep:
+                payload["last_sleep"] = last_sleep
             _write_json_atomic(SLEEP_STATE, payload)
             if ASLEEP_MARKER.exists():
                 ASLEEP_MARKER.unlink(missing_ok=True)
@@ -1048,12 +1061,56 @@ def maybe_draw(text: str, origin: str = "solver-test") -> tuple[str, dict[str, A
         return text, None
     prompt = (match.group(1) or "").strip()
     cleaned = (text[:match.start()] + text[match.end():]).strip()
+    can_doodle = False
+    if prompt:
+        if "；" in prompt or ";" in prompt:
+            can_doodle = True
+        else:
+            try:
+                import doodle as _doodle_probe  # noqa: PLC0415
+
+                can_doodle = bool(_doodle_probe.parse(prompt))
+            except Exception:  # noqa: BLE001
+                can_doodle = False
+    if can_doodle:
+        try:
+            import attention as _attention  # noqa: PLC0415
+            import space as _space  # noqa: PLC0415
+
+            _space.go("easel")
+            _attention.focus("draw", "涂鸦：" + prompt[:20])
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            import canvas as _canvas_log  # noqa: PLC0415
+            import doodle  # noqa: PLC0415
+
+            result = doodle.render(prompt)
+            if result:
+                result["spec"] = prompt
+                try:
+                    _log_root = _canvas_log.DATA
+                    with (_log_root / "doodles.jsonl").open("a", encoding="utf-8") as handle:
+                        handle.write(json.dumps({"at": datetime.now().astimezone().isoformat(timespec="seconds"),
+                                                 "name": result.get("name"), "caption": result.get("caption"),
+                                                 "spec": prompt}, ensure_ascii=False) + "\n")
+                    with (_log_root / "drawings.jsonl").open("a", encoding="utf-8") as handle:
+                        handle.write(json.dumps({
+                            "name": result.get("name"), "kind": "doodle", "origin": "her",
+                            "prompt": prompt, "caption": result.get("caption"),
+                            "at": datetime.now().astimezone().isoformat(timespec="seconds"),
+                        }, ensure_ascii=False) + "\n")
+                except OSError:
+                    log.debug("写 DRAW 涂鸦记录失败", exc_info=True)
+                return cleaned, result
+        except Exception as exc:  # noqa: BLE001
+            log.warning("DRAW 老写法转涂鸦失败：%s", exc)
     try:
         import attention as _attention  # noqa: PLC0415
         import space as _space  # noqa: PLC0415
 
         _space.go("easel")
-        _attention.focus("draw", "画画")
+        _attention.focus("draw", "画：" + prompt[:20] if prompt else "画画")
     except Exception:  # noqa: BLE001
         pass
     try:
@@ -1064,14 +1121,6 @@ def maybe_draw(text: str, origin: str = "solver-test") -> tuple[str, dict[str, A
     except Exception as exc:  # noqa: BLE001
         log.warning("起画布失败：%s", exc)
         return cleaned, {"error": f"画布没起来：{exc}"[:100]}
-    try:
-        import attention as _attention  # noqa: PLC0415
-        import space as _space  # noqa: PLC0415
-
-        _space.go("easel")
-        _attention.focus("draw", "画：" + prompt[:20])
-    except Exception:  # noqa: BLE001
-        pass
 
 
 def maybe_paint(text: str) -> tuple[str, dict[str, Any] | None]:
@@ -1082,10 +1131,12 @@ def maybe_paint(text: str) -> tuple[str, dict[str, Any] | None]:
     import canvas as _canvas  # noqa: PLC0415
 
     result: dict[str, Any] = {}
-    note = ""
+    notes: list[str] = []
 
-    add = re.search(r"\[PAINT\s*[:：]\s*([^\]]{1,300})\]", value, re.I)
-    if add:
+    while True:
+        add = re.search(r"\[PAINT\s*[:：]\s*([^\]]{1,300})\]", value, re.I)
+        if not add:
+            break
         spec_text = add.group(1).strip()
         learned = None
         try:
@@ -1119,11 +1170,11 @@ def maybe_paint(text: str) -> tuple[str, dict[str, Any] | None]:
             result.update({"canvas": True, "name": "canvas-live.png",
                            "caption": painted.get("caption", ""), "strokes": total})
             if painted.get("note"):
-                note = painted["note"]
+                notes.append(str(painted["note"]))
             else:
-                note = f"你刚添了这几笔：{painted.get('caption', '')}（现在一共 {total} 笔）"
+                notes.append(f"你刚添了这几笔：{painted.get('caption', '')}（现在一共 {total} 笔）")
         else:
-            note = f"这几笔没画上去：{painted.get('error', '看不懂')}"
+            notes.append(f"这几笔没画上去：{painted.get('error', '看不懂')}")
 
     undo = re.search(r"\[PAINT_UNDO\]", value, re.I)
     if undo:
@@ -1131,9 +1182,9 @@ def maybe_paint(text: str) -> tuple[str, dict[str, Any] | None]:
         value = value[:undo.start()] + value[undo.end():]
         if undone.get("ok"):
             result.update({"canvas": True, "name": "canvas-live.png", "strokes": undone.get("total")})
-            note = f"你擦掉了最后 {undone.get('removed')} 笔，现在剩 {undone.get('total')} 笔"
+            notes.append(f"你擦掉了最后 {undone.get('removed')} 笔，现在剩 {undone.get('total')} 笔")
         else:
-            note = str(undone.get("error") or "没东西可撤")
+            notes.append(str(undone.get("error") or "没东西可撤"))
 
     look = re.search(r"\[PAINT_LOOK\]", value, re.I)
     if look:
@@ -1141,7 +1192,7 @@ def maybe_paint(text: str) -> tuple[str, dict[str, Any] | None]:
         value = value[:look.start()] + value[look.end():]
         result.update({"canvas": True, "name": "canvas-live.png" if not seen.get("empty") else "",
                        "look": seen.get("text", "")})
-        note = "你端详了一下：" + str(seen.get("text") or "")
+        notes.append("你端详了一下：" + str(seen.get("text") or ""))
 
     done = re.search(r"\[PAINT_DONE\s*(?:[:：]\s*([^\]]{1,80}))?\]", value, re.I)
     if done:
@@ -1150,15 +1201,16 @@ def maybe_paint(text: str) -> tuple[str, dict[str, Any] | None]:
         value = value[:done.start()] + value[done.end():]
         if finished.get("ok"):
             result.update({"canvas": True, "name": finished.get("name"),
-                           "caption": finished.get("caption", "")})
-            note = f"这幅画完了，收进作品集：{finished.get('caption', '')}（{finished.get('strokes')} 笔）"
+                           "caption": finished.get("caption", ""), "finished": True})
+            notes.append(f"这幅画完了，收进作品集：{finished.get('caption', '')}（{finished.get('strokes')} 笔）")
         else:
-            note = str(finished.get("error") or "画布是空的")
+            notes.append(str(finished.get("error") or "画布是空的"))
 
     value = re.sub(r"[ \t]{2,}", " ", value).strip()
+    note = "；".join(n for n in notes if n)
     if note:
         try:
-            (Path(__file__).resolve().parent / "data" / "paint_note.txt").write_text(note, encoding="utf-8")
+            (_canvas.DATA / "paint_note.txt").write_text(note, encoding="utf-8")
         except OSError:
             pass
         result["note"] = note

@@ -938,6 +938,7 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
                         # 2026-11-08 爸爸：最高权限要看"具体"，不是只知道她回了一句
                         text=str(message or "")[:160],
                         reply=str(result.get("reply") or "")[:200],
+                        note=str(result.get("empty_reason") or "") if not str(result.get("reply") or "").strip() else "",
                         msg_len=len(message),
                     )
                 except Exception:  # noqa: BLE001
@@ -1126,6 +1127,26 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
                 if paint_result.get("name"):
                     result["drawing"] = {"name": paint_result["name"],
                                          "caption": paint_result.get("caption", "")}
+            if (not (isinstance(paint_result, dict) and paint_result.get("finished"))
+                    and re.search(r"画好了|画完了|画完啦|收工", str(raw_reply or ""))):
+                try:
+                    import canvas as _canvas  # noqa: PLC0415
+
+                    if _canvas.has_strokes():
+                        _fin = _canvas.finish()
+                        if _fin.get("ok"):
+                            result["painting"] = {
+                                "canvas": True, "name": _fin.get("name"),
+                                "caption": _fin.get("caption", ""),
+                                "strokes": _fin.get("strokes"),
+                                "auto_finished": True,
+                            }
+                            result["drawing"] = {
+                                "name": _fin.get("name"),
+                                "caption": _fin.get("caption", ""),
+                            }
+                except Exception:  # noqa: BLE001
+                    log.debug("自动收工画布失败", exc_info=True)
             raw_reply, look_result = maybe_look(raw_reply)
             if look_result is not None:
                 result["looked"] = look_result

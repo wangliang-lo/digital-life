@@ -31,7 +31,8 @@ import attention  # noqa: E402
 import intent  # noqa: E402
 import space  # noqa: E402
 
-DATA = Path(__file__).resolve().parent.parent / "data"
+ROOT = Path(__file__).resolve().parent.parent
+DATA = ROOT / "data"
 STATE = DATA / "life_state.json"
 EVENTS = DATA / "life_events.jsonl"
 HEARTBEAT = DATA / "life_heartbeat.json"
@@ -150,6 +151,16 @@ def choose_activity(current: str = "") -> str:
 
 
 def _start_activity(name: str, state: dict[str, Any], silent: bool = False) -> dict[str, Any]:
+    if str(state.get("activity") or "") == "drawing" and name != "drawing":
+        try:
+            if str(ROOT) not in sys.path:
+                sys.path.insert(0, str(ROOT))
+            import canvas as _canvas  # noqa: PLC0415
+
+            if _canvas.has_strokes():
+                _canvas.finish()
+        except Exception as exc:  # noqa: BLE001
+            print(f"切离画架自动收工失败：{type(exc).__name__}: {exc}", flush=True)
     spec = ACTIVITIES[name]
     low, high = spec["minutes"]
     minutes = random.uniform(low, high)
@@ -313,7 +324,16 @@ def extend_current(minutes: float) -> dict[str, Any]:
 
 def tick(state: dict[str, Any]) -> dict[str, Any]:
     """快时钟一跳：只管状态与位置，不调模型。"""
+    woke_from_gap = heartbeat_age_minutes() >= 3.0
     space.settle()
+    try:
+        if str(ROOT) not in sys.path:
+            sys.path.insert(0, str(ROOT))
+        import canvas as _canvas  # noqa: PLC0415
+
+        _canvas.cleanup_stale()
+    except Exception:  # noqa: BLE001
+        pass
 
     if _maybe_fall_asleep(state):
         pass
@@ -334,7 +354,20 @@ def tick(state: dict[str, Any]) -> dict[str, Any]:
 
     # 醒了但状态还写着睡觉
     if state.get("activity") == "sleeping":
-        _start_activity("reading", state)
+        _start_activity(choose_activity("sleeping"), state)
+
+    if woke_from_gap and state.get("ends_at"):
+        try:
+            deadline = datetime.fromisoformat(str(state["ends_at"]))
+            if deadline.tzinfo is None:
+                deadline = deadline.astimezone()
+            if datetime.now().astimezone() >= deadline:
+                current = str(state.get("activity") or "")
+                print(f"[{datetime.now():%H:%M:%S}] 检测到机器休眠/空档，直接结算超时活动：{current}", flush=True)
+                _event("activity_end", {"activity": current, "room": state.get("room"), "reason": "machine_gap"})
+                return _start_activity(choose_activity(current), state)
+        except ValueError:
+            pass
 
     # 有人叫她 / 正在专注：计划暂停，不打断
     snap = attention.snapshot()

@@ -12,25 +12,34 @@ from __future__ import annotations
 import argparse
 import gzip
 import json
+import os
 import shutil
 import sqlite3
 import time
 import subprocess
 import tempfile
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 BRIDGE = Path(__file__).resolve().parent.parent
 DB = BRIDGE / "data" / "xiaoyu.db"
 LOCAL_BACKUPS = BRIDGE / "data" / "backups"
 LOG = BRIDGE / "data" / "backup_log.jsonl"
+HEARTBEAT = BRIDGE / "data" / "backup_heartbeat.json"
 KEY = r"PROJECT_ROOT\deploy\.tunnel_key"
 HOST = "root@YOUR_SERVER_IP"
 REMOTE_DIR = "/root/xiaoyu/backups"
 KEEP_DAYS = 14
 SCP = r"C:\Windows\System32\OpenSSH\scp.exe"
 SSH = r"C:\Windows\System32\OpenSSH\ssh.exe"
-COMMON = ["-i", KEY, "-o", "StrictHostKeyChecking=no", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20"]
+COMMON = [
+    "-i", KEY,
+    "-o", "StrictHostKeyChecking=no",
+    "-o", "BatchMode=yes",
+    "-o", "ConnectTimeout=20",
+    "-o", "ServerAliveInterval=15",
+    "-o", "ServerAliveCountMax=3",
+]
 
 
 def _log(row: dict) -> None:
@@ -39,6 +48,48 @@ def _log(row: dict) -> None:
             handle.write(json.dumps(row, ensure_ascii=False) + "\n")
     except OSError:
         pass
+
+
+def _write_heartbeat(status: str, next_due: str = "", last_ok: str = "") -> None:
+    try:
+        payload = {
+            "at": datetime.now().astimezone().isoformat(timespec="seconds"),
+            "pid": os.getpid(),
+            "status": status,
+            "last_ok": last_ok,
+            "next_due": next_due,
+        }
+        HEARTBEAT.parent.mkdir(parents=True, exist_ok=True)
+        tmp = HEARTBEAT.with_suffix(".tmp")
+        tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(HEARTBEAT)
+    except OSError:
+        pass
+
+
+def _last_success_at() -> datetime | None:
+    if not LOG.exists():
+        return None
+    try:
+        lines = LOG.read_text(encoding="utf-8", errors="ignore").splitlines()
+    except OSError:
+        return None
+    for line in reversed(lines):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except Exception:  # noqa: BLE001
+            continue
+        if isinstance(row, dict) and row.get("ok") is True and row.get("at"):
+            try:
+                when = datetime.fromisoformat(str(row["at"]))
+                if when.tzinfo is None:
+                    when = when.astimezone()
+                return when
+            except Exception:  # noqa: BLE001
+                continue
+    return None
 
 
 
@@ -125,9 +176,10 @@ def snapshot(dry: bool = False) -> Path | None:
 
 
 def upload(gz: Path) -> bool:
-    subprocess.run([SSH, *COMMON, HOST, f"mkdir -p {REMOTE_DIR}"], capture_output=True)
+    subprocess.run([SSH, *COMMON, HOST, f"mkdir -p {REMOTE_DIR}"], capture_output=True, timeout=60)
     result = subprocess.run([SCP, *COMMON, str(gz), f"{HOST}:{REMOTE_DIR}/"],
-                            capture_output=True, text=True, encoding="utf-8", errors="replace")
+                            capture_output=True, text=True, encoding="utf-8", errors="replace",
+                            timeout=600)
     if result.returncode != 0:
         print("上传失败:", (result.stderr or result.stdout or "")[:200])
         return False
@@ -135,23 +187,17 @@ def upload(gz: Path) -> bool:
     # 只留最近 14 天
     prune = f"find {REMOTE_DIR} -name 'xiaoyu-*.db.gz' -mtime +{KEEP_DAYS} -delete; ls -1t {REMOTE_DIR} | head -5"
     result = subprocess.run([SSH, *COMMON, HOST, prune], capture_output=True, text=True,
-                            encoding="utf-8", errors="replace")
+                            encoding="utf-8", errors="replace", timeout=60)
     print("远端现有备份:\n" + (result.stdout or "").strip())
     return True
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="备份她的记忆库到公网")
-    parser.add_argument("--dry", action="store_true")
-    args = parser.parse_args()
-
-    if args.dry:
-        snapshot(dry=True)
-        return 0
+def _backup_once() -> bool:
+    """备份 + 上传一次。返回成功与否。"""
     gz = snapshot()
     if gz is None:
         _log({"at": datetime.now().astimezone().isoformat(timespec="seconds"), "ok": False, "step": "snapshot"})
-        return 1
+        return False
     try:
         ok = upload(gz)
     except Exception as exc:  # noqa: BLE001
@@ -165,7 +211,7 @@ def main() -> int:
             "file": gz.name,
             "error": f"{type(exc).__name__}: {exc}"[:200],
         })
-        return 1
+        return False
     _log({
         "at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "ok": ok,
@@ -173,7 +219,54 @@ def main() -> int:
         "mb": round(gz.stat().st_size / 1024 / 1024, 2),
         "remote": f"{REMOTE_DIR}/{gz.name}",
     })
-    return 0 if ok else 1
+    return ok
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="备份她的记忆库到公网")
+    parser.add_argument("--dry", action="store_true")
+    parser.add_argument("--watch", type=int, default=0, metavar="秒",
+                        help="常驻模式：每 N 秒备份一次（0 = 只跑一次）")
+    args = parser.parse_args()
+
+    if args.dry:
+        snapshot(dry=True)
+        return 0
+
+    if args.watch and args.watch > 0:
+        interval = max(600, int(args.watch))
+        poll = min(300, interval)
+        last_fail: datetime | None = None
+        print(f"备份守护启动：间隔 {interval} 秒，每 {poll} 秒检查一次墙钟", flush=True)
+        while True:
+            now = datetime.now().astimezone()
+            last_ok = _last_success_at()
+            last_ok_iso = last_ok.isoformat(timespec="seconds") if last_ok else ""
+            next_due_dt = (last_ok + timedelta(seconds=interval)) if last_ok else now
+            due = (last_ok is None) or ((now - last_ok).total_seconds() >= interval)
+            if due and last_fail is not None and (now - last_fail).total_seconds() < 1800:
+                due = False
+            if due:
+                _write_heartbeat("running", next_due_dt.isoformat(timespec="seconds"), last_ok_iso)
+                ok = False
+                try:
+                    ok = _backup_once()
+                except Exception as exc:  # noqa: BLE001
+                    print("备份异常：", type(exc).__name__, exc, flush=True)
+                if ok:
+                    last_fail = None
+                    now_done = datetime.now().astimezone()
+                    _write_heartbeat("ok", (now_done + timedelta(seconds=interval)).isoformat(timespec="seconds"),
+                                     now_done.isoformat(timespec="seconds"))
+                else:
+                    last_fail = datetime.now().astimezone()
+                    _write_heartbeat("failed", (last_fail + timedelta(seconds=1800)).isoformat(timespec="seconds"),
+                                     last_ok_iso)
+            else:
+                _write_heartbeat("idle", next_due_dt.isoformat(timespec="seconds"), last_ok_iso)
+            time.sleep(poll)
+
+    return 0 if _backup_once() else 1
 
 
 if __name__ == "__main__":

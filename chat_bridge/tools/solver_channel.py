@@ -331,7 +331,25 @@ def wake() -> bool:
             tic_note = "（顺带：井字棋轮到你，想下就写 [TICTAC: 数字]，说「左上角」也行。）\n"
     except Exception:  # noqa: BLE001
         tic_note = ""
+    _weekday = "一二三四五六日"[now.weekday()]
+    _time_line = f"现在是 {now.strftime('%Y-%m-%d')} 周{_weekday} {now.strftime('%H:%M')}。\n"
+    _woke_note = ""
+    try:
+        import json as _json  # noqa: PLC0415
+
+        _sleep_data = _json.loads((ROOT / "data" / "sleep_state.json").read_text(encoding="utf-8"))
+        _woke_raw = str(((_sleep_data or {}).get("last_sleep") or {}).get("woke_at") or "").strip()
+        if _woke_raw:
+            _woke_dt = datetime.fromisoformat(_woke_raw)
+            if _woke_dt.tzinfo is None:
+                _woke_dt = _woke_dt.astimezone()
+            if 0 <= (now - _woke_dt).total_seconds() <= 1800:
+                _woke_note = "（你刚睡醒不久，睡前的对话已经结束了。）\n"
+    except Exception:  # noqa: BLE001
+        _woke_note = ""
     prompt = (
+        _time_line +
+        _woke_note +
         tic_note +
         "【自由时间】这段是你的，不是任务。\n"
         "现在没人等你回话，你也不用向谁汇报。可以读书、刷会儿抖音、发会儿呆、听雨、想事、睡一觉，\n"
@@ -345,6 +363,10 @@ def wake() -> bool:
         result = api_chat(prompt)
     except Exception as exc:  # noqa: BLE001
         print(f"唤醒失败：{type(exc).__name__}: {exc}", flush=True)
+        return False
+
+    if str(result.get("source") or "") == "offline" or bool(result.get("ignored")):
+        print("模型不在线/已跳过，本轮自由时间略过", flush=True)
         return False
 
     messages = [str(item) for item in (result.get("solver_messages") or []) if str(item).strip()]

@@ -66,11 +66,46 @@ def _render(data: dict[str, Any]) -> str:
 
 def start(title: str = "") -> dict[str, Any]:
     """起一张新画。"""
+    cleanup_stale()
     data = {"strokes": [], "batches": [], "title": str(title or "")[:40],
             "started_at": datetime.now().astimezone().isoformat(timespec="seconds"),
             "updated_at": ""}
     _save(data)
     return {"ok": True, "empty": True, "caption": "空画布，等她下笔"}
+
+
+def has_strokes() -> bool:
+    """当前画布上是否已经有笔画。"""
+    return bool(_load().get("strokes") or [])
+
+
+def cleanup_stale(empty_hours: float = 6.0, idle_finish_hours: float = 24.0) -> dict[str, Any]:
+    """清理过期空画布，并把长期未收工的有笔画画布自动收进作品集。"""
+    if not STATE.exists():
+        return {"action": "none"}
+    data = _load()
+    stamp = str(data.get("updated_at") or data.get("started_at") or "")
+    if not stamp:
+        return {"action": "none"}
+    try:
+        when = datetime.fromisoformat(stamp)
+        if when.tzinfo is None:
+            when = when.astimezone()
+        age_hours = (datetime.now().astimezone() - when).total_seconds() / 3600.0
+    except Exception:  # noqa: BLE001
+        return {"action": "none"}
+    strokes = data.get("strokes") or []
+    if not strokes and age_hours >= empty_hours:
+        STATE.unlink(missing_ok=True)
+        try:
+            PREVIEW.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return {"action": "cleared_empty"}
+    if strokes and age_hours >= idle_finish_hours:
+        res = finish()
+        return {"action": "auto_finished", "result": res}
+    return {"action": "none"}
 
 
 def add(spec: str) -> dict[str, Any]:

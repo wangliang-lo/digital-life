@@ -117,6 +117,7 @@ def snapshot() -> dict[str, Any]:
         left = _minutes_since(ends_at)
         if left is not None:
             remaining = -left          # 正数=还剩几分钟
+    overdue = remaining is not None and remaining < 0
 
     return {
         "at": datetime.now().astimezone().isoformat(timespec="seconds"),
@@ -129,7 +130,8 @@ def snapshot() -> dict[str, Any]:
         "activity": life.get("activity"),
         "activity_label": life.get("label"),
         "activity_since": life.get("since"),
-        "activity_remaining_min": round(remaining, 1) if remaining is not None else None,
+        "activity_remaining_min": round(max(0.0, remaining), 1) if remaining is not None else None,
+        "activity_overdue": overdue,
         "attention": attention_state,
         "reading": reading_state(),
         "body": {key: body.get(key) for key in ("fatigue", "drowsy", "energy", "hunger") if key in body},
@@ -150,7 +152,12 @@ def render(data: dict[str, Any]) -> str:
         lines.append("【状态】睡着")
     else:
         remaining = data.get("activity_remaining_min")
-        tail = f"，还剩 {remaining} 分钟" if remaining is not None else ""
+        if data.get("activity_overdue"):
+            tail = "（已超时，待切换）"
+        elif remaining is not None:
+            tail = f"，还剩 {remaining} 分钟"
+        else:
+            tail = ""
         lines.append(f"【在做】{data.get('activity_label') or data.get('activity') or '没安排'}{tail}")
     attention_state = data.get("attention") or {}
     if attention_state.get("mode") and attention_state["mode"] != "idle":

@@ -431,7 +431,8 @@ _KEEP_TAG_PATTERN = re.compile(
     # 结果"再来一局猜数字/刷抖音/睡眠唤醒/主动检索"通通不触发。
     r"|GUESS_NEW|DOUYIN|DOUYIN_WATCH|DOUYIN_SEARCH|OPEN_DOUYIN|SLEEP|WAKE|RETRIEVE"
     r"|GOMOKU|GOMOKU_NEW|READ_FULL|KEEP_MEMORY|THOUGHT|SELF_CONTROL|MEMORY_CONTROL"
-    r"|PROACTIVE_LATER|FIX_REQUEST|REST|SAVE_DRAWING)$",
+    r"|PROACTIVE_LATER|FIX_REQUEST|REST|SAVE_DRAWING"
+    r"|PAINT|PAINT_LOOK|PAINT_UNDO|PAINT_DONE|PRACTICE|PRACTICE_SAVE|PRACTICE_PICK)$",
     re.I,
 )
 
@@ -3586,6 +3587,102 @@ class DigitalLifeV2:
                                  daemon=True).start()
         return len(dropped)
 
+    @staticmethod
+    def _align_dt(dt: datetime, ref: datetime) -> datetime:
+        """把时间戳对齐到 ref 的时区属性，避免 naive/aware 比较报错。"""
+        if (ref.tzinfo is None) == (dt.tzinfo is None):
+            return dt
+        if ref.tzinfo is None:
+            return dt.astimezone().replace(tzinfo=None)
+        return dt.astimezone(ref.tzinfo) if dt.tzinfo else dt.replace(tzinfo=ref.tzinfo)
+
+    def _read_last_sleep(self) -> dict[str, Any]:
+        path = self.db_path.parent / "sleep_state.json"
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and isinstance(data.get("last_sleep"), dict):
+                return data["last_sleep"]
+        except Exception:  # noqa: BLE001
+            pass
+        return {}
+
+    def _apply_sleep_or_gap_boundary(self, now: datetime) -> str:
+        """跨过睡眠或间隔 >=3 小时时切断旧对话原文，返回时间边界提示。"""
+        if not self.history:
+            return ""
+        times = list(self.history_times or [])
+        if times:
+            last_ts = self._align_dt(times[-1], now)
+        elif self.last_interaction is not None:
+            last_ts = self._align_dt(self.last_interaction, now)
+        else:
+            return ""
+
+        last_sleep = self._read_last_sleep()
+        sleep_since: datetime | None = None
+        woke_at: datetime | None = None
+        for key, target in (("since", "sleep_since"), ("woke_at", "woke_at")):
+            raw_stamp = str(last_sleep.get(key) or "").strip()
+            if not raw_stamp:
+                continue
+            try:
+                parsed = self._align_dt(datetime.fromisoformat(raw_stamp), now)
+                if target == "sleep_since":
+                    sleep_since = parsed
+                else:
+                    woke_at = parsed
+            except Exception:  # noqa: BLE001
+                pass
+
+        crossed_sleep = False
+        if sleep_since is not None and last_ts < sleep_since:
+            crossed_sleep = True
+        elif woke_at is not None and last_ts < woke_at and 0 <= (now - woke_at).total_seconds() <= 6 * 3600:
+            crossed_sleep = True
+
+        gap_hours = (now - last_ts).total_seconds() / 3600.0
+        long_gap = gap_hours >= 3.0
+        if not crossed_sleep and not long_gap:
+            return ""
+
+        cutoff = woke_at if (crossed_sleep and woke_at is not None) else (
+            sleep_since if (crossed_sleep and sleep_since is not None) else (now - timedelta(hours=3))
+        )
+        dropped: list[str] = []
+        with self._state_lock:
+            if len(self.history_times) != len(self.history):
+                while self.history:
+                    item = self.history.pop(0)
+                    txt = str(item.get("content") or "").strip()
+                    if txt:
+                        dropped.append(txt[:300])
+                self.history_times = []
+            else:
+                while self.history and self.history_times:
+                    ts = self._align_dt(self.history_times[0], now)
+                    if ts < cutoff:
+                        self.history_times.pop(0)
+                        item = self.history.pop(0)
+                        txt = str(item.get("content") or "").strip()
+                        if txt:
+                            dropped.append(txt[:300])
+                    else:
+                        break
+        if dropped:
+            threading.Thread(target=self._store_transient_memory, args=(dropped,), daemon=True).start()
+
+        if crossed_sleep:
+            since_hm = sleep_since.strftime("%H:%M") if sleep_since is not None else "昨晚"
+            woke_hm = woke_at.strftime("%H:%M") if woke_at is not None else now.strftime("%H:%M")
+            return (
+                f"【时间边界】你刚睡醒（上次睡前 {since_hm}，醒来 {woke_hm}）。"
+                "上一段对话是睡前的事，已经结束了，不要顺着睡前最后一句接着答。"
+            )
+        return (
+            "【时间边界】距离上一段对话已经过了超过 3 小时，"
+            "那段对话已经结束了，不要顺着之前的最后一句接着答。"
+        )
+
     def _shelf_files(self) -> list[Path]:
         files = list(self.bookshelf_dir.glob("*.md")) + list(self.bookshelf_dir.glob("*.txt"))
         return sorted(
@@ -4246,6 +4343,21 @@ class DigitalLifeV2:
         hormones = self.refresh_hormones(now)
         params = self.inference_params()
         obsession = self.extract_obsession(now) if offline_hours > 24.0 else None
+        try:
+            self._evict_old_history()
+        except Exception:  # noqa: BLE001
+            pass
+        # 2026-11-15 修：history 会被裁掉两条，history_times 没跟着裁，时间戳和消息错位
+        try:
+            if len(getattr(self, "history_times", [])) != len(self.history):
+                self.history_times = self.history_times[-len(self.history):] if self.history else []
+        except Exception:  # noqa: BLE001
+            pass
+        boundary_note = ""
+        try:
+            boundary_note = self._apply_sleep_or_gap_boundary(now)
+        except Exception:  # noqa: BLE001
+            boundary_note = ""
         messages = self._build_messages(
             text,
             retrieval,
@@ -4255,6 +4367,8 @@ class DigitalLifeV2:
             obsession=obsession,
             image_data_url=image_data_url,
         )
+        if boundary_note:
+            messages.insert(-1, {"role": "system", "content": boundary_note})
         try:
             state_conflict = self._state_gate_conflict(text)
             if state_conflict:
@@ -4263,16 +4377,6 @@ class DigitalLifeV2:
                     "content": ("【系统核对】对方这句话里有与事实不符的地方：" + state_conflict
                                 + " 不要顺着这个说法答；如果要点出来，一句就够。"),
                 })
-        except Exception:  # noqa: BLE001
-            pass
-        try:
-            self._evict_old_history()
-        except Exception:  # noqa: BLE001
-            pass
-        # 2026-11-15 修：history 会被裁掉两条，history_times 没跟着裁，时间戳和消息错位
-        try:
-            if len(getattr(self, "history_times", [])) != len(self.history):
-                self.history_times = self.history_times[-len(self.history):] if self.history else []
         except Exception:  # noqa: BLE001
             pass
         try:
@@ -4304,6 +4408,7 @@ class DigitalLifeV2:
                 temperature=params["temperature"],
                 top_p=params["top_p"],
             )
+        raw_before_strip = str(raw_reply or "")
 
         # 超我在提取控制标签之前拦截暴力内容
         safe_reply, safety_blocked = self._enforce_constitution(raw_reply)
@@ -4433,6 +4538,59 @@ class DigitalLifeV2:
 
         if not reply and self.offline_llm:
             reply = self._local_reply(retrieval)
+
+        empty_reason = self._classify_empty_reason(
+            reply, source, solver_silent or skip_this, safety_blocked, raw_before_strip
+        )
+        if (
+            source == "llm"
+            and empty_reason in ("tags_only", "model_empty")
+            and not (solver_messages or solver_publics or solver_discussions)
+            and not safety_blocked
+            and not self.offline_llm
+        ):
+            retry_msgs = list(messages) + [{
+                "role": "system",
+                "content": "上一轮回复清洗后为空（可能只写了标签）。请自然说一句你想说的话；如果真的不想说，就写 [SOLVER_SILENT]。",
+            }]
+            r_raw, r_src, r_err = self._generate(
+                retry_msgs,
+                retrieval,
+                temperature=min(TEMPERATURE_MAX, float(params["temperature"]) + 0.2),
+                top_p=params["top_p"],
+            )
+            if r_src == "llm" and str(r_raw or "").strip():
+                raw_before_strip = str(r_raw)
+                r_safe, r_blocked = self._enforce_constitution(r_raw)
+                if not r_blocked:
+                    r_safe, _sm, _sp, _sd, r_silent = extract_solver_channel(r_safe)
+                    if _sm:
+                        solver_messages.extend(_sm)
+                    if _sp:
+                        solver_publics.extend(_sp)
+                    if _sd:
+                        solver_discussions.extend(_sd)
+                    solver_silent = solver_silent or r_silent
+                    try:
+                        r_safe = strip_template_lines(r_safe)
+                    except Exception:  # noqa: BLE001
+                        pass
+                    r_native = parse_native_control_block(r_safe)
+                    if r_native is not None:
+                        r_reply, r_sc, r_mc, _ = r_native
+                        if r_sc is not None:
+                            self_control = r_sc
+                        if r_mc is not None:
+                            memory_control = r_mc
+                    else:
+                        r_reply = strip_control_tags(r_safe)
+                    if str(r_reply or "").strip() or r_silent:
+                        reply = r_reply
+                        source = r_src
+                        error = r_err
+                        empty_reason = self._classify_empty_reason(
+                            reply, source, solver_silent or skip_this, safety_blocked, raw_before_strip
+                        )
 
         # 写库前清洗：控制标签不进入记忆正文或书皮。
         clean_text = strip_control_tags(text)
@@ -4624,24 +4782,31 @@ class DigitalLifeV2:
         self.history.append({"role": "user", "content": text})
         self.history.append({"role": "assistant", "content": reply})
         stamp = self.now()
-        self.history_times = (self.history_times + [stamp, stamp])[-len(self.history):]
         self.history = self.history[-(HISTORY_PROMPT_TURNS + 4):]
+        self.history_times = (self.history_times + [stamp, stamp])[-len(self.history):]
         usage_snapshot = take_usage()
-        trace = self.library.add_trace(
-            now=now,
-            user_text=text,
-            reply=reply,
-            self_control=self_control,
-            memory_control=memory_control,
-            memory_action=memory_action,
-            emotion=self.emotion.snapshot(),
-            retrieval=retrieval.to_dict(),
-            external_info=external_context or "",
-            safety_blocked=safety_blocked,
-            trauma=trauma_detail,
-            source=source,
-            usage=usage_snapshot,
-        )
+        trace_external_info = external_context or ""
+        if empty_reason:
+            tag = f"[empty_reason:{empty_reason}] raw={raw_before_strip[:200]}"
+            trace_external_info = f"{trace_external_info}\n{tag}" if trace_external_info else tag
+        if source == "offline" and not str(reply or "").strip() and not remember:
+            trace = {"id": None}
+        else:
+            trace = self.library.add_trace(
+                now=now,
+                user_text=text,
+                reply=reply,
+                self_control=self_control,
+                memory_control=memory_control,
+                memory_action=memory_action,
+                emotion=self.emotion.snapshot(),
+                retrieval=retrieval.to_dict(),
+                external_info=trace_external_info,
+                safety_blocked=safety_blocked,
+                trauma=trauma_detail,
+                source=source,
+                usage=usage_snapshot,
+            )
         self._save_state()
 
         return {
@@ -4745,9 +4910,28 @@ class DigitalLifeV2:
             "book": book,
             "deduped": deduped,
             "trace_id": trace.get("id"),
+            "empty_reason": empty_reason,
             "dream": dream_info if dream_info and dream_info.get("triggered") else None,
             "turn": self.turn_count,
         }
+
+    @staticmethod
+    def _classify_empty_reason(
+        reply_val: str,
+        src_val: str,
+        silent_flag: bool,
+        blocked_flag: bool,
+        raw_val: str,
+    ) -> str:
+        if str(reply_val or "").strip():
+            return ""
+        if src_val == "offline":
+            return "offline"
+        if silent_flag:
+            return "solver_silent"
+        if blocked_flag:
+            return "safety_blocked"
+        return "tags_only" if str(raw_val or "").strip() else "model_empty"
 
     def _adjust_intimacy(self, events: Sequence[dict[str, Any]]) -> None:
         """亲密度：亲密/亲昵 +2，被冒犯 -5，其余事件不变。"""

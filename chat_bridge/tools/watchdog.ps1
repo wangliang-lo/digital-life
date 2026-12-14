@@ -56,11 +56,30 @@ while ($true) {
   Remove-Duplicate 'dl_api.py' '8000'
   Remove-Duplicate 'web_ui.py' '8899'
   Remove-Duplicate 'sleep_cycle.py' ''
+  Remove-Duplicate 'backup_memory.py' ''
+  $backupStale = $false
+  $backupHb = Join-Path $root 'data\backup_heartbeat.json'
+  if (-not (Test-Path $backupHb)) {
+    $backupStale = $true
+  } else {
+    try {
+      $hbObj = Get-Content -Path $backupHb -Raw -Encoding utf8 | ConvertFrom-Json
+      $hbAt = [DateTimeOffset]::Parse([string]$hbObj.at).LocalDateTime
+      if (((Get-Date) - $hbAt).TotalMinutes -ge 30) { $backupStale = $true }
+    } catch {
+      $backupStale = $true
+    }
+  }
+  if ($backupStale) {
+    Get-CimInstance Win32_Process -Filter "Name='python.exe'" -ErrorAction SilentlyContinue |
+      Where-Object { $_.CommandLine -like '*backup_memory.py*' } |
+      ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  }
   $api = Test-Up 'http://127.0.0.1:8000/status'
   $web = Test-Up 'http://127.0.0.1:8899/api/health'
   $draw = Test-Up 'http://127.0.0.1:7860/health'
-  if (-not $api -or -not $web -or -not $draw) {
-    Write-Host ("[{0}] 服务掉线 api={1} web={2} draw={3}，重新拉起" -f (Get-Date -Format 'HH:mm:ss'), $api, $web, $draw)
+  if (-not $api -or -not $web -or -not $draw -or $backupStale) {
+    Write-Host ("[{0}] 服务掉线 api={1} web={2} draw={3} backupOk={4}，重新拉起" -f (Get-Date -Format 'HH:mm:ss'), $api, $web, $draw, (-not $backupStale))
     # 独立进程、不等待：start_all 的后台子进程会继承输出句柄，直接 & 调用会卡住本循环。
     Start-Process -FilePath 'powershell.exe' `
       -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $start) `
