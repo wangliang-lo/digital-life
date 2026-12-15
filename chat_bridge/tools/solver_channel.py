@@ -250,7 +250,7 @@ def wake() -> bool:
             print("补发了爸爸的晚安", flush=True)
     except Exception:  # noqa: BLE001
         pass
-    now = datetime.now()
+    now = datetime.now().astimezone()
     state = load_state()
     day = now.date().isoformat()
     if state.get("day") != day:

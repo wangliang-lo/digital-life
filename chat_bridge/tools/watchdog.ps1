@@ -75,11 +75,18 @@ while ($true) {
       Where-Object { $_.CommandLine -like '*backup_memory.py*' } |
       ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
   }
+  $ollama = Test-Up 'http://127.0.0.1:11434/api/tags'
+  if (-not $ollama) {
+    $ollamaExe = Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama.exe'
+    if (Test-Path $ollamaExe) {
+      Start-Process -FilePath $ollamaExe -ArgumentList @('serve') -WindowStyle Hidden | Out-Null
+    }
+  }
   $api = Test-Up 'http://127.0.0.1:8000/status'
   $web = Test-Up 'http://127.0.0.1:8899/api/health'
   $draw = Test-Up 'http://127.0.0.1:7860/health'
-  if (-not $api -or -not $web -or -not $draw -or $backupStale) {
-    Write-Host ("[{0}] 服务掉线 api={1} web={2} draw={3} backupOk={4}，重新拉起" -f (Get-Date -Format 'HH:mm:ss'), $api, $web, $draw, (-not $backupStale))
+  if (-not $ollama -or -not $api -or -not $web -or -not $draw -or $backupStale) {
+    Write-Host ("[{0}] 服务掉线 ollama={1} api={2} web={3} draw={4} backupOk={5}，重新拉起" -f (Get-Date -Format 'HH:mm:ss'), $ollama, $api, $web, $draw, (-not $backupStale))
     # 独立进程、不等待：start_all 的后台子进程会继承输出句柄，直接 & 调用会卡住本循环。
     Start-Process -FilePath 'powershell.exe' `
       -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $start) `

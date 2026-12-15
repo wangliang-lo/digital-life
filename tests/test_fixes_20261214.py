@@ -112,7 +112,9 @@ class Fixes20261214Test(unittest.TestCase):
                 "hours": 9.0,
                 "reason": "test",
             }), encoding="utf-8")
-            with patch.object(dl_api, "SLEEP_STATE", sleep_file), \
+            (tmp / "data").mkdir(exist_ok=True)
+            with patch.object(dl_api, "ROOT", tmp), \
+                 patch.object(dl_api, "SLEEP_STATE", sleep_file), \
                  patch.object(dl_api, "ASLEEP_MARKER", marker), \
                  patch.object(dl_api, "_enter_global_sleep"):
                 dl_api.set_sleep_state(wake=True)
@@ -378,6 +380,93 @@ class Fixes20261214Test(unittest.TestCase):
                  patch.object(canvas, "cleanup_stale", return_value={"action": "none"}):
                 new_state = life_loop.tick(json.loads(life_file.read_text(encoding="utf-8")))
             self.assertNotEqual(new_state["ends_at"], past)
+
+    # --- 12-15 复查新项 ---
+    def test_solver_channel_woke_note_aware_time(self) -> None:
+        import solver_channel  # noqa: PLC0415
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
+            tmp = Path(tmp_dir)
+            (tmp / "data").mkdir(exist_ok=True)
+            woke_iso = (datetime.now().astimezone() - timedelta(minutes=5)).isoformat(timespec="seconds")
+            (tmp / "data" / "sleep_state.json").write_text(json.dumps({
+                "asleep": False,
+                "last_sleep": {"since": woke_iso, "woke_at": woke_iso},
+            }), encoding="utf-8")
+            captured: dict = {}
+
+            def fake_api_chat(prompt: str) -> dict:
+                captured["prompt"] = prompt
+                return {"source": "llm", "solver_silent": True, "reply": ""}
+
+            with patch.object(solver_channel, "ROOT", tmp), \
+                 patch.object(solver_channel, "STATE", tmp / "data" / "sc_state.json"), \
+                 patch.object(solver_channel, "INBOX", tmp / "data" / "sc.jsonl"), \
+                 patch.object(solver_channel, "load_state", return_value={"day": datetime.now().astimezone().date().isoformat(), "count": 0, "last_wake": 0}), \
+                 patch.object(solver_channel, "save_state"), \
+                 patch.object(solver_channel, "drive_score", return_value=(1.0, "test")), \
+                 patch.object(solver_channel, "_log_drive"), \
+                 patch.object(solver_channel, "records", return_value=[]), \
+                 patch.object(solver_channel, "latest_replies", return_value=[]), \
+                 patch.object(solver_channel, "pending_messages", return_value=[]), \
+                 patch.object(solver_channel, "api_chat", side_effect=fake_api_chat), \
+                 patch.dict(os.environ, {"XIAOYU_DRIVE_GATE": "0"}):
+                solver_channel.wake()
+            self.assertIn("你刚睡醒不久", captured.get("prompt", ""))
+
+    def test_easel_and_painting_block_reflect_actual_canvas(self) -> None:
+        from dl_server import prompt_builder  # noqa: PLC0415
+
+        with patch("space.settle", return_value={"room": "easel"}), \
+             patch("canvas.snapshot", return_value={"strokes": 0, "title": "", "updated_at": ""}), \
+             patch("gesture.library", return_value=[]):
+            room_txt = prompt_builder.room_context_block()
+            paint_txt = prompt_builder.painting_block()
+        self.assertIn("空的（0 笔）", room_txt)
+        self.assertNotIn("上回没画完", room_txt)
+        self.assertIn("空的（0 笔）", paint_txt)
+        self.assertIn("不会生成图片", paint_txt)
+
+        with patch("space.settle", return_value={"room": "easel"}), \
+             patch("canvas.snapshot", return_value={"strokes": 4, "title": "蓝鱼", "updated_at": ""}), \
+             patch("gesture.library", return_value=[]):
+            room_txt2 = prompt_builder.room_context_block()
+            paint_txt2 = prompt_builder.painting_block()
+        self.assertIn("已有 4 笔", paint_txt2)
+        self.assertIn("蓝鱼", paint_txt2)
+        self.assertIn("4 笔", room_txt2)
+
+    def test_life_loop_asleep_beats_follow_intent(self) -> None:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
+            tmp = Path(tmp_dir)
+            life_file = tmp / "life_state.json"
+            events_file = tmp / "life_events.jsonl"
+            hb_file = tmp / "life_heartbeat.json"
+            hb_file.write_text(json.dumps({"at": datetime.now().astimezone().isoformat(timespec="seconds")}), encoding="utf-8")
+            sleep_patch = (
+                patch.object(life_loop, "_is_asleep", return_value=True)
+                if hasattr(life_loop, "_is_asleep")
+                else patch.object(life_loop, "_sleep", return_value={"asleep": True})
+            )
+            with patch.object(life_loop, "DATA", tmp), \
+                 patch.object(life_loop, "STATE", life_file), \
+                 patch.object(life_loop, "HEARTBEAT", hb_file), \
+                 patch.object(life_loop, "EVENTS", events_file), \
+                 sleep_patch, \
+                 patch.object(life_loop, "_maybe_fall_asleep", return_value=False), \
+                 patch.object(life_loop, "_follow_intent", side_effect=AssertionError("睡着时不应执行 _follow_intent")), \
+                 patch.object(life_loop.space, "settle"), \
+                 patch.object(life_loop.attention, "idle"), \
+                 patch.object(canvas, "cleanup_stale", return_value={"action": "none"}):
+                st = life_loop.tick({"activity": "reading", "room": "desk"})
+            self.assertEqual(st["activity"], "sleeping")
+
+    def test_watchdog_laocheng_makeup_and_ollama_service(self) -> None:
+        if not (TOOLS / "watchdog.py").exists():
+            self.skipTest("watchdog.py is private")
+        import watchdog  # noqa: PLC0415
+
+        self.assertIn("ollama", [svc[0] for svc in watchdog.SERVICES])
 
 
 if __name__ == "__main__":

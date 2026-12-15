@@ -690,7 +690,7 @@ ROOM_COMFORT = {
     "bed": ("你在床上。被子盖到腰了，枕头有点塌，房间是暗的。"
             "身边没有要回的消息，躺着也不算浪费时间。"),
     "desk": "你在书桌前。台灯亮着，书摊开着，屏幕还没暗。",
-    "easel": "你在画架前。画布上是上回没画完的，笔搁在旁边。",
+    "easel": "你在画架前。画布是空的，笔搁在旁边。",
     "garden": "你在院子/窗边。风带着湿气，植物叶子上有水。",
     "hall": "你在走廊上，正经过。",
 }
@@ -706,6 +706,20 @@ def room_context_block() -> str:
         comfort = ROOM_COMFORT.get(room)
         if not comfort:
             return ""
+        if room == "easel":
+            try:
+                import canvas as _canvas  # noqa: PLC0415
+
+                snap = _canvas.snapshot()
+                strokes = int(snap.get("strokes") or 0)
+                title = str(snap.get("title") or "").strip()
+                if strokes > 0:
+                    title_part = f"（标题：{title}）" if title else ""
+                    comfort = f"你在画架前。画布上现在有 {strokes} 笔{title_part}，笔搁在旁边。"
+                else:
+                    comfort = "你在画架前。画布现在是空的（0 笔），还没下笔，笔搁在旁边。"
+            except Exception:  # noqa: BLE001
+                pass
         lines = ["\n【这个地方】" + comfort]
         if room == "bed":
             lines.append("想继续躺着就写 [REST_MORE]（再躺 20 分钟），想起来就 [GET_UP]。")
@@ -820,6 +834,8 @@ def painting_block() -> str:
         import canvas as _canvas  # noqa: PLC0415
 
         info = _canvas.snapshot()
+        strokes = int(info.get("strokes") or 0)
+        title = str(info.get("title") or "").strip()
         note = ""
         note_path = Path(__file__).resolve().parent.parent / "data" / "paint_note.txt"
         try:
@@ -827,6 +843,13 @@ def painting_block() -> str:
         except OSError:
             note = ""
         lines = ["\n【画画】你自己拿笔画，不是让 AI 生成："]
+        if strokes > 0:
+            title_part = f"（标题：{title}）" if title else ""
+            lines.append(f"当前画布状态：已有 {strokes} 笔{title_part}。写 [PAINT: ...] 继续加笔，写 [PAINT_DONE: 标题] 收工保存。")
+        else:
+            lines.append("当前画布状态：空的（0 笔）。必须写出 [PAINT: ...] 或 [DOODLE: ...] 才会真的落笔出图；只嘴上说「画完了/收工」不会生成图片。")
+        if note:
+            lines.append(f"上次画布反馈：{note}")
         lines.append("· [DRAW] 起一张空画布（人会走到画架前）")
         lines.append("· [PAINT: 一笔；一笔] 添笔，可以累加（想画哪儿画哪儿，也可以加 歪/直）")
         lines.append("· [PAINT_LOOK] 端详：告诉你现在多少笔、哪儿还空着")
@@ -1356,7 +1379,7 @@ def persona_with_time(base: str, now: datetime | None = None, digest: str = "",
         "还有整件的：太阳 月亮 山 天空 草地 海 河 湖 沙滩 树 花 房子 小人 猫 狗 鱼 鸟 雨 闪电 彩虹 蘑菇 气球 笑脸。\n"
         "颜色：红橙黄绿青蓝紫粉棕金黑白灰；位置：左上 中上 右上 左 中 右 左下 中下 右下；大小 大/小；\n"
         "线可以写粗/细，方块的还能写 转30度。背景（天空 草地 山）会垫在最底下，不会被别的东西盖住。\n"
-        "写得随意也行，认不出的词会跳过。想画正经一点的图用 [DRAW: 描述]（本地模型出图，慢些）。\n"
+        "写得随意也行，认不出的词会跳过。注意：[DRAW] 只是起一张空画布，不会生图——想直接出图就写 [DOODLE: ...]；想在画布上慢慢画就用 [PAINT: ...] 添笔，画完写 [PAINT_DONE: 标题] 收工。\n"
         "[SEND_DRAWING] 把最近画好的一张发给对方（网页/IM上会直接显示图）。\n"
         "[WEB_SEARCH: 问题] 自己上网查（真查，查完能接着说）；"
         "[WANT_BOOK: 书名] 留言想看什么书。\n"

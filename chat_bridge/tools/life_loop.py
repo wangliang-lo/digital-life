@@ -338,10 +338,6 @@ def tick(state: dict[str, Any]) -> dict[str, Any]:
     if _maybe_fall_asleep(state):
         pass
 
-    followed = _follow_intent(state)
-    if followed is not None:
-        state = followed
-
     if _sleep().get("asleep"):
         if state.get("activity") != "sleeping":
             attention.idle()
@@ -351,6 +347,10 @@ def tick(state: dict[str, Any]) -> dict[str, Any]:
             _event("activity_start", {"activity": "sleeping", "room": "bed"})
             print(f"[{datetime.now():%H:%M:%S}] 她睡了", flush=True)
         return state
+
+    followed = _follow_intent(state)
+    if followed is not None:
+        state = followed
 
     # 醒了但状态还写着睡觉
     if state.get("activity") == "sleeping":
