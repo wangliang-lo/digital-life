@@ -99,6 +99,10 @@ class Fixes20261214Test(unittest.TestCase):
 
     # --- #1 醒来后上下文边界 ---
     def test_wake_preserves_last_sleep_and_cuts_history(self) -> None:
+        import HORMONE  # noqa: PLC0415
+
+        live_body = BRIDGE / "data" / "body_state.json"
+        live_body_mtime = live_body.stat().st_mtime if live_body.exists() else None
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
             tmp = Path(tmp_dir)
             sleep_file = tmp / "sleep_state.json"
@@ -116,8 +120,13 @@ class Fixes20261214Test(unittest.TestCase):
             with patch.object(dl_api, "ROOT", tmp), \
                  patch.object(dl_api, "SLEEP_STATE", sleep_file), \
                  patch.object(dl_api, "ASLEEP_MARKER", marker), \
-                 patch.object(dl_api, "_enter_global_sleep"):
+                 patch.object(dl_api, "_enter_global_sleep"), \
+                 patch.object(dl_api.HORMONES, "on_wake"), \
+                 patch.object(HORMONE, "STATE_FILE", tmp / "data" / "hormones.json"), \
+                 patch("space.go"):
                 dl_api.set_sleep_state(wake=True)
+            if live_body_mtime is not None:
+                self.assertEqual(live_body.stat().st_mtime, live_body_mtime)
             saved = json.loads(sleep_file.read_text(encoding="utf-8"))
             self.assertFalse(saved["asleep"])
             self.assertIn("last_sleep", saved)
@@ -384,6 +393,7 @@ class Fixes20261214Test(unittest.TestCase):
     # --- 12-15 复查新项 ---
     def test_solver_channel_woke_note_aware_time(self) -> None:
         import solver_channel  # noqa: PLC0415
+        import say_goodnight  # noqa: PLC0415
 
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
             tmp = Path(tmp_dir)
@@ -410,6 +420,7 @@ class Fixes20261214Test(unittest.TestCase):
                  patch.object(solver_channel, "latest_replies", return_value=[]), \
                  patch.object(solver_channel, "pending_messages", return_value=[]), \
                  patch.object(solver_channel, "api_chat", side_effect=fake_api_chat), \
+                 patch.object(say_goodnight, "deliver_pending", return_value={"delivered": False}), \
                  patch.dict(os.environ, {"XIAOYU_DRIVE_GATE": "0"}):
                 solver_channel.wake()
             self.assertIn("你刚睡醒不久", captured.get("prompt", ""))
@@ -467,6 +478,81 @@ class Fixes20261214Test(unittest.TestCase):
         import watchdog  # noqa: PLC0415
 
         self.assertIn("ollama", [svc[0] for svc in watchdog.SERVICES])
+
+    # --- 12-15 下午体感优化 ---
+    def test_city_override_not_reverted_by_stale_meta(self) -> None:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
+            db = Path(tmp_dir) / "city.db"
+            life1 = DigitalLifeV2(db, auto_load=False, embed_on_write=False, offline_llm=True, city="杭州")
+            life1._save_state()
+            life1.close()
+
+            life2 = DigitalLifeV2(db, auto_load=True, embed_on_write=False, offline_llm=True, city="上海")
+            try:
+                self.assertEqual(life2.city, "上海")
+                self.assertEqual(life2.external.city, "上海")
+            finally:
+                life2.close()
+
+    def test_life_loop_describe_empty_canvas_truthful(self) -> None:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
+            tmp = Path(tmp_dir)
+            life_file = tmp / "life_state.json"
+            future = (datetime.now().astimezone() + timedelta(minutes=15)).isoformat(timespec="seconds")
+            life_file.write_text(json.dumps({
+                "activity": "drawing",
+                "label": "画画",
+                "ends_at": future,
+            }), encoding="utf-8")
+            with patch.object(life_loop, "STATE", life_file), \
+                 patch.object(canvas, "snapshot", return_value={"strokes": 0, "title": ""}):
+                desc_empty = life_loop.describe()
+            self.assertIn("画布是空的（0 笔）", desc_empty)
+            self.assertNotIn("大概还有", desc_empty)
+
+            with patch.object(life_loop, "STATE", life_file), \
+                 patch.object(canvas, "snapshot", return_value={"strokes": 3, "title": "番茄"}):
+                desc_work = life_loop.describe()
+            self.assertIn("已有 3 笔", desc_work)
+
+    def test_evaluate_sleep_state_stuck_fix_preserves_new_awake_since(self) -> None:
+        import HORMONE  # noqa: PLC0415
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
+            tmp = Path(tmp_dir)
+            (tmp / "data").mkdir(exist_ok=True)
+            old_ts = (datetime.now().astimezone() - timedelta(hours=25)).isoformat(timespec="seconds")
+            now_ts = datetime.now().astimezone().isoformat(timespec="seconds")
+            body_file = tmp / "data" / "body_state.json"
+            body_file.write_text(json.dumps({
+                "fatigue": 0.9, "drowsy": 0.9, "debt": 8.0, "awake_since": old_ts,
+            }), encoding="utf-8")
+            act_file = tmp / "data" / "last_activity.json"
+            act_file.write_text(json.dumps({"at": now_ts}), encoding="utf-8")
+            mel_file = tmp / "data" / "melatonin.json"
+            sleep_file = tmp / "data" / "sleep_state.json"
+            sleep_file.write_text(json.dumps({"asleep": False}), encoding="utf-8")
+
+            with patch.object(HORMONE, "STATE_FILE", tmp / "data" / "hormones.json"), \
+                 patch.object(dl_api, "ACTIVITY_FILE", act_file), \
+                 patch.object(dl_api, "MELATONIN_STATE", mel_file), \
+                 patch.object(dl_api, "SLEEP_STATE", sleep_file):
+                dl_api.evaluate_sleep_state()
+            saved = json.loads(body_file.read_text(encoding="utf-8"))
+            self.assertNotEqual(saved["awake_since"], old_ts)
+            self.assertEqual(saved["debt"], 0.0)
+
+    def test_doodle_tomato_and_basket_render(self) -> None:
+        import doodle  # noqa: PLC0415
+
+        strokes = doodle.parse("红番茄 中 大；棕篮子 左下；红苹果 右上")
+        shapes = [s["shape"] for s in strokes]
+        self.assertEqual(shapes, ["tomato", "basket", "apple"])
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
+            res = doodle.render("红番茄 中 大；棕篮子 左下", out_dir=Path(tmp_dir))
+            self.assertTrue(res and Path(res["path"]).exists())
+            self.assertIn("番茄", res["caption"])
+            self.assertIn("篮子", res["caption"])
 
 
 if __name__ == "__main__":

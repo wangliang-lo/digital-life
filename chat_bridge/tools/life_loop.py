@@ -409,6 +409,18 @@ def describe() -> str:
         left = f"，大概还有 {minutes} 分钟"
     except ValueError:
         pass
+    if activity == "drawing":
+        try:
+            if str(ROOT) not in sys.path:
+                sys.path.insert(0, str(ROOT))
+            import canvas as _canvas  # noqa: PLC0415
+
+            strokes = int(_canvas.snapshot().get("strokes") or 0)
+            if strokes == 0:
+                return "你此刻在画架前，但画布是空的（0 笔），还没动笔。"
+            return f"你手头在画画（画布已有 {strokes} 笔）{left}。"
+        except Exception:  # noqa: BLE001
+            pass
     return f"你手头在做：{label}{left}。"
 
 

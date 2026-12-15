@@ -80,6 +80,9 @@ SHAPES = {
     "彩虹": "rainbow", "虹": "rainbow",
     "蘑菇": "mushroom", "小蘑菇": "mushroom",
     "气球": "balloon", "汽球": "balloon",
+    "番茄": "tomato", "西红柿": "tomato",
+    "苹果": "apple",
+    "篮子": "basket", "竹篮": "basket", "花篮": "basket",
 }
 
 # 能转的：方块/矩形/三角/星/心/椭圆/线（描出来的线才转得动）
@@ -390,6 +393,46 @@ def _draw_balloon(draw, cx, cy, radius, color):
                color, width=2)
 
 
+def _draw_tomato(draw, cx, cy, radius, color):
+    """番茄：扁圆果身 + 绿色星状蒂。"""
+    c = (212, 68, 58) if color == DEFAULT_COLOR else color
+    rx, ry = radius * 0.72, radius * 0.58
+    draw.ellipse([cx - rx, cy - ry + radius * 0.08, cx + rx, cy + ry + radius * 0.08],
+                 fill=tuple(min(255, v + 35) for v in c), outline=c, width=3)
+    green = (76, 138, 72)
+    top_y = cy - ry + radius * 0.1
+    for dx in (-0.28, 0.0, 0.28):
+        _hand_line(draw, [(cx, top_y), (cx + radius * dx, top_y - radius * 0.22)], green, width=3)
+
+
+def _draw_apple(draw, cx, cy, radius, color):
+    """苹果：圆润果身 + 棕色果柄 + 小绿叶。"""
+    c = (208, 62, 62) if color == DEFAULT_COLOR else color
+    r = radius * 0.65
+    draw.ellipse([cx - r, cy - r * 0.9, cx + r, cy + r],
+                 fill=tuple(min(255, v + 38) for v in c), outline=c, width=3)
+    _hand_line(draw, [(cx, cy - r * 0.85), (cx + radius * 0.08, cy - r * 1.22)], (120, 82, 52), width=3)
+    draw.ellipse([cx + radius * 0.04, cy - r * 1.25, cx + radius * 0.38, cy - r * 0.95],
+                 fill=(110, 172, 102), outline=(72, 128, 68), width=2)
+
+
+def _draw_basket(draw, cx, cy, radius, color):
+    """篮子：梯形编织篮身 + 半圆提手。"""
+    c = (148, 104, 68) if color == DEFAULT_COLOR else color
+    top_w, bot_w = radius * 0.78, radius * 0.54
+    top_y, bot_y = cy - radius * 0.15, cy + radius * 0.55
+    draw.arc([cx - top_w * 0.72, cy - radius * 0.95, cx + top_w * 0.72, top_y + radius * 0.35],
+             180, 360, fill=c, width=4)
+    poly = [(cx - top_w, top_y), (cx + top_w, top_y), (cx + bot_w, bot_y), (cx - bot_w, bot_y)]
+    draw.polygon(poly, fill=tuple(min(255, v + 55) for v in c), outline=c, width=3)
+    for frac in (0.33, 0.66):
+        y = top_y + (bot_y - top_y) * frac
+        w = top_w + (bot_w - top_w) * frac
+        _hand_line(draw, [(cx - w + 4, y), (cx + w - 4, y)], c, width=2)
+    for dx in (-0.4, 0.0, 0.4):
+        _hand_line(draw, [(cx + top_w * dx, top_y + 3), (cx + bot_w * dx, bot_y - 3)], c, width=2)
+
+
 # 背景先画，前景后画：不然草地/天空会把后画的小鱼盖住（2026-11-14 实测）
 BACKGROUND_SHAPES = {"grass", "sky", "wash", "mountain", "sea", "beach"}
 
@@ -415,6 +458,9 @@ COMPOSITES = {
     "rainbow": _draw_rainbow,
     "mushroom": _draw_mushroom,
     "balloon": _draw_balloon,
+    "tomato": _draw_tomato,
+    "apple": _draw_apple,
+    "basket": _draw_basket,
 }
 
 
@@ -493,6 +539,7 @@ SHAPE_LABELS = {
     "cat": "猫", "smile": "笑脸", "mountain": "山", "sky": "天空", "grass": "草地",
     "dog": "狗", "fish": "鱼", "bird": "鸟", "rain": "雨", "lightning": "闪电",
     "moon": "月亮", "rainbow": "彩虹", "mushroom": "蘑菇", "balloon": "气球",
+    "tomato": "番茄", "apple": "苹果", "basket": "篮子",
     "sea": "海", "beach": "沙滩",
     "polyline": "画", "dot": "点",
 }

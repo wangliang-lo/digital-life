@@ -2425,7 +2425,8 @@ class DigitalLifeV2:
         self.intimacy = int(clamp(float(meta.get("intimacy", 50)), 0, 100))
         self.dopamine = clamp(float(meta.get("dopamine", HORMONE_BASELINE)), 0.0, 1.0)
         self.cortisol = clamp(float(meta.get("cortisol", HORMONE_BASELINE)), 0.0, 1.0)
-        self.city = str(meta.get("city") or self.city)
+        if not self.city:
+            self.city = str(meta.get("city") or DEFAULT_CITY)
         self.external.city = self.city
 
     @_life_state_locked

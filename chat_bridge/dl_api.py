@@ -264,7 +264,8 @@ def evaluate_sleep_state() -> None:
                 except ValueError:
                     _fix_gap_ok = True
             if _awake_hours > 20 and _fix_gap_ok:
-                _body_wake(6.0)          # 记一次 6 小时睡眠（浅睡+深睡都够）
+                _woke = _body_wake(6.0)          # 记一次 6 小时睡眠（浅睡+深睡都够）
+                _body = (_woke or {}).get("body") or _load_body()
                 _body["debt"] = 0.0
                 _body.pop("stuck_note", None)
                 from HORMONE import save_body as _save_body  # noqa: PLC0415
