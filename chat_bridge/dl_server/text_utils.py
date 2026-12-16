@@ -32,6 +32,21 @@ def clean_partial_tags(text: str) -> str:
     return cleaned.strip()
 
 
+def strip_orphan_brackets(text: str) -> str:
+    """只剥掉气泡首尾孤立未配对的闭括号，保留成对的 [STICKER: 笑] / 【通知】。"""
+    out = re.sub(r"^[\]］】]+", "", str(text or "")).strip()
+    pairs = (("[", "]"), ("［", "］"), ("【", "】"))
+    changed = True
+    while changed and out:
+        changed = False
+        for open_ch, close_ch in pairs:
+            if out.endswith(close_ch) and out.count(close_ch) > out.count(open_ch):
+                out = out[:-1].rstrip()
+                changed = True
+                break
+    return out.strip()
+
+
 def strip_stage_directions(text: str) -> str:
     """把开头的旁白式括号去掉——她要像真人说话，不是念剧本。"""
     cleaned = (text or "").strip()

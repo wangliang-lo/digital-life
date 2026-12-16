@@ -68,7 +68,7 @@ def winner(board: list[str]) -> str:
     return ""
 
 
-def new_game(opponent: str = "bot") -> dict:
+def new_game(opponent: str = "bot", first: str = "her") -> dict:
     raw = str(opponent).strip()
     if raw in ("爸爸", "father", "用户"):
         kind = "father"
@@ -76,15 +76,23 @@ def new_game(opponent: str = "bot") -> dict:
         kind = "toy"
     else:
         kind = "bot"
+    raw_first = str(first or "").strip().lower()
+    start_turn = "other" if raw_first in ("other", "father", "爸爸", "对方", "你", "你先", "对方先", "爸爸先") else "her"
     state = {
         "board": [""] * 9,
-        "turn": "her",
+        "turn": start_turn,
         "opponent": kind,
         "result": "",
         "started_at": _now(),
         "updated_at": _now(),
     }
     save(state)
+    if start_turn == "other" and kind in ("bot", "toy"):
+        pick = _bot_pick(list(state["board"])) if kind == "bot" else _toy_pick(list(state["board"]))
+        if pick is not None:
+            state["board"][pick] = "other"
+            state["turn"] = "her"
+            save(state)
     return state
 
 
@@ -224,7 +232,8 @@ def main() -> int:
     action = sys.argv[1] if len(sys.argv) > 1 else "show"
     if action == "new":
         opponent = sys.argv[2] if len(sys.argv) > 2 else "bot"
-        print(json.dumps(new_game(opponent), ensure_ascii=False))
+        first = sys.argv[3] if len(sys.argv) > 3 else "her"
+        print(json.dumps(new_game(opponent, first=first), ensure_ascii=False))
     elif action == "move" and len(sys.argv) > 2:
         print(json.dumps(apply_move(int(sys.argv[2]), sys.argv[3] if len(sys.argv) > 3 else "her"),
                          ensure_ascii=False))

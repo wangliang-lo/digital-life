@@ -88,7 +88,7 @@ from dl_server.social import (  # noqa: E402
 )
 from dl_server.text_utils import (  # noqa: E402
     clean_incoming_text, clean_partial_tags, human_reply_delay_ms,
-    shape_reply, split_bubbles, strip_stage_directions,
+    shape_reply, split_bubbles, strip_orphan_brackets, strip_stage_directions,
 )
 
 # digital_life 里的常量，dl_api 也只是 import 进来。同一个对象，直接拿。
@@ -351,6 +351,8 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
                 self._handle_describe(body)
             elif path == "/decide":
                 self._handle_decide(body)
+            elif path == "/tictac":
+                self._handle_tictac(body)
             elif path == "/remember":
                 # 2026-11-04：她选择把刚才那段"收进图书馆"时，协议桥会调这里。
                 text_in = str(body.get("text") or "").strip()
@@ -1180,8 +1182,8 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
             # 她写了 [SKIP]（或 [不回]/[不接]）：这一轮就不回，是她自己的选择。
             if result.get("skip_this"):
                 bubbles = []
-            # 标签写坏了会漏出半截括号（[TOY: ...] 里带括号时见过），清掉首尾孤立的括号
-            bubbles = [re.sub(r"^[\]］】]+|[\]］】]+$", "", b).strip() for b in bubbles]
+            # 标签写坏了会漏出半截括号，但成对的 [STICKER: 笑] / 【通知】 不能把右括号剥掉
+            bubbles = [strip_orphan_brackets(b) for b in bubbles]
             bubbles = [b for b in bubbles if b]
             # 她只写了 [DRAW: …] 没留别的话：图已经发出去了，至少让她那句话说出口
             if not bubbles and isinstance(result.get("drawing"), dict) and result["drawing"].get("sent"):
@@ -1276,7 +1278,10 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
                                 _where = "已经发给你了" if _sent.get("ok") else f"没发出去（{_sent.get('error')}）"
                             except Exception as exc:  # noqa: BLE001
                                 _where = f"没发出去（{type(exc).__name__}）"
+                        _skipped = [str(x).strip() for x in (_doodle.get("skipped") or []) if str(x).strip()]
                         _line = f"（涂鸦画好了：{_cap}"
+                        if _skipped:
+                            _line += f"；没认出「{'、'.join(_skipped[:4])}」没画上去"
                         _line += f"，{_where}）" if _where else "）"
                         bubbles = list(bubbles) + [_line]
             except Exception:  # noqa: BLE001
@@ -1324,7 +1329,7 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
                     bubbles = bubbles[:1]
                 elif roll < 0.6:
                     bubbles = bubbles[:2]
-            if len(bubbles) > 1 and sum(len(b) for b in bubbles) > 150:
+            if str(sender or "") != "solver-channel" and len(bubbles) > 1 and sum(len(b) for b in bubbles) > 150:
                 bubbles = bubbles[:1]
             # 她想主动给IM 里的某人发一条（[IM_SEND: 名字 | 内容]）：
             # 真发，发完如实告诉她结果；失败就直说没发出去。
@@ -2250,6 +2255,37 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
                     "elapsed": round(time.time() - started, 2),
                 },
             )
+
+        def _handle_tictac(self, body: dict[str, Any]) -> None:
+            """井字棋读写/开局/落子接口（支持 father 先手开局与落子）。"""
+            try:
+                tools_dir = str(_BRIDGE_DIR / "tools")
+                if tools_dir not in sys.path:
+                    sys.path.insert(0, tools_dir)
+                from tictactoe import apply_move, describe, load, new_game  # noqa: PLC0415
+
+                action = str(body.get("action") or "show").strip().lower()
+                if action == "new":
+                    opponent = str(body.get("opponent") or "father").strip()
+                    first = str(body.get("first") or "her").strip()
+                    state = new_game(opponent, first=first)
+                elif action == "move":
+                    try:
+                        pos = int(body.get("position") or 0)
+                    except (TypeError, ValueError):
+                        pos = 0
+                    if not (1 <= pos <= 9):
+                        self._send(400, {"ok": False, "error": "position 必须是 1-9"})
+                        return
+                    side = str(body.get("side") or "other").strip().lower()
+                    if side not in ("her", "other"):
+                        side = "other"
+                    state = apply_move(pos, side)
+                else:
+                    state = load()
+                self._send(200, {"ok": True, "state": state, "text": describe(state)})
+            except Exception as exc:  # noqa: BLE001
+                self._send(500, {"ok": False, "error": f"{type(exc).__name__}: {exc}"[:160]})
 
         # ---------------------------------------------------------- 工具
 

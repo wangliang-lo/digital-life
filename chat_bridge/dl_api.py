@@ -1297,10 +1297,15 @@ def maybe_doodle(text: str) -> tuple[str, dict[str, Any] | None]:
         return cleaned, {"error": "没认出可画的笔画", "spec": spec}
     result["spec"] = spec
     try:
+        doodle_entry = {
+            "at": datetime.now().astimezone().isoformat(timespec="seconds"),
+            "name": result.get("name"), "caption": result.get("caption"),
+            "spec": spec,
+        }
+        if result.get("skipped"):
+            doodle_entry["skipped"] = list(result.get("skipped") or [])
         with (Path(__file__).resolve().parent / "data" / "doodles.jsonl").open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps({"at": datetime.now().astimezone().isoformat(timespec="seconds"),
-                                     "name": result.get("name"), "caption": result.get("caption"),
-                                     "spec": spec}, ensure_ascii=False) + "\n")
+            handle.write(json.dumps(doodle_entry, ensure_ascii=False) + "\n")
     except OSError:
         log.debug("写涂鸦记录失败", exc_info=True)
     # 涂鸦也算"她画的"，进同一份编号清单（朋友圈配图能用）
@@ -1423,30 +1428,44 @@ _CELL_WORDS = {
     4: ("左中", "左边中间"), 5: ("中间", "中心", "正中"), 6: ("右中", "右边中间"),
     7: ("左下", "左下角"), 8: ("下中", "下边中间", "下方中间"), 9: ("右下", "右下角"),
 }
+_CELL_WORD_LIST = sorted(
+    ((word, pos) for pos, words in _CELL_WORDS.items() for word in words),
+    key=lambda item: -len(item[0]),
+)
 
 
-def infer_tic_move(text: str) -> int | None:
-    """从她的话里认出"走哪一格"。只认明确的说法，别把随笔里的"中间"当落子。"""
-    said = str(text or "").strip()
+def _split_tic_segments(text: str) -> list[str]:
+    """按换行 / ||| / 句末标点切分，避免「感想 + 换行 + 落子」超出字数上限。"""
+    parts = [part.strip() for part in re.split(r"(?:\|\|\||[\r\n。！？!?])+", str(text or "")) if part.strip()]
+    return parts or ([str(text or "").strip()] if str(text or "").strip() else [])
+
+
+def _infer_tic_move_single(seg: str) -> int | None:
+    said = str(seg or "").strip()
     if not said or len(said) > 40:
         return None
-    # 必须像在下棋：带"走/下/落/占/到"或者很短的一句
-    # 必须带落子动作，或者是一句很短的下棋话；随笔里出现"中间"不该动棋盘
     has_verb = any(word in said for word in ("走", "落", "下", "占"))
-    starts_like_move = said.startswith(("那我", "我就", "好，我", "好我", "我走", "我下", "我落", "就下", "就走"))
-    # 读书笔记里也常出现"中间"，不能因为一句话短就当成落子
+    starts_like_move = said.startswith(("那我", "我就", "好，我", "好我", "我走", "我下", "我落", "就下", "就走", "棋我"))
     if not (has_verb or starts_like_move):
         return None
     if any(word in said for word in ("读", "说", "想", "写", "问", "看")):
         return None
-    for position, words in _CELL_WORDS.items():
-        for word in words:
-            if word in said:
-                return position
+    for word, position in _CELL_WORD_LIST:
+        if word in said:
+            return position
     digits = [int(ch) for ch in said if ch.isdigit()]
     for value in digits:
         if 1 <= value <= 9:
             return value
+    return None
+
+
+def infer_tic_move(text: str) -> int | None:
+    """从她的话里认出"走哪一格"。逐句（从后往前）匹配，避免感想压住后面的落子句。"""
+    for seg in reversed(_split_tic_segments(text)):
+        move = _infer_tic_move_single(seg)
+        if move is not None:
+            return move
     return None
 
 
@@ -1478,14 +1497,13 @@ def maybe_reset_from_words(reply: str, result: dict[str, Any]) -> None:
 
 def infer_tic_move_bare(text: str) -> int | None:
     """宽松版：她这一句很短、开头就是方位，就当成落子（"左上。"）。"""
-    said = str(text or "").strip()
-    if not said or len(said) > 16:
-        return None
-    if any(word in said for word in ("读", "书", "章", "页", "写", "说", "看", "想", "问", "梗")):
-        return None
-    for position, words in _CELL_WORDS.items():
-        for word in words:
-            if said.startswith(word):
+    for seg in reversed(_split_tic_segments(text)):
+        if len(seg) > 16:
+            continue
+        if any(word in seg for word in ("读", "书", "章", "页", "写", "说", "看", "想", "问", "梗")):
+            continue
+        for word, position in _CELL_WORD_LIST:
+            if seg.startswith(word):
                 return position
     return None
 
@@ -1634,18 +1652,26 @@ def route_her_intent(message: str, result: dict[str, Any]) -> None:
         apply_router_actions(actions, result)
 
 
+def _tic_other_first(reply_text: str, raw_opponent: str = "") -> bool:
+    raw = str(raw_opponent or "").strip().lower()
+    if "先" in raw or "other" in raw:
+        return True
+    return bool(re.search(r"你先落|你先下|你先走|你先来|爸爸先|对方先", str(reply_text or "")))
+
+
 def maybe_start_tic_from_words(reply: str, result: dict[str, Any]) -> None:
     """她嘴上说要跟谁下棋、没写标签时，替她把局开起来。"""
     if result.get("tictac_new") or isinstance(result.get("tictac_move"), int):
         return
     said = str(reply or "")
-    if not re.search(r"井字|下棋|下盘|棋|下一局|来一局|一盘|一局|开局|再来|重开|执", said):
+    if re.search(r"\[(?:DOODLE|DRAW|PAINT)\b", said, re.I):
         return
     match = re.search(r"(?:跟|陪|和|与)\s*(小玩具|玩具|机器人|爸爸|bot)\s*.{0,8}?(下|来|走走)\s*.{0,4}?(一|盘|局|棋)?", said)
     who = match.group(1) if match else ""
     if not who:
-        # "那再来/重开"这种，按上一个对手接着下
-        if re.search(r"再来|重开|再开|重下|再下一?局|下一局|来一局|开局", said):
+        explicit_game_reset = bool(re.search(r"(?:再来|重开|再开|重下)\s*一?\s*[局把盘]|再下一?局|下一局|来一局|开一?局", said))
+        context_game_reset = bool(re.search(r"再来|重开|再开|重下", said) and re.search(r"井字|下棋|棋盘|棋局|这局|这盘", said))
+        if explicit_game_reset or context_game_reset:
             try:
                 prev = json.loads(TICTAC_FILE.read_text(encoding="utf-8")).get("opponent") or "bot"
             except Exception:  # noqa: BLE001
@@ -1657,10 +1683,12 @@ def maybe_start_tic_from_words(reply: str, result: dict[str, Any]) -> None:
         sys.path.insert(0, str(Path(__file__).resolve().parent / "tools"))
         from tictactoe import new_game  # noqa: PLC0415
 
-        state = new_game(who)
+        first = "other" if _tic_other_first(said) else "her"
+        state = new_game(who, first=first)
         result["tictac_new"] = str(state.get("opponent") or "bot")
         result["tictac_new_inferred"] = True
-        log.info("井字棋：她从话里说要跟%s下，替她开了局", who)
+        result["tic_note"] = tic_new_note(state)
+        log.info("井字棋：她从话里说要跟%s下（first=%s），替她开了局", who, first)
     except Exception:  # noqa: BLE001
         log.debug("按话开局失败", exc_info=True)
 
@@ -1702,7 +1730,9 @@ def tic_progress_note(before: dict[str, Any], after: dict[str, Any], move: int |
 def tic_new_note(state: dict[str, Any]) -> str:
     who = {"toy": "小玩具", "bot": "机器人", "father": "爸爸"}.get(
         str(state.get("opponent") or ""), "对方")
-    return f"（开了一局：对手是{who}，你先落）"
+    if str(state.get("turn") or "her") == "other":
+        return f"（开了一局：对手是{who}，等{who}先落）"
+    return f"（开了一局：对手是{who}，轮到你先落）"
 
 
 # ---------------- 五子棋（9×9） ----------------
@@ -1832,17 +1862,21 @@ def record_her_tictac(result: dict[str, Any]) -> None:
         sys.path.insert(0, str(Path(__file__).resolve().parent / "tools"))
         from tictactoe import apply_move, describe, new_game  # noqa: PLC0415
 
+        other_first = _tic_other_first(str(result.get("reply") or ""), opponent)
+        first = "other" if other_first else "her"
+        clean_opponent = re.sub(r"(?:先手|先)$", "", opponent).strip() or opponent
+
         if opponent == "reset":
             # 2026-11-09：她只写 [TICTAC_NEW] = 原对手再来一局
             try:
                 prev = json.loads(TICTAC_FILE.read_text(encoding="utf-8")).get("opponent") or "bot"
             except Exception:  # noqa: BLE001
                 prev = "bot"
-            state = new_game(prev)
-            log.info("井字棋：她按原对手重开（%s）", prev)
+            state = new_game(prev, first=first)
+            log.info("井字棋：她按原对手重开（%s，first=%s）", prev, first)
         elif opponent:
-            state = new_game(opponent)
-            log.info("井字棋：她开了一局（对手=%s）", state.get("opponent"))
+            state = new_game(clean_opponent, first=first)
+            log.info("井字棋：她开了一局（对手=%s，first=%s）", state.get("opponent"), first)
             result["tic_note"] = tic_new_note(state)
         elif isinstance(move, int):
             try:
@@ -2384,7 +2418,7 @@ def tictactoe_block() -> str:
     except Exception:  # noqa: BLE001
         return ""
     board = state.get("board") or [""] * 9
-    if not any(board) and not state.get("result"):
+    if not any(board) and not state.get("result") and str(state.get("turn") or "her") == "her":
         return ""
     # 2026-11-12：说清对面是谁——她一直把"小玩具"当成我
     opponent = {

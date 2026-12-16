@@ -554,6 +554,91 @@ class Fixes20261214Test(unittest.TestCase):
             self.assertIn("番茄", res["caption"])
             self.assertIn("篮子", res["caption"])
 
+    # --- 12-16 观察项回归单测 ---
+    def test_retry_extracts_thought_and_open_tags(self) -> None:
+        from digital_life import DigitalLifeV2  # noqa: PLC0415
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
+            tmp = Path(tmp_dir)
+            responses = iter([
+                "[THOUGHT: only]",
+                "[THOUGHT: 睡了一觉，梦里的被子还是暖的。]\n睡醒啦，被子里还有点暖和\n[OPEN: book]",
+            ])
+            life = DigitalLifeV2(
+                tmp / "retry_tags.db",
+                auto_load=False,
+                embed_on_write=False,
+                offline_llm=False,
+                llm_fn=lambda msgs: next(responses),
+            )
+            try:
+                with patch.dict(os.environ, {"XIAOYU_BOOKSHELF": str(tmp / "shelf")}), \
+                     patch.object(life.external, "context_for_query", return_value=""):
+                    res = life.chat("自由时间", user="solver-channel", remember=False)
+            finally:
+                life.close()
+
+        self.assertEqual(res["reply"], "睡醒啦，被子里还有点暖和")
+        self.assertNotIn("[THOUGHT", res["reply"])
+        self.assertNotIn("[OPEN", res["reply"])
+        self.assertEqual(res["thought"], "睡了一觉，梦里的被子还是暖的。")
+        self.assertEqual(res["her_open"], "book")
+
+    def test_strip_orphan_brackets_preserves_balanced_tags(self) -> None:
+        from dl_server.text_utils import strip_orphan_brackets  # noqa: PLC0415
+
+        self.assertEqual(strip_orphan_brackets("[STICKER: 笑]"), "[STICKER: 笑]")
+        self.assertEqual(strip_orphan_brackets("这书读着轻\n[STICKER: 笑]"), "这书读着轻\n[STICKER: 笑]")
+        self.assertEqual(strip_orphan_brackets("【通知】"), "【通知】")
+        self.assertEqual(strip_orphan_brackets("哈哈]"), "哈哈")
+        self.assertEqual(strip_orphan_brackets("]哈哈"), "哈哈")
+        self.assertEqual(strip_orphan_brackets("text]]"), "text")
+
+    def test_doodle_mint_droplet_and_skipped_feedback(self) -> None:
+        import doodle  # noqa: PLC0415
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
+            res = doodle.render("天空 上；灰云 中上；雨 中；绿草 下；薄荷 中 大；雨珠 点 小", out_dir=Path(tmp_dir))
+            self.assertTrue(res and Path(res["path"]).exists())
+            self.assertIn("薄荷", res["caption"])
+            self.assertIn("雨珠", res["caption"])
+            self.assertEqual(res["skipped"], [])
+
+            res_skip = doodle.render("绿草 下；未知奇物 中", out_dir=Path(tmp_dir))
+            self.assertEqual(res_skip["skipped"], ["未知奇物 中"])
+
+    def test_tic_move_multiline_and_longest_match(self) -> None:
+        self.assertEqual(dl_api.infer_tic_move("绿丛也行，那就当它是薄荷了。\n||| 棋我下右边中间，6。"), 6)
+        self.assertEqual(dl_api.infer_tic_move("我下下边中间"), 8)
+        self.assertEqual(dl_api.infer_tic_move("我下中间"), 5)
+        self.assertEqual(dl_api.infer_tic_move_bare("很好。\n左上角"), 1)
+        self.assertIsNone(dl_api.infer_tic_move("这篇读后感中间一段写得很好"))
+
+    def test_tic_no_false_start_on_doodle_redraw_and_father_first(self) -> None:
+        import tictactoe  # noqa: PLC0415
+
+        tic_live = BRIDGE / "data" / "tictactoe.json"
+        body_live = BRIDGE / "data" / "body_state.json"
+        tic_mtime = tic_live.stat().st_mtime if tic_live.exists() else None
+        body_mtime = body_live.stat().st_mtime if body_live.exists() else None
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
+            tmp_tic = Path(tmp_dir) / "tictactoe.json"
+            with patch.object(tictactoe, "STATE", tmp_tic), \
+                 patch.object(dl_api, "TICTAC_FILE", tmp_tic):
+                res_doodle: dict = {}
+                dl_api.maybe_start_tic_from_words("薄荷真没画进去啊。\n那我换个说法再来。\n[DOODLE: 薄荷 中]", res_doodle)
+                self.assertFalse(tmp_tic.exists(), "画画说'再来'误触发了井字棋开局")
+                self.assertNotIn("tictac_new", res_doodle)
+
+                state = tictactoe.new_game("father", first="other")
+                self.assertEqual(state["opponent"], "father")
+                self.assertEqual(state["turn"], "other")
+                self.assertIn("等爸爸先落", dl_api.tic_new_note(state))
+
+        self.assertEqual(tic_live.stat().st_mtime if tic_live.exists() else None, tic_mtime)
+        self.assertEqual(body_live.stat().st_mtime if body_live.exists() else None, body_mtime)
+
 
 if __name__ == "__main__":
     unittest.main()

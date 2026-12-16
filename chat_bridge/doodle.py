@@ -83,6 +83,10 @@ SHAPES = {
     "番茄": "tomato", "西红柿": "tomato",
     "苹果": "apple",
     "篮子": "basket", "竹篮": "basket", "花篮": "basket",
+    "薄荷叶": "mint", "薄荷": "mint",
+    "树叶": "leaf", "叶片": "leaf", "嫩叶": "leaf", "叶子": "leaf", "叶": "leaf",
+    "灌木丛": "bush", "小草丛": "bush", "灌木": "bush", "绿丛": "bush", "草丛": "bush", "盆栽": "bush", "植物": "bush",
+    "雨珠": "droplet", "水珠": "droplet", "水滴": "droplet", "露珠": "droplet",
 }
 
 # 能转的：方块/矩形/三角/星/心/椭圆/线（描出来的线才转得动）
@@ -114,9 +118,10 @@ def _pick(text: str, table: dict[str, str]) -> str:
     return best[2] if best else ""
 
 
-def parse(spec: str) -> list[dict]:
-    """把她的写法拆成一组笔画。认不出的整笔跳过，绝不报错。"""
+def parse_with_skipped(spec: str) -> tuple[list[dict], list[str]]:
+    """把她的写法拆成 (笔画列表, 没认出的词列表)。"""
     strokes: list[dict] = []
+    skipped: list[str] = []
     for chunk in [part for part in spec.replace("，", "、").replace("；", "、").replace(";", "、").split("、") if part.strip()]:
         text = chunk.strip()
         shape = _pick(text, SHAPES)
@@ -161,6 +166,7 @@ def parse(spec: str) -> list[dict]:
             continue
 
         if not shape and not color:
+            skipped.append(text)
             continue
         if not shape:
             shape = "line"          # 只写颜色 → 画一条线
@@ -169,7 +175,12 @@ def parse(spec: str) -> list[dict]:
         strokes.append({"shape": shape, "color": color, "place": place,
                         "size": size, "wobble": wobble,
                         "line_width": line_width, "angle": angle, "raw": text})
-    return strokes
+    return strokes, skipped
+
+
+def parse(spec: str) -> list[dict]:
+    """把她的写法拆成一组笔画。认不出的整笔跳过，绝不报错。"""
+    return parse_with_skipped(spec)[0]
 
 
 def _draw_sun(draw, cx, cy, radius, color):
@@ -433,6 +444,82 @@ def _draw_basket(draw, cx, cy, radius, color):
         _hand_line(draw, [(cx + top_w * dx, top_y + 3), (cx + bot_w * dx, bot_y - 3)], c, width=2)
 
 
+def _draw_mint(draw, cx, cy, radius, color):
+    """薄荷：嫩绿茎干 + 多对锯齿状对生小叶 + 顶部嫩芽。"""
+    c = (68, 152, 92) if color == DEFAULT_COLOR else color
+    stem_c = tuple(max(20, int(v * 0.72)) for v in c)
+    leaf_light = tuple(min(255, v + 36) for v in c)
+    _hand_line(draw, [(cx, cy + radius * 0.9), (cx, cy - radius * 0.68)], stem_c, width=4)
+    tiers = ((0.50, 0.46, 0.24), (0.05, 0.40, 0.21), (-0.36, 0.32, 0.17))
+    for y_frac, w_frac, h_frac in tiers:
+        y = cy + radius * y_frac
+        lw, lh = radius * w_frac, radius * h_frac
+        for sign in (-1, 1):
+            bx0, bx1 = sorted((cx + sign * 3, cx + sign * lw))
+            draw.ellipse([bx0, y - lh, bx1, y + lh * 0.45],
+                         fill=leaf_light, outline=c, width=2)
+            _hand_line(draw, [(cx, y - lh * 0.15), (cx + sign * lw * 0.85, y - lh * 0.3)], stem_c, width=2)
+    draw.ellipse([cx - radius * 0.16, cy - radius * 0.96, cx + radius * 0.16, cy - radius * 0.56],
+                 fill=tuple(min(255, v + 52) for v in c), outline=c, width=2)
+
+
+def _draw_leaf(draw, cx, cy, radius, color):
+    """叶子：单枚倾斜叶片 + 叶柄 + 主脉和侧脉。"""
+    c = (86, 156, 88) if color == DEFAULT_COLOR else color
+    stem_c = tuple(max(20, int(v * 0.7)) for v in c)
+    pts = []
+    for step in range(25):
+        t = step / 24.0
+        angle = math.pi * (t - 0.5)
+        x = cx + (t - 0.5) * radius * 1.45
+        w = math.cos(angle) * radius * 0.46
+        pts.append((x, cy - w - (t - 0.5) * radius * 0.32))
+    for step in range(24, -1, -1):
+        t = step / 24.0
+        angle = math.pi * (t - 0.5)
+        x = cx + (t - 0.5) * radius * 1.45
+        w = math.cos(angle) * radius * 0.46
+        pts.append((x, cy + w - (t - 0.5) * radius * 0.32))
+    draw.polygon(pts, fill=tuple(min(255, v + 38) for v in c), outline=c, width=3)
+    _hand_line(draw, [(cx - radius * 0.92, cy + radius * 0.22), (cx + radius * 0.68, cy - radius * 0.2)],
+               stem_c, width=3)
+
+
+def _draw_bush(draw, cx, cy, radius, color):
+    """绿丛/灌木：几团深浅不同的绿叶叠在一起。"""
+    c = (74, 144, 84) if color == DEFAULT_COLOR else color
+    light = tuple(min(255, v + 42) for v in c)
+    mid = tuple(min(255, v + 22) for v in c)
+    puffs = (
+        (-0.46, 0.24, 0.46, c),
+        (0.46, 0.24, 0.46, c),
+        (0.0, 0.26, 0.54, mid),
+        (-0.24, -0.10, 0.42, mid),
+        (0.24, -0.08, 0.40, light),
+        (0.0, -0.22, 0.36, light),
+    )
+    for dx, dy, rf, fill_c in puffs:
+        px, py, pr = cx + radius * dx, cy + radius * dy, radius * rf
+        draw.ellipse([px - pr, py - pr, px + pr, py + pr], fill=fill_c, outline=c, width=2)
+
+
+def _draw_droplet(draw, cx, cy, radius, color):
+    """雨珠/水滴：几颗带着高光的小水滴。"""
+    c = (98, 162, 212) if color == DEFAULT_COLOR else color
+    fill_c = tuple(min(255, v + 52) for v in c)
+    spots = ((0.0, -0.15, 0.34), (-0.42, 0.25, 0.22), (0.40, 0.20, 0.25), (0.12, 0.48, 0.18))
+    for dx, dy, rf in spots:
+        px, py, r = cx + radius * dx, cy + radius * dy, max(6.0, radius * rf)
+        tip = (px, py - r * 1.15)
+        draw.polygon([tip, (px - r * 0.72, py + r * 0.15), (px + r * 0.72, py + r * 0.15)],
+                     fill=fill_c, outline=c, width=2)
+        draw.ellipse([px - r * 0.74, py - r * 0.35, px + r * 0.74, py + r * 0.95],
+                     fill=fill_c, outline=c, width=2)
+        hr = max(2.0, r * 0.20)
+        draw.ellipse([px - r * 0.35, py + r * 0.05, px - r * 0.35 + hr * 2, py + r * 0.05 + hr * 2],
+                     fill=(252, 254, 255))
+
+
 # 背景先画，前景后画：不然草地/天空会把后画的小鱼盖住（2026-11-14 实测）
 BACKGROUND_SHAPES = {"grass", "sky", "wash", "mountain", "sea", "beach"}
 
@@ -461,6 +548,10 @@ COMPOSITES = {
     "tomato": _draw_tomato,
     "apple": _draw_apple,
     "basket": _draw_basket,
+    "mint": _draw_mint,
+    "leaf": _draw_leaf,
+    "bush": _draw_bush,
+    "droplet": _draw_droplet,
 }
 
 
@@ -540,6 +631,7 @@ SHAPE_LABELS = {
     "dog": "狗", "fish": "鱼", "bird": "鸟", "rain": "雨", "lightning": "闪电",
     "moon": "月亮", "rainbow": "彩虹", "mushroom": "蘑菇", "balloon": "气球",
     "tomato": "番茄", "apple": "苹果", "basket": "篮子",
+    "mint": "薄荷", "leaf": "叶子", "bush": "绿丛", "droplet": "雨珠",
     "sea": "海", "beach": "沙滩",
     "polyline": "画", "dot": "点",
 }
@@ -686,8 +778,8 @@ def paint_strokes(strokes: list[dict]) -> Image.Image:
 
 
 def render(spec: str, out_dir: Path | None = None) -> dict:
-    """画一张，返回 {'path','caption','strokes'}；没有可画的笔画就返回空。"""
-    strokes = parse(spec)
+    """画一张，返回 {'path','caption','strokes','skipped'}；没有可画的笔画就返回空。"""
+    strokes, skipped = parse_with_skipped(spec)
     if not strokes:
         return {}
     base, draw = _paper()
@@ -707,7 +799,10 @@ def render(spec: str, out_dir: Path | None = None) -> dict:
     name = f"doodle-{datetime.now():%Y%m%d-%H%M%S-%f}.png"
     path = target / name
     base.save(path, "PNG")
-    return {"path": str(path), "name": name, "caption": "、".join(captions), "strokes": strokes}
+    return {
+        "path": str(path), "name": name, "caption": "、".join(captions),
+        "strokes": strokes, "skipped": skipped,
+    }
 
 
 if __name__ == "__main__":

@@ -4564,6 +4564,7 @@ class DigitalLifeV2:
                 raw_before_strip = str(r_raw)
                 r_safe, r_blocked = self._enforce_constitution(r_raw)
                 if not r_blocked:
+                    r_safe, _r_pause, _r_resume = extract_poll_control(r_safe)
                     r_safe, _sm, _sp, _sd, r_silent = extract_solver_channel(r_safe)
                     if _sm:
                         solver_messages.extend(_sm)
@@ -4572,6 +4573,71 @@ class DigitalLifeV2:
                     if _sd:
                         solver_discussions.extend(_sd)
                     solver_silent = solver_silent or r_silent
+                    r_safe, _r_sleep, _r_wake, _r_pc, _r_open_dy, _r_wishes = extract_autonomy_control(r_safe)
+                    r_safe, _r_her_open = extract_her_open(r_safe)
+                    r_safe, _r_tic_new, _r_tic_move = extract_tictac(r_safe)
+                    r_safe, _r_games = extract_minigames(r_safe)
+                    r_safe, _r_books = extract_want_book(r_safe)
+                    r_safe, _r_garden = extract_garden(r_safe)
+                    r_safe, _r_dy_act, _r_dy_watch, _r_dy_search = extract_douyin(r_safe)
+                    _r_wants = [str(m.group(1)).strip() for m in WANT_PATTERN.finditer(r_safe) if m.group(1).strip()]
+                    if _r_wants:
+                        r_safe = WANT_PATTERN.sub("", r_safe).strip()
+                    r_safe, _r_quiet = extract_quiet(r_safe)
+                    _r_skip = bool(SKIP_PATTERN.search(r_safe))
+                    if _r_skip:
+                        r_safe = SKIP_PATTERN.sub("", r_safe).strip()
+                    r_safe, _r_voice = extract_voice(r_safe)
+                    r_safe, _r_sing = extract_sing(r_safe)
+                    r_safe, _r_web_q = extract_web_search(r_safe)
+                    r_safe, _r_wx_sends = extract_wechat_send(r_safe)
+                    r_safe, _r_dy_sends = extract_douyin_send(r_safe)
+                    r_safe, _r_wx_stickers = extract_wechat_sticker(r_safe)
+                    r_safe, _r_toys = extract_toy(r_safe)
+                    r_safe, _r_keep = extract_keep_memory(r_safe)
+                    r_safe, _r_thought = extract_thought(r_safe)
+                    r_safe, _r_proactive = extract_proactive_later(r_safe)
+
+                    pause_poll_minutes = pause_poll_minutes or _r_pause
+                    resume_poll = resume_poll or _r_resume
+                    sleep_hours = sleep_hours or _r_sleep
+                    wake_now = wake_now or _r_wake
+                    if _r_pc:
+                        pc_requests.extend(_r_pc)
+                    open_douyin = open_douyin or _r_open_dy
+                    thought = _r_thought or thought
+                    her_open = _r_her_open or her_open
+                    tictac_new = _r_tic_new or tictac_new
+                    if _r_tic_move is not None:
+                        tictac_move = _r_tic_move
+                    if _r_games:
+                        game_actions.extend(_r_games)
+                    if _r_books:
+                        book_wishes.extend(_r_books)
+                    if _r_garden:
+                        garden_actions.extend(_r_garden)
+                    douyin_action = _r_dy_act or douyin_action
+                    douyin_watch = _r_dy_watch or douyin_watch
+                    douyin_search = _r_dy_search or douyin_search
+                    quiet = quiet or _r_quiet
+                    skip_this = skip_this or _r_skip
+                    if _r_voice:
+                        voice_parts.extend(_r_voice)
+                    if _r_sing:
+                        sing_parts.extend(_r_sing)
+                    if _r_wx_sends:
+                        wechat_sends.extend(_r_wx_sends)
+                    if _r_dy_sends:
+                        douyin_sends.extend(_r_dy_sends)
+                    if _r_wx_stickers:
+                        wechat_stickers.extend(_r_wx_stickers)
+                    if _r_toys:
+                        toy_prompts.extend(_r_toys)
+                    proactive_after = _r_proactive or proactive_after
+                    for keep_content, keep_decay in _r_keep:
+                        if self._retain_memory(keep_content, keep_decay):
+                            kept_memories.append(keep_content)
+
                     try:
                         r_safe = strip_template_lines(r_safe)
                     except Exception:  # noqa: BLE001
