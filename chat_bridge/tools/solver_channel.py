@@ -48,6 +48,7 @@ MIN_GAP_SECONDS = 120
 # 2026-11-04：她刚留过话、又没有新回复时，这轮别叫醒她。
 # 以前每 30 分钟必叫一次，她就每 30 分钟憋一句出来，看着像"被强制留言"。
 QUIET_AFTER_MESSAGE_SECONDS = 25 * 60
+BLANK_TIME_EVERY = int(os.environ.get("XIAOYU_BLANK_EVERY", "4"))
 
 # 2026-11-23：心跳。看门狗靠它分辨"还活着但不动了"。
 HEARTBEAT = ROOT / "data" / "solver_channel_heartbeat.json"
@@ -347,6 +348,23 @@ def wake() -> bool:
                 _woke_note = "（你刚睡醒不久，睡前的对话已经结束了。）\n"
     except Exception:  # noqa: BLE001
         _woke_note = ""
+    is_blank_turn = (
+        BLANK_TIME_EVERY > 0
+        and not fresh_replies
+        and not _woke_note
+        and (int(state.get("count") or 0) % BLANK_TIME_EVERY == BLANK_TIME_EVERY - 1)
+    )
+    context_note = ""
+    try:
+        import unfinished_state as _unfinished  # noqa: PLC0415
+
+        context_note = _unfinished.build_free_time_context(
+            data_dir=ROOT / "data", now=now, blank_turn=is_blank_turn
+        )
+    except Exception:  # noqa: BLE001
+        context_note = ""
+    if is_blank_turn or "井字棋（对手：" in context_note:
+        tic_note = ""
     prompt = (
         _time_line +
         _woke_note +
@@ -357,7 +375,7 @@ def wake() -> bool:
         "如果刚好有想对 solver 说的，就写 [SOLVER_MESSAGE: 想说的话]；\n"
         "想讨论代码写 [SOLVER_DISCUSS: 问题]；想用电脑写 [PC_REQUEST: 请求]；想睡写 [SLEEP: 小时]。\n"
         "没有想说的就回 [SOLVER_SILENT]——写不写、说什么都由你，别为了留痕硬凑。\n"
-        + waiting_note + reply_note
+        + context_note + waiting_note + reply_note
     )
     try:
         result = api_chat(prompt)

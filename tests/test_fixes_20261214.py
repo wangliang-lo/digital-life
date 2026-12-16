@@ -639,6 +639,93 @@ class Fixes20261214Test(unittest.TestCase):
         self.assertEqual(tic_live.stat().st_mtime if tic_live.exists() else None, tic_mtime)
         self.assertEqual(body_live.stat().st_mtime if body_live.exists() else None, body_mtime)
 
+    # --- 体感优化第一步：只读未完成汇聚与空白时间 ---
+    def test_unfinished_state_collect_and_render(self) -> None:
+        import unfinished_state  # noqa: PLC0415
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
+            d = Path(tmp_dir)
+            now = datetime.now().astimezone()
+            (d / "life_state.json").write_text(json.dumps({
+                "activity": "drawing", "label": "画画", "room": "easel",
+            }), encoding="utf-8")
+            (d / "tictactoe.json").write_text(json.dumps({
+                "board": ["her", "", "", "", "other", "her", "", "other", "other"],
+                "turn": "her", "opponent": "father", "result": "",
+            }), encoding="utf-8")
+            (d / "reading_tick_state.json").write_text(json.dumps({
+                "last": {"book": "俗世奇人", "chapter": 29},
+                "claimed": {"book": "俗世奇人", "chapter": 28},
+            }), encoding="utf-8")
+            (d / "finished_books.json").write_text(json.dumps([{"book": "小王子"}]), encoding="utf-8")
+            (d / "doodles.jsonl").write_text(
+                json.dumps({"at": now.isoformat(timespec="seconds"), "skipped": ["星云"], "spec": "星云 中"}) + "\n",
+                encoding="utf-8",
+            )
+            (d / "wants.json").write_text(json.dumps([{"text": "想画一盆真的薄荷"}]), encoding="utf-8")
+            (d / "solver_channel.jsonl").write_text("\n".join([
+                json.dumps({"type": "message", "from": "xiaoyu", "text": "第一句自己的话\n（涂鸦画好了：草地）"}),
+                json.dumps({"type": "message", "from": "xiaoyu", "text": "第二句：外头天阴着。"}),
+                json.dumps({"type": "message", "from": "xiaoyu", "text": "第三句：被窝里再看两页。"}),
+            ]) + "\n", encoding="utf-8")
+
+            ctx = unfinished_state.build_free_time_context(data_dir=d, now=now, blank_turn=False)
+            self.assertIn("画布上目前 0 笔", ctx)
+            self.assertIn("你占 1左上、6右中", ctx)
+            self.assertIn("爸爸占 5中间、8下中、9右下", ctx)
+            self.assertIn("空着 2、3、4、7", ctx)
+            self.assertIn("《俗世奇人》读到第 28 章", ctx)
+            self.assertIn("星云", ctx)
+            self.assertIn("第一句自己的话", ctx)
+            self.assertNotIn("（涂鸦画好了", ctx)
+            self.assertEqual(unfinished_state.build_free_time_context(data_dir=d, now=now, blank_turn=True), "")
+
+    def test_solver_channel_wake_includes_context_and_respects_blank_turn(self) -> None:
+        import solver_channel  # noqa: PLC0415
+        import say_goodnight  # noqa: PLC0415
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
+            tmp = Path(tmp_dir)
+            d = tmp / "data"
+            d.mkdir(exist_ok=True)
+            (d / "reading_tick_state.json").write_text(json.dumps({
+                "last": {"book": "俗世奇人", "chapter": 29},
+            }), encoding="utf-8")
+            (d / "solver_channel.jsonl").write_text(
+                json.dumps({"type": "message", "from": "xiaoyu", "at": "2026-12-01T10:00:00+08:00", "text": "早上好呀。"}) + "\n",
+                encoding="utf-8",
+            )
+            captured: list[str] = []
+
+            def fake_chat(prompt: str) -> dict:
+                captured.append(prompt)
+                return {"source": "llm", "reply": "", "solver_silent": True}
+
+            state_file = d / "solver_channel_state.json"
+            day = datetime.now().astimezone().date().isoformat()
+            state_file.write_text(json.dumps({"day": day, "count": 0, "last_wake": 0}), encoding="utf-8")
+
+            with patch.object(solver_channel, "ROOT", tmp), \
+                 patch.object(solver_channel, "DATA_DIR", d), \
+                 patch.object(solver_channel, "INBOX", d / "solver_channel.jsonl"), \
+                 patch.object(solver_channel, "STATE", state_file), \
+                 patch.object(solver_channel, "DRIVE_LOG", d / "drive_log.jsonl"), \
+                 patch.object(solver_channel, "HEARTBEAT", d / "hb.json"), \
+                 patch.object(solver_channel, "BLANK_TIME_EVERY", 4), \
+                 patch.object(solver_channel, "api_chat", side_effect=fake_chat), \
+                 patch.object(say_goodnight, "deliver_pending", return_value={"delivered": False}):
+                solver_channel.wake()
+                state_file.write_text(json.dumps({"day": day, "count": 3, "last_wake": 0}), encoding="utf-8")
+                solver_channel.wake()
+
+            self.assertEqual(len(captured), 2)
+            self.assertIn("【你手头还没做完的小事", captured[0])
+            self.assertIn("《俗世奇人》读到第 29 章", captured[0])
+            self.assertIn("【你最近在信道里自己说过这几句", captured[0])
+            self.assertNotIn("【此刻真实状态】", captured[1])
+            self.assertNotIn("【你手头还没做完的小事", captured[1])
+            self.assertNotIn("【你最近在信道里自己说过这几句", captured[1])
+
 
 if __name__ == "__main__":
     unittest.main()
