@@ -834,6 +834,157 @@ class Fixes20261214Test(unittest.TestCase):
             ctx = unfinished_state.build_free_time_context(data_dir=d, blank_turn=False)
             self.assertIn("约定：行，回头画。", ctx)
 
+    # --- 12-18 夜间巡检：画布逐笔/气泡回执/视觉自检 ---
+    def test_canvas_stroke_list_and_look_canvas_vision(self) -> None:
+        from dl_server import prompt_builder  # noqa: PLC0415
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
+            tmp = Path(tmp_dir)
+            state_path = tmp / "canvas.json"
+            drawn_dir = tmp / "drawn"
+            preview_path = drawn_dir / "canvas-live.png"
+            with patch.object(canvas, "DATA", tmp), \
+                 patch.object(canvas, "STATE", state_path), \
+                 patch.object(canvas, "FINAL_DIR", drawn_dir), \
+                 patch.object(canvas, "PREVIEW", preview_path), \
+                 patch("doodle.OUT_DIR", drawn_dir), \
+                 patch("space.settle", return_value={"room": "easel"}), \
+                 patch("gesture.library", return_value=[]):
+                canvas.start("藤椅橘猫")
+                canvas.add("棕藤椅 中；橘猫 右下")
+                snap = canvas.snapshot()
+                self.assertEqual(snap["strokes"], 2)
+                self.assertTrue(any("椅子" in s for s in snap["stroke_list"]))
+                self.assertTrue(any("橘猫" in s for s in snap["stroke_list"]))
+
+                room_txt = prompt_builder.room_context_block()
+                paint_txt = prompt_builder.painting_block()
+                dl_room = dl_api.room_context_block()
+                dl_paint = dl_api.painting_block()
+                for block in (room_txt, dl_room):
+                    self.assertIn("当前笔画：", block)
+                    self.assertIn("椅子", block)
+                    self.assertIn("橘猫", block)
+                for block in (paint_txt, dl_paint):
+                    self.assertIn("画布逐笔：", block)
+                    self.assertIn("椅子", block)
+                    self.assertIn("橘猫", block)
+                    self.assertIn("[LOOK_CANVAS]", block)
+
+                self.assertIn("[LOOK_CANVAS]", strip_control_tags("[LOOK_CANVAS] 我看看"))
+                cleaned, paint_res = dl_api.maybe_paint(
+                    "[PAINT: 红圆 左上] [LOOK_CANVAS] 添个球",
+                    vision_fn=lambda _p: "左上角有个红圆，中间是棕色椅子，右下有橘猫",
+                )
+                self.assertEqual(cleaned, "添个球")
+                self.assertIsNotNone(paint_res)
+                self.assertIn("视觉补充（仅供参考，以笔画为准）", paint_res["note"])
+                self.assertIn("红圆", paint_res["vision"])
+                self.assertIn("红圆", (tmp / "paint_note.txt").read_text(encoding="utf-8"))
+
+    def test_http_paint_receipt_bubble_and_system_filter(self) -> None:
+        from http.server import ThreadingHTTPServer  # noqa: PLC0415
+        import threading  # noqa: PLC0415
+        import urllib.request  # noqa: PLC0415
+        from dl_server import http_handler  # noqa: PLC0415
+        import her_opinions  # noqa: PLC0415
+        import unfinished_state  # noqa: PLC0415
+
+        self.assertTrue(unfinished_state._SYSTEM_LINE_RE.match("（画布：你刚添了这几笔：红圆）"))
+        self.assertTrue(her_opinions._SYSTEM_LINE_RE.match("（画布：你刚添了这几笔：红圆）"))
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
+            tmp = Path(tmp_dir)
+            state_path = tmp / "canvas.json"
+            drawn_dir = tmp / "drawn"
+            preview_path = drawn_dir / "canvas-live.png"
+            drawn_dir.mkdir(parents=True, exist_ok=True)
+            db_path = tmp / "t.db"
+            con = sqlite3.connect(db_path)
+            con.execute("CREATE TABLE IF NOT EXISTS books (summary TEXT, folder_user TEXT)")
+            con.execute("CREATE TABLE IF NOT EXISTS affection (user_id TEXT, value REAL)")
+            con.execute("CREATE TABLE IF NOT EXISTS book_chapters (book_name TEXT, chapter_num INTEGER, read_at TEXT)")
+            con.commit()
+            con.close()
+
+            class FakeVision:
+                enabled = True
+                def describe(self, _path: str, prompt: str | None = None, max_tokens: int = 80) -> str:
+                    return "画面右上有一个黄圆"
+
+            class FakeRouter:
+                vision = FakeVision()
+
+            class FakeEnricher:
+                router = FakeRouter()
+                def enrich(self, text: str, **_kw) -> str:
+                    return text
+
+            class FakeEmotion:
+                def snapshot(self):
+                    return {}
+
+            class FakeLife:
+                emotion = FakeEmotion()
+                def chat(self, *_a, **_kw):
+                    return {
+                        "reply": "[PAINT: 黄圆 右上]\n我先添一笔。",
+                        "emotion": {},
+                        "intimacy": 50,
+                        "source": "llm",
+                    }
+
+            class FakeManager:
+                persona = "persona"
+                def get(self, _u):
+                    return FakeLife()
+
+            class FakeExecutor:
+                def run(self, fn, timeout=None):
+                    return fn(FakeManager())
+
+            handler_cls = http_handler.build_handler(
+                FakeExecutor(), FakeEnricher(), None, None,
+                db_path=str(db_path),
+            )
+            srv = ThreadingHTTPServer(("127.0.0.1", 0), handler_cls)
+            port = srv.server_address[1]
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            try:
+                with patch.object(canvas, "DATA", tmp), \
+                     patch.object(canvas, "STATE", state_path), \
+                     patch.object(canvas, "FINAL_DIR", drawn_dir), \
+                     patch.object(canvas, "PREVIEW", preview_path), \
+                     patch("doodle.OUT_DIR", drawn_dir), \
+                     patch.object(dl_api, "SERVER_DB", db_path), \
+                     patch.object(dl_api, "ACTIVITY_FILE", tmp / "act.json"), \
+                     patch.object(dl_api, "load_mood", return_value={"joy": 70, "hurt": 5, "impulse": 20}), \
+                     patch.object(dl_api, "load_owner", return_value=("conv:owner", "爸爸")), \
+                     patch.object(dl_api, "record_catchphrases", return_value=[]), \
+                     patch.object(dl_api, "load_style_profile", return_value={}), \
+                     patch.object(dl_api, "decide_reply", return_value=(True, "ok", "test")), \
+                     patch.object(dl_api, "digest_for", return_value=""), \
+                     patch.object(dl_api, "persona_with_time", return_value="persona"), \
+                     patch.object(dl_api, "_trace_turn"), \
+                     patch.object(dl_api, "touch_activity"), \
+                     patch.object(dl_api, "remember_intent_from"):
+                    req = urllib.request.Request(
+                        f"http://127.0.0.1:{port}/chat",
+                        data=json.dumps({"message": "画一笔看看", "user_id": "conv:owner", "sender": "爸爸"}).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                    )
+                    with urllib.request.urlopen(req, timeout=10) as resp:
+                        body = json.loads(resp.read().decode("utf-8"))
+            finally:
+                srv.shutdown()
+                srv.server_close()
+
+            self.assertIn("（画布：你刚添了这几笔：", body["reply"])
+            self.assertIn("视觉补充（仅供参考，以笔画为准）：画面右上有一个黄圆", body["reply"])
+            self.assertEqual(body["painting"]["vision"], "画面右上有一个黄圆")
+            self.assertTrue(any(b.startswith("（画布：") for b in body["replies"]))
+
 
 if __name__ == "__main__":
     unittest.main()

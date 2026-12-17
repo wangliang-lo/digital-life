@@ -23,7 +23,7 @@ LEDGER_FILE = DATA_DIR / "her_opinions.jsonl"
 MAIN_USER_ID = "conv:9e52b4549f424e730d8871644385bcce63768cc74b8f8ec7ffa895f62ca73eeb"
 
 _SYSTEM_LINE_RE = re.compile(
-    r"^[（(](?:涂鸦画好了|开了一局|你落了|这步不算|画好了|我下 \d|嗯)"
+    r"^[（(](?:涂鸦画好了|涂鸦没画成|画布|开了一局|你落了|这步不算|画好了|我下 \d|嗯)"
 )
 _TAG_RE = re.compile(r"[\[［【]\s*[A-Z_]{3,}\s*(?:[:：][^\]］】]*)?[\]］】]")
 _BOOK_RE = re.compile(r"《([^》]{1,20})》")

@@ -715,7 +715,16 @@ def room_context_block() -> str:
                 title = str(snap.get("title") or "").strip()
                 if strokes > 0:
                     title_part = f"（标题：{title}）" if title else ""
-                    comfort = f"你在画架前。画布上现在有 {strokes} 笔{title_part}，笔搁在旁边。"
+                    stroke_list = [str(s) for s in (snap.get("stroke_list") or []) if str(s).strip()]
+                    detail_part = ""
+                    if stroke_list:
+                        shown = [
+                            s if s.startswith("…") else f"{idx + 1}.{s}"
+                            for idx, s in enumerate(stroke_list[:12])
+                        ]
+                        suffix = f" 等共 {strokes} 笔" if len(stroke_list) > 12 else ""
+                        detail_part = " 当前笔画：" + "、".join(shown) + suffix + "。"
+                    comfort = f"你在画架前。画布上现在有 {strokes} 笔{title_part}，{detail_part}笔搁在旁边。"
                 else:
                     comfort = "你在画架前。画布现在是空的（0 笔），还没下笔，笔搁在旁边。"
             except Exception:  # noqa: BLE001
@@ -846,13 +855,21 @@ def painting_block() -> str:
         if strokes > 0:
             title_part = f"（标题：{title}）" if title else ""
             lines.append(f"当前画布状态：已有 {strokes} 笔{title_part}。写 [PAINT: ...] 继续加笔，写 [PAINT_DONE: 标题] 收工保存。")
+            stroke_list = [str(s) for s in (info.get("stroke_list") or []) if str(s).strip()]
+            if stroke_list:
+                numbered = "；".join(
+                    s if s.startswith("…") else f"{idx + 1}.{s}"
+                    for idx, s in enumerate(stroke_list)
+                )
+                lines.append(f"画布逐笔：{numbered}")
         else:
             lines.append("当前画布状态：空的（0 笔）。必须写出 [PAINT: ...] 或 [DOODLE: ...] 才会真的落笔出图；只嘴上说「画完了/收工」不会生成图片。")
         if note:
             lines.append(f"上次画布反馈：{note}")
         lines.append("· [DRAW] 起一张空画布（人会走到画架前）")
         lines.append("· [PAINT: 一笔；一笔] 添笔，可以累加（想画哪儿画哪儿，也可以加 歪/直）")
-        lines.append("· [PAINT_LOOK] 端详：告诉你现在多少笔、哪儿还空着")
+        lines.append("· [PAINT_LOOK] 端详：告诉你现在多少笔、逐笔列表、哪儿还空着")
+        lines.append("· [LOOK_CANVAS] 用眼睛看一眼当前画布画面（视觉补充，以逐笔列表为准）")
         lines.append("· [PAINT_UNDO] 擦掉刚才那批；[PAINT_DONE: 标题] 收工")
         lines.append("")
         lines.append("想画一样东西，要先自己练（没有现成的太阳/房子给你套）：")

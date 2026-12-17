@@ -1131,15 +1131,42 @@ def maybe_draw(text: str, origin: str = "solver-test") -> tuple[str, dict[str, A
         return cleaned, {"error": f"画布没起来：{exc}"[:100]}
 
 
-def maybe_paint(text: str) -> tuple[str, dict[str, Any] | None]:
-    """画布上的动作：添笔 / 端详 / 撤销 / 收工。"""
+_CANVAS_VISION_PROMPT = (
+    "用一句中文客观描述这张简笔画画布上能看到哪些形状、颜色和大致位置。"
+    "30 字以内，只说看到的，不要编造没画的东西。"
+)
+
+
+def describe_canvas_image(path: str | Path, vision: Any = None,
+                          vision_fn: Callable[[str], str] | None = None) -> str:
+    """用视觉模型对画布图像做一次简短客观自检，失败则返回空串。"""
+    target = Path(path) if path else None
+    if target is None or not target.exists():
+        return ""
+    raw = ""
+    try:
+        if vision_fn is not None:
+            raw = str(vision_fn(str(target)) or "")
+        elif vision is not None and getattr(vision, "enabled", False):
+            raw = str(vision.describe(str(target), prompt=_CANVAS_VISION_PROMPT, max_tokens=80) or "")
+    except Exception:  # noqa: BLE001
+        log.debug("画布视觉自检失败", exc_info=True)
+        return ""
+    cleaned = re.sub(r"\s+", " ", raw).strip(" \t\r\n。；;")
+    return cleaned[:100]
+
+
+def maybe_paint(text: str, vision_fn: Callable[[str], str] | None = None) -> tuple[str, dict[str, Any] | None]:
+    """画布上的动作：添笔 / 端详 / 视觉自检 / 撤销 / 收工。"""
     value = str(text or "")
-    if not re.search(r"\[PAINT", value, re.I):
+    if not re.search(r"\[(?:PAINT|LOOK_CANVAS)", value, re.I):
         return text, None
     import canvas as _canvas  # noqa: PLC0415
 
     result: dict[str, Any] = {}
     notes: list[str] = []
+    want_vision = False
+    finished_path = ""
 
     while True:
         add = re.search(r"\[PAINT\s*[:：]\s*([^\]]{1,300})\]", value, re.I)
@@ -1175,6 +1202,7 @@ def maybe_paint(text: str) -> tuple[str, dict[str, Any] | None]:
         value = value[:add.start()] + value[add.end():]
         if painted.get("ok"):
             total = painted.get("total")
+            want_vision = True
             result.update({"canvas": True, "name": "canvas-live.png",
                            "caption": painted.get("caption", ""), "strokes": total})
             if painted.get("note"):
@@ -1201,6 +1229,20 @@ def maybe_paint(text: str) -> tuple[str, dict[str, Any] | None]:
         result.update({"canvas": True, "name": "canvas-live.png" if not seen.get("empty") else "",
                        "look": seen.get("text", "")})
         notes.append("你端详了一下：" + str(seen.get("text") or ""))
+        if not seen.get("empty"):
+            want_vision = True
+
+    look_canvas = re.search(r"\[LOOK_CANVAS\]", value, re.I)
+    if look_canvas:
+        seen = _canvas.look()
+        value = value[:look_canvas.start()] + value[look_canvas.end():]
+        result.update({"canvas": True, "name": "canvas-live.png" if not seen.get("empty") else "",
+                       "look": seen.get("text", "")})
+        if seen.get("empty"):
+            notes.append("你看了一眼画布：画布是空的，一笔都没有。")
+        else:
+            notes.append("你看了一眼画布：" + str(seen.get("text") or ""))
+            want_vision = True
 
     done = re.search(r"\[PAINT_DONE\s*(?:[:：]\s*([^\]]{1,80}))?\]", value, re.I)
     if done:
@@ -1208,11 +1250,21 @@ def maybe_paint(text: str) -> tuple[str, dict[str, Any] | None]:
         finished = _canvas.finish(title)
         value = value[:done.start()] + value[done.end():]
         if finished.get("ok"):
+            finished_path = str(finished.get("path") or "")
+            want_vision = True
             result.update({"canvas": True, "name": finished.get("name"),
-                           "caption": finished.get("caption", ""), "finished": True})
+                           "caption": finished.get("caption", ""), "finished": True,
+                           "strokes": finished.get("strokes")})
             notes.append(f"这幅画完了，收进作品集：{finished.get('caption', '')}（{finished.get('strokes')} 笔）")
         else:
             notes.append(str(finished.get("error") or "画布是空的"))
+
+    if want_vision and vision_fn is not None:
+        v_target = finished_path or (str(_canvas.PREVIEW) if _canvas.has_strokes() else "")
+        v_desc = describe_canvas_image(v_target, vision_fn=vision_fn) if v_target else ""
+        if v_desc:
+            result["vision"] = v_desc
+            notes.append(f"视觉补充（仅供参考，以笔画为准）：{v_desc}")
 
     value = re.sub(r"[ \t]{2,}", " ", value).strip()
     note = "；".join(n for n in notes if n)
@@ -3431,7 +3483,16 @@ def room_context_block() -> str:
                 title = str(snap.get("title") or "").strip()
                 if strokes > 0:
                     title_part = f"（标题：{title}）" if title else ""
-                    comfort = f"你在画架前。画布上现在有 {strokes} 笔{title_part}，笔搁在旁边。"
+                    stroke_list = [str(s) for s in (snap.get("stroke_list") or []) if str(s).strip()]
+                    detail_part = ""
+                    if stroke_list:
+                        shown = [
+                            s if s.startswith("…") else f"{idx + 1}.{s}"
+                            for idx, s in enumerate(stroke_list[:12])
+                        ]
+                        suffix = f" 等共 {strokes} 笔" if len(stroke_list) > 12 else ""
+                        detail_part = " 当前笔画：" + "、".join(shown) + suffix + "。"
+                    comfort = f"你在画架前。画布上现在有 {strokes} 笔{title_part}，{detail_part}笔搁在旁边。"
                 else:
                     comfort = "你在画架前。画布现在是空的（0 笔），还没下笔，笔搁在旁边。"
             except Exception:  # noqa: BLE001
@@ -3589,13 +3650,21 @@ def painting_block() -> str:
         if strokes > 0:
             title_part = f"（标题：{title}）" if title else ""
             lines.append(f"当前画布状态：已有 {strokes} 笔{title_part}。写 [PAINT: ...] 继续加笔，写 [PAINT_DONE: 标题] 收工保存。")
+            stroke_list = [str(s) for s in (info.get("stroke_list") or []) if str(s).strip()]
+            if stroke_list:
+                numbered = "；".join(
+                    s if s.startswith("…") else f"{idx + 1}.{s}"
+                    for idx, s in enumerate(stroke_list)
+                )
+                lines.append(f"画布逐笔：{numbered}")
         else:
             lines.append("当前画布状态：空的（0 笔）。必须写出 [PAINT: ...] 或 [DOODLE: ...] 才会真的落笔出图；只嘴上说「画完了/收工」不会生成图片。")
         if note:
             lines.append(f"上次画布反馈：{note}")
         lines.append("· [DRAW] 起一张空画布（人会走到画架前）")
         lines.append("· [PAINT: 一笔；一笔] 添笔，可以累加（想画哪儿画哪儿，也可以加 歪/直）")
-        lines.append("· [PAINT_LOOK] 端详：告诉你现在多少笔、哪儿还空着")
+        lines.append("· [PAINT_LOOK] 端详：告诉你现在多少笔、逐笔列表、哪儿还空着")
+        lines.append("· [LOOK_CANVAS] 用眼睛看一眼当前画布画面（视觉补充，以逐笔列表为准）")
         lines.append("· [PAINT_UNDO] 擦掉刚才那批；[PAINT_DONE: 标题] 收工")
         lines.append("")
         lines.append("想画一样东西，要先自己练（没有现成的太阳/房子给你套）：")

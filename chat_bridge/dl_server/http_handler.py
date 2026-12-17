@@ -116,7 +116,8 @@ _NS: dict[str, Any] = {}
 _FUNCTIONS = (
     "_feed_hormones", "_owner_mood_decision", "_record_skill", "_trace_turn",
     "apply_douyin_action", "apply_garden", "apply_minigames", "attach_drawing_data",
-    "attention_now", "chat_with_llm", "decide_reply", "digest_for", "dir_drill_check",
+    "attention_now", "chat_with_llm", "decide_reply", "describe_canvas_image",
+    "digest_for", "dir_drill_check",
     "douyin_browse", "douyin_contacts_block", "douyin_search_note", "douyin_send_text",
     "gomoku_block", "group_skip_reason", "handle_agency_tags", "handle_garden_from_words",
     "is_sleeping", "load_mood", "load_owner", "load_style_profile", "mark_agent_state",
@@ -1125,7 +1126,43 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
             raw_reply, practice_result = maybe_practice(raw_reply)
             if practice_result is not None:
                 result["practice"] = practice_result
-            raw_reply, paint_result = maybe_paint(raw_reply)
+            _canvas_vision_fn = (
+                (lambda img_path: describe_canvas_image(img_path, vision=enricher.router.vision))
+                if enricher and getattr(getattr(enricher, "router", None), "vision", None)
+                and enricher.router.vision.enabled
+                else None
+            )
+            try:
+                raw_reply, paint_result = maybe_paint(raw_reply, vision_fn=_canvas_vision_fn)
+            except TypeError:
+                raw_reply, paint_result = maybe_paint(raw_reply)
+            if paint_result is None and re.search(r"看看画布?|看一眼画布?|看画布", str(raw_reply or "")):
+                try:
+                    import canvas as _canvas  # noqa: PLC0415
+
+                    if _canvas.has_strokes():
+                        _seen = _canvas.look()
+                        _notes = ["你看了一眼画布：" + str(_seen.get("text") or "")]
+                        _v_desc = ""
+                        if _canvas_vision_fn and _canvas.PREVIEW.exists():
+                            _v_desc = str(_canvas_vision_fn(str(_canvas.PREVIEW)) or "")
+                            if _v_desc:
+                                _notes.append(f"视觉补充（仅供参考，以笔画为准）：{_v_desc}")
+                        _note = "；".join(n for n in _notes if n)
+                        try:
+                            (_canvas.DATA / "paint_note.txt").write_text(_note, encoding="utf-8")
+                        except OSError:
+                            pass
+                        paint_result = {
+                            "canvas": True,
+                            "name": "canvas-live.png",
+                            "look": _seen.get("text", ""),
+                            "note": _note,
+                        }
+                        if _v_desc:
+                            paint_result["vision"] = _v_desc
+                except Exception:  # noqa: BLE001
+                    log.debug("说看画布时自检失败", exc_info=True)
             if paint_result is not None:
                 result["painting"] = paint_result
                 if paint_result.get("name"):
@@ -1139,12 +1176,26 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
                     if _canvas.has_strokes():
                         _fin = _canvas.finish()
                         if _fin.get("ok"):
+                            _fin_notes = [f"这幅画完了，收进作品集：{_fin.get('caption', '')}（{_fin.get('strokes')} 笔）"]
+                            _fin_v = ""
+                            if _canvas_vision_fn and _fin.get("path"):
+                                _fin_v = str(_canvas_vision_fn(str(_fin["path"])) or "")
+                                if _fin_v:
+                                    _fin_notes.append(f"视觉补充（仅供参考，以笔画为准）：{_fin_v}")
+                            _fin_note = "；".join(_fin_notes)
+                            try:
+                                (_canvas.DATA / "paint_note.txt").write_text(_fin_note, encoding="utf-8")
+                            except OSError:
+                                pass
                             result["painting"] = {
                                 "canvas": True, "name": _fin.get("name"),
                                 "caption": _fin.get("caption", ""),
                                 "strokes": _fin.get("strokes"),
                                 "auto_finished": True,
+                                "note": _fin_note,
                             }
+                            if _fin_v:
+                                result["painting"]["vision"] = _fin_v
                             result["drawing"] = {
                                 "name": _fin.get("name"),
                                 "caption": _fin.get("caption", ""),
@@ -1288,6 +1339,19 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
                         bubbles = list(bubbles) + [_line]
             except Exception:  # noqa: BLE001
                 log.debug("涂鸦结果拼接失败", exc_info=True)
+            # 画布操作回执：让 [PAINT] / [LOOK_CANVAS] / 自动收工的反馈直接进当前气泡
+            try:
+                _painting = result.get("painting")
+                if isinstance(_painting, dict):
+                    _pnote = str(_painting.get("note") or "").strip()
+                    if _pnote:
+                        _pbubble = f"（画布：{_pnote}）"
+                        if bubbles == ["（嗯）"]:
+                            bubbles = [_pbubble]
+                        elif not any(_pnote[:8] in b for b in bubbles):
+                            bubbles = list(bubbles) + [_pbubble]
+            except Exception:  # noqa: BLE001
+                log.debug("画布回执拼接失败", exc_info=True)
             # 小游戏：她写了 [RPS: 石头] 之类，结果要让她自己看到
             try:
                 _game_lines = apply_minigames(result.get("game_actions") or [])
@@ -1574,6 +1638,7 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
                 # 2026-11-14：她把画好的图发出来时，网页要能显示（以前这里没带，图就丢了）
                 "drawing": result.get("drawing"),
                 "doodle": result.get("doodle"),
+                "painting": result.get("painting"),
                 "emotion": result.get("emotion"),
                 "intimacy": result.get("intimacy"),
                 "relationship": result.get("relationship"),
@@ -1974,6 +2039,10 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
                         label = sticker_label(enricher.router.vision, path)
                         label["ok"] = True
                         self._send(200, label)
+                        return
+                    if str(body.get("task") or "").strip() == "canvas":
+                        desc = describe_canvas_image(path, vision=enricher.router.vision)
+                        self._send(200, {"ok": bool(desc), "description": desc, "tags": []})
                         return
                     description = str(enricher.router.vision.describe(path) or "").strip()[:120]
             except Exception as exc:  # noqa: BLE001

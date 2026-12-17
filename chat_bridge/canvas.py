@@ -172,10 +172,17 @@ def look() -> dict[str, Any]:
 
     text = f"画上现在有 {len(strokes)} 笔：" + "、".join(pieces) + "。"
     text += f"分布：{zone_text}。"
+    stroke_list = describe_strokes(strokes, limit=12)
+    if stroke_list:
+        numbered = "；".join(
+            item if item.startswith("…") else f"{idx + 1}.{item}"
+            for idx, item in enumerate(stroke_list)
+        )
+        text += f"逐笔：{numbered}。"
     if empty_zones:
         text += "空着的地方：" + "、".join(empty_zones[:4]) + "。"
     return {"ok": True, "path": _render(data), "total": len(strokes),
-            "zones": zones, "counts": counts, "text": text}
+            "zones": zones, "counts": counts, "stroke_list": stroke_list, "text": text}
 
 
 def finish(title: str = "") -> dict[str, Any]:
@@ -215,7 +222,22 @@ def finish(title: str = "") -> dict[str, Any]:
     return {"ok": True, "path": str(path), "name": name, "caption": caption, "strokes": len(strokes)}
 
 
+def describe_strokes(strokes: list[dict[str, Any]] | None = None, limit: int = 20) -> list[str]:
+    """返回画布每一笔的简要中文描述。"""
+    items = (_load().get("strokes") or []) if strokes is None else strokes
+    descs = [doodle.describe_stroke(stroke) for stroke in items if isinstance(stroke, dict)]
+    if limit > 0 and len(descs) > limit:
+        head = max(1, limit - 4)
+        return descs[:head] + [f"…（中间略 {len(descs) - head - 3} 笔）"] + descs[-3:]
+    return descs
+
+
 def snapshot() -> dict[str, Any]:
     data = _load()
-    return {"strokes": len(data.get("strokes") or []), "title": data.get("title") or "",
-            "updated_at": data.get("updated_at") or ""}
+    strokes = data.get("strokes") or []
+    return {
+        "strokes": len(strokes),
+        "title": data.get("title") or "",
+        "updated_at": data.get("updated_at") or "",
+        "stroke_list": describe_strokes(strokes),
+    }
