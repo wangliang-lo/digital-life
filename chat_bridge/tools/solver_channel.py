@@ -49,6 +49,7 @@ MIN_GAP_SECONDS = 120
 # 以前每 30 分钟必叫一次，她就每 30 分钟憋一句出来，看着像"被强制留言"。
 QUIET_AFTER_MESSAGE_SECONDS = 25 * 60
 BLANK_TIME_EVERY = int(os.environ.get("XIAOYU_BLANK_EVERY", "4"))
+LEDGER_SYNC_INTERVAL = 1800
 
 # 2026-11-23：心跳。看门狗靠它分辨"还活着但不动了"。
 HEARTBEAT = ROOT / "data" / "solver_channel_heartbeat.json"
@@ -238,6 +239,31 @@ def _log_drive(score: float, reason: str, gated: bool) -> None:
 DRIVE_THRESHOLD = float(os.environ.get("XIAOYU_DRIVE_THRESHOLD", "0.55"))
 
 
+def _maybe_sync_ledgers(state: dict) -> None:
+    """每 30 分钟增量同步一次原话看法和关系账本（纯本地只读，失败绝不拦唤醒）。"""
+    last_sync = float(state.get("last_ledger_sync") or 0)
+    if time.time() - last_sync < LEDGER_SYNC_INTERVAL:
+        return
+    data_dir = ROOT / "data"
+    try:
+        import her_opinions as _her_opinions  # noqa: PLC0415
+
+        _her_opinions.sync_from_sources(
+            data_dir=data_dir, ledger_path=data_dir / "her_opinions.jsonl"
+        )
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        import relationship_ledger as _rel_ledger  # noqa: PLC0415
+
+        _rel_ledger.sync_from_sources(
+            data_dir=data_dir, ledger_path=data_dir / "relationship_ledger.json"
+        )
+    except Exception:  # noqa: BLE001
+        pass
+    state["last_ledger_sync"] = time.time()
+
+
 def wake() -> bool:
     # 2026-11-11：她睡着时爸爸说的晚安会排队，醒来第一轮补上
     try:
@@ -365,6 +391,37 @@ def wake() -> bool:
         context_note = ""
     if is_blank_turn or "井字棋（对手：" in context_note:
         tic_note = ""
+    memory_note = ""
+    if not is_blank_turn:
+        _maybe_sync_ledgers(state)
+        _mem_parts: list[str] = []
+        try:
+            import relationship_ledger as _rel_ledger  # noqa: PLC0415
+
+            _rb = _rel_ledger.render_for(
+                speaker="solver-channel",
+                is_owner=True,
+                ledger_path=ROOT / "data" / "relationship_ledger.json",
+            )
+            if _rb:
+                _mem_parts.append(_rb)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            import her_opinions as _her_opinions  # noqa: PLC0415
+
+            _topic_seed = (reply_note + "\n" + context_note).strip()
+            _ob = _her_opinions.recall_block(
+                _topic_seed,
+                ledger_path=ROOT / "data" / "her_opinions.jsonl",
+                limit=2,
+            )
+            if _ob:
+                _mem_parts.append(_ob)
+        except Exception:  # noqa: BLE001
+            pass
+        if _mem_parts:
+            memory_note = "\n".join(_mem_parts) + "\n"
     prompt = (
         _time_line +
         _woke_note +
@@ -375,7 +432,7 @@ def wake() -> bool:
         "如果刚好有想对 solver 说的，就写 [SOLVER_MESSAGE: 想说的话]；\n"
         "想讨论代码写 [SOLVER_DISCUSS: 问题]；想用电脑写 [PC_REQUEST: 请求]；想睡写 [SLEEP: 小时]。\n"
         "没有想说的就回 [SOLVER_SILENT]——写不写、说什么都由你，别为了留痕硬凑。\n"
-        + context_note + waiting_note + reply_note
+        + context_note + memory_note + waiting_note + reply_note
     )
     try:
         result = api_chat(prompt)

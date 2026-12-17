@@ -38,9 +38,10 @@ CANVAS = 512
 OUT_DIR = Path(__file__).resolve().parent / "data" / "drawn"
 
 COLORS = {
-    "红": (208, 62, 62), "橙": (226, 134, 45), "黄": (232, 190, 60),
-    "绿": (86, 148, 96), "青": (74, 156, 156), "蓝": (72, 116, 184),
-    "紫": (128, 92, 168), "粉": (222, 128, 160), "棕": (132, 96, 66),
+    "红": (208, 62, 62), "橙": (226, 134, 45), "橘": (232, 138, 52), "黄": (232, 190, 60),
+    "暖黄": (240, 206, 92), "绿": (86, 148, 96), "浅绿": (132, 188, 128), "深绿": (54, 112, 66),
+    "青": (74, 156, 156), "蓝": (72, 116, 184),
+    "紫": (128, 92, 168), "粉": (222, 128, 160), "棕": (132, 96, 66), "褐": (124, 88, 58),
     "金": (196, 158, 66), "黑": (52, 50, 48), "白": (250, 250, 248),
     "灰": (128, 128, 126),
 }
@@ -61,7 +62,7 @@ SHAPES = {
     "弧": "arc", "弧线": "arc", "半圆": "arc",
     # 2026-11-14：把本来写好了却没人调的画法接进来（原来是死代码）。
     # 关键词照顾口语说法，长词写前面只是给 _pick 的同位置时长词优先用。
-    "太阳": "sun", "日头": "sun",
+    "太阳": "sun", "日头": "sun", "阳光": "sun",
     "房子": "house", "屋子": "house", "小屋": "house",
     "小人": "stickman", "人": "stickman", "人儿": "stickman",
     "树": "tree", "大树": "tree", "小树": "tree",
@@ -87,6 +88,12 @@ SHAPES = {
     "树叶": "leaf", "叶片": "leaf", "嫩叶": "leaf", "叶子": "leaf", "叶": "leaf",
     "灌木丛": "bush", "小草丛": "bush", "灌木": "bush", "绿丛": "bush", "草丛": "bush", "盆栽": "bush", "植物": "bush",
     "雨珠": "droplet", "水珠": "droplet", "水滴": "droplet", "露珠": "droplet",
+    "藤椅": "chair", "木椅": "chair", "靠椅": "chair", "椅子": "chair",
+    "圆钟": "clock", "时钟": "clock", "挂钟": "clock", "闹钟": "clock", "钟": "clock",
+    "橘子": "orange", "橙子": "orange", "柑橘": "orange",
+    "窗户": "window", "窗子": "window", "窗台": "window",
+    "小桌": "table", "书桌": "table", "木桌": "table", "桌子": "table",
+    "小碗": "bowl", "碗": "bowl",
 }
 
 # 能转的：方块/矩形/三角/星/心/椭圆/线（描出来的线才转得动）
@@ -246,10 +253,11 @@ def _draw_flower(draw, cx, cy, radius, color):
 
 
 def _draw_cat(draw, cx, cy, radius, color):
-    """猫：圆脸 + 两只三角耳 + 眼睛 + 胡须（模仿表情包那种）。"""
+    """猫：圆脸 + 两只三角耳 + 眼睛 + 胡须（带颜色填充，橘猫显橘、不写色维持米灰）。"""
     face = radius * 0.72
+    face_fill = (232, 224, 208) if color == DEFAULT_COLOR else tuple(min(255, int(v * 0.55 + 255 * 0.45)) for v in color)
     draw.ellipse([cx - face, cy - face, cx + face, cy + face],
-                 fill=(232, 224, 208), outline=color, width=4)
+                 fill=face_fill, outline=color, width=4)
     for sign in (-1, 1):
         _hand_line(draw, [(cx + sign * face * 0.55, cy - face * 0.72),
                           (cx + sign * face * 0.82, cy - face * 1.15),
@@ -520,6 +528,73 @@ def _draw_droplet(draw, cx, cy, radius, color):
                      fill=(252, 254, 255))
 
 
+def _draw_chair(draw, cx, cy, radius, color):
+    """藤椅/椅子：靠背编织格子 + 坐垫 + 四条腿。"""
+    c = (146, 106, 68) if color == DEFAULT_COLOR else color
+    fill_c = tuple(min(255, v + 58) for v in c)
+    w, seat_y = radius * 0.62, cy + radius * 0.14
+    draw.rectangle([cx - w, cy - radius * 0.85, cx + w, seat_y], fill=fill_c, outline=c, width=3)
+    for frac in (-0.45, 0.0, 0.45):
+        _hand_line(draw, [(cx + w * frac, cy - radius * 0.82), (cx + w * frac, seat_y)], c, width=2)
+    draw.rectangle([cx - w * 1.12, seat_y, cx + w * 1.12, seat_y + radius * 0.22], fill=fill_c, outline=c, width=3)
+    for sx in (-0.9, 0.9):
+        _hand_line(draw, [(cx + w * sx, seat_y + radius * 0.22), (cx + w * sx, cy + radius * 0.88)], c, width=4)
+
+
+def _draw_clock(draw, cx, cy, radius, color):
+    """圆钟：圆表盘 + 12/3/6/9 刻度 + 时分针。"""
+    r = radius * 0.78
+    draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(252, 248, 238), outline=color, width=4)
+    for ang_deg in (0, 90, 180, 270):
+        rad = math.radians(ang_deg)
+        _hand_line(draw, [(cx + math.cos(rad) * r * 0.72, cy + math.sin(rad) * r * 0.72),
+                          (cx + math.cos(rad) * r * 0.9, cy + math.sin(rad) * r * 0.9)], color, width=3)
+    _hand_line(draw, [(cx, cy), (cx + r * 0.05, cy - r * 0.56)], color, width=3)
+    _hand_line(draw, [(cx, cy), (cx + r * 0.42, cy + r * 0.16)], color, width=4)
+
+
+def _draw_orange(draw, cx, cy, radius, color):
+    """橘子：饱满橙黄果身 + 绿色小叶 + 几颗小斑点。"""
+    c = (232, 136, 46) if color == DEFAULT_COLOR else color
+    r = radius * 0.62
+    draw.ellipse([cx - r, cy - r * 0.88, cx + r, cy + r * 0.92],
+                 fill=tuple(min(255, v + 32) for v in c), outline=c, width=3)
+    draw.ellipse([cx + radius * 0.04, cy - r * 1.08, cx + radius * 0.42, cy - r * 0.74],
+                 fill=(92, 162, 86), outline=(62, 118, 58), width=2)
+
+
+def _draw_window(draw, cx, cy, radius, color):
+    """窗户：带浅蓝天光的四格窗框。"""
+    c = (126, 94, 68) if color == DEFAULT_COLOR else color
+    w, h = radius * 0.85, radius * 0.78
+    draw.rectangle([cx - w, cy - h, cx + w, cy + h], fill=(214, 234, 248), outline=c, width=5)
+    _hand_line(draw, [(cx, cy - h), (cx, cy + h)], c, width=4)
+    _hand_line(draw, [(cx - w, cy), (cx + w, cy)], c, width=4)
+
+
+def _draw_table(draw, cx, cy, radius, color):
+    """小桌：木纹桌面 + 两根桌腿。"""
+    c = (142, 100, 66) if color == DEFAULT_COLOR else color
+    fill_c = tuple(min(255, v + 48) for v in c)
+    w = radius * 0.95
+    top_y = cy - radius * 0.12
+    draw.rectangle([cx - w, top_y, cx + w, top_y + radius * 0.24], fill=fill_c, outline=c, width=3)
+    for sx in (-0.75, 0.75):
+        _hand_line(draw, [(cx + w * sx, top_y + radius * 0.24), (cx + w * sx, cy + radius * 0.82)], c, width=4)
+
+
+def _draw_bowl(draw, cx, cy, radius, color):
+    """碗：半圆瓷碗 + 碗底小圈。"""
+    c = (106, 134, 158) if color == DEFAULT_COLOR else color
+    fill_c = tuple(min(255, v + 75) for v in c)
+    w = radius * 0.76
+    draw.chord([cx - w, cy - radius * 0.45, cx + w, cy + radius * 0.72],
+               start=0, end=180, fill=fill_c, outline=c, width=4)
+    _hand_line(draw, [(cx - w, cy + radius * 0.13), (cx + w, cy + radius * 0.13)], c, width=3)
+    draw.rectangle([cx - w * 0.34, cy + radius * 0.68, cx + w * 0.34, cy + radius * 0.82],
+                   fill=fill_c, outline=c, width=2)
+
+
 # 背景先画，前景后画：不然草地/天空会把后画的小鱼盖住（2026-11-14 实测）
 BACKGROUND_SHAPES = {"grass", "sky", "wash", "mountain", "sea", "beach"}
 
@@ -552,6 +627,12 @@ COMPOSITES = {
     "leaf": _draw_leaf,
     "bush": _draw_bush,
     "droplet": _draw_droplet,
+    "chair": _draw_chair,
+    "clock": _draw_clock,
+    "orange": _draw_orange,
+    "window": _draw_window,
+    "table": _draw_table,
+    "bowl": _draw_bowl,
 }
 
 
@@ -632,6 +713,7 @@ SHAPE_LABELS = {
     "moon": "月亮", "rainbow": "彩虹", "mushroom": "蘑菇", "balloon": "气球",
     "tomato": "番茄", "apple": "苹果", "basket": "篮子",
     "mint": "薄荷", "leaf": "叶子", "bush": "绿丛", "droplet": "雨珠",
+    "chair": "椅子", "clock": "圆钟", "orange": "橘子", "window": "窗户", "table": "桌子", "bowl": "碗",
     "sea": "海", "beach": "沙滩",
     "polyline": "画", "dot": "点",
 }

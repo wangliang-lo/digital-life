@@ -1058,6 +1058,8 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
             raw_reply, drawing = maybe_draw(raw_reply, origin="her")
             if drawing is not None:
                 result["drawing"] = drawing
+                if isinstance(drawing.get("strokes"), list) and not drawing.get("canvas"):
+                    result["doodle"] = drawing
                 # 2026-11-08：她写了 [DRAW] 说"画好了"，可图只落在 data/drawn 里，
                 # 对面什么也看不到。画成功就直接发过去（IM私聊）。
                 if drawing.get("name") and str(channel or "") == "chat_private" and sender:

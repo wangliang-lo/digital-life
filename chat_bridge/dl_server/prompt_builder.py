@@ -1440,23 +1440,49 @@ def persona_with_time(base: str, now: datetime | None = None, digest: str = "",
             )
         else:
             text += "\n【这个人】不太熟：礼貌但不热络，别硬找话题。"
+    _rel_block = ""
     try:
-        import sqlite3 as _sq  # noqa: PLC0415
+        _tools_dir = str(Path(__file__).resolve().parent.parent / "tools")
+        if _tools_dir not in sys.path:
+            sys.path.insert(0, _tools_dir)
+        import relationship_ledger as _rel_ledger  # noqa: PLC0415
 
-        if _get_contact_id():
-            _con = _sq.connect(f"file:{Path(__file__).resolve().parent.parent / 'data' / 'xiaoyu.db'}?mode=ro", uri=True)
-            _row = _con.execute("select value from affection where user_id=?", (_get_contact_id(),)).fetchone()
-            _con.close()
-            if _row:
-                _v = float(_row[0])
-                if _v >= 80:
-                    text += f"\n【好感度】{_v:.0f}/100：你挺喜欢他，语气会更黏、更主动一点。"
-                elif _v >= 60:
-                    text += f"\n【好感度】{_v:.0f}/100：算是熟人了，语气可以松一点，但要看话题分量。"
-                elif _v >= 45:
-                    text += f"\n【好感度】{_v:.0f}/100：还行，熟人那种，别客套，可以怼两句。"
-                else:
-                    text += f"\n【好感度】{_v:.0f}/100：你对他有点保留，话少一点、客气一点。"
+        _rel_block = _rel_ledger.render_for(
+            speaker=speaker, is_owner=is_owner, contact_id=_get_contact_id()
+        )
+        if _rel_block:
+            text += "\n" + _rel_block
+    except Exception:  # noqa: BLE001
+        _rel_block = ""
+    if not _rel_block:
+        try:
+            import sqlite3 as _sq  # noqa: PLC0415
+
+            if _get_contact_id():
+                _con = _sq.connect(f"file:{Path(__file__).resolve().parent.parent / 'data' / 'xiaoyu.db'}?mode=ro", uri=True)
+                _row = _con.execute("select value from affection where user_id=?", (_get_contact_id(),)).fetchone()
+                _con.close()
+                if _row:
+                    _v = float(_row[0])
+                    if _v >= 80:
+                        text += f"\n【好感度】{_v:.0f}/100：你挺喜欢他，语气会更黏、更主动一点。"
+                    elif _v >= 60:
+                        text += f"\n【好感度】{_v:.0f}/100：算是熟人了，语气可以松一点，但要看话题分量。"
+                    elif _v >= 45:
+                        text += f"\n【好感度】{_v:.0f}/100：还行，熟人那种，别客套，可以怼两句。"
+                    else:
+                        text += f"\n【好感度】{_v:.0f}/100：你对他有点保留，话少一点、客气一点。"
+        except Exception:  # noqa: BLE001
+            pass
+    try:
+        _tools_dir = str(Path(__file__).resolve().parent.parent / "tools")
+        if _tools_dir not in sys.path:
+            sys.path.insert(0, _tools_dir)
+        import her_opinions as _her_opinions  # noqa: PLC0415
+
+        _op_block = _her_opinions.recall_block(_get_turn_message(), limit=3)
+        if _op_block:
+            text += "\n" + _op_block
     except Exception:  # noqa: BLE001
         pass
     if catchphrases:

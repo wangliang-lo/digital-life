@@ -171,6 +171,23 @@ def collect(data_dir: Path | None = None, now: datetime | None = None) -> dict[s
             if txt and txt not in wants:
                 wants.append(txt[:50])
 
+    promises: list[str] = []
+    rel_raw = _read_json(base / "relationship_ledger.json", {})
+    rel_people = rel_raw.get("people") if isinstance(rel_raw, dict) else {}
+    if isinstance(rel_people, dict):
+        for pkey in ("father", "solver"):
+            pinfo = rel_people.get(pkey)
+            if not isinstance(pinfo, dict):
+                continue
+            for item in (pinfo.get("open_promises") or []):
+                txt = str((item.get("text") if isinstance(item, dict) else item) or "").strip()
+                if txt and txt not in promises:
+                    promises.append(txt[:50])
+                if len(promises) >= 2:
+                    break
+            if len(promises) >= 2:
+                break
+
     return {
         "now": ref_now.isoformat(timespec="seconds"),
         "activity": activity,
@@ -180,6 +197,7 @@ def collect(data_dir: Path | None = None, now: datetime | None = None) -> dict[s
         "canvas": {"strokes": strokes_count, "title": canvas_title},
         "doodle_unfinished": doodle_unfinished,
         "wants": wants,
+        "promises": promises,
     }
 
 
@@ -272,12 +290,16 @@ def render_unfinished_block(snap: dict[str, Any]) -> str:
     if isinstance(doodle_unfin, dict) and doodle_unfin.get("skipped"):
         bullets.append(f"- 涂鸦：上次有几个词没画上去（{'、'.join(doodle_unfin['skipped'])}）")
     for wish in (snap.get("wants") or []):
-        if len(bullets) >= 4:
+        if len(bullets) >= 5:
             break
         bullets.append(f"- 心愿：{wish}")
+    for promise in (snap.get("promises") or []):
+        if len(bullets) >= 5:
+            break
+        bullets.append(f"- 约定：{promise}")
     if not bullets:
         return ""
-    return "【你手头还没做完的小事（想接着做、拖着或放下都随你，不用交差）】\n" + "\n".join(bullets[:4])
+    return "【你手头还没做完的小事（想接着做、拖着或放下都随你，不用交差）】\n" + "\n".join(bullets[:5])
 
 
 def render_recent_speech_block(lines: list[str]) -> str:

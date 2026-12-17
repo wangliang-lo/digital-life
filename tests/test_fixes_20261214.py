@@ -726,6 +726,114 @@ class Fixes20261214Test(unittest.TestCase):
             self.assertNotIn("【你手头还没做完的小事", captured[1])
             self.assertNotIn("【你最近在信道里自己说过这几句", captured[1])
 
+    # --- 记忆层改造 + [DRAW] 散文涂鸦与橘猫 ---
+    def test_doodle_orange_cat_and_draw_skipped_feedback(self) -> None:
+        from PIL import Image  # noqa: PLC0415
+        import canvas  # noqa: PLC0415
+        import doodle  # noqa: PLC0415
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
+            tmp = Path(tmp_dir)
+            res = doodle.render(
+                "阳光 右上 大；藤椅 中 大；橘猫 右下；圆钟 左上；橘子 左下；窗户 上；小桌 中下；碗 右",
+                out_dir=tmp,
+            )
+            self.assertTrue(res and Path(res["path"]).exists())
+            self.assertEqual(res["skipped"], [])
+            for expected in ("太阳", "椅子", "橘猫", "圆钟", "橘子", "窗户", "桌子", "碗"):
+                self.assertIn(expected, res["caption"])
+
+            orange_cat = doodle.render("橘猫 中 大", out_dir=tmp)
+            gray_cat = doodle.render("猫 中 大", out_dir=tmp)
+            with Image.open(orange_cat["path"]) as im_o, Image.open(gray_cat["path"]) as im_g:
+                self.assertNotEqual(im_o.getpixel((256, 256)), im_g.getpixel((256, 256)))
+
+            out_dir = tmp / "drawn"
+            out_dir.mkdir(exist_ok=True)
+            with patch.object(doodle, "OUT_DIR", out_dir), \
+                 patch.object(canvas, "DATA", tmp), \
+                 patch("attention.focus"), \
+                 patch("space.go"):
+                _, draw_res = dl_api.maybe_draw("[DRAW: 天空 上；神秘怪兽 中]")
+            self.assertIsNotNone(draw_res)
+            self.assertEqual(draw_res["skipped"], ["神秘怪兽 中"])
+            dlog = json.loads((tmp / "doodles.jsonl").read_text(encoding="utf-8").splitlines()[0])
+            self.assertEqual(dlog["skipped"], ["神秘怪兽 中"])
+
+    def test_her_opinions_sync_and_topic_recall(self) -> None:
+        import sqlite3  # noqa: PLC0415
+        import her_opinions  # noqa: PLC0415
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
+            d = Path(tmp_dir)
+            today = datetime.now().astimezone().strftime("%Y-%m-%d")
+            (d / "solver_channel.jsonl").write_text("\n".join([
+                json.dumps({
+                    "type": "message", "from": "xiaoyu", "at": f"{today}T10:00:00+08:00",
+                    "text": "这本《俗世奇人》里苏七块规矩硬，心不硬，还挺对胃口。\n（涂鸦画好了：天空）",
+                }),
+                json.dumps({
+                    "type": "message", "from": "xiaoyu", "at": f"{today}T11:00:00+08:00",
+                    "text": "怪梦也不是什么大事，梦见晒过太阳的藤椅，\n脚边有只橘猫打呼。",
+                }),
+            ]) + "\n", encoding="utf-8")
+            db = d / "xiaoyu.db"
+            con = sqlite3.connect(db)
+            con.execute("CREATE TABLE diaries (id INTEGER PRIMARY KEY, user_id TEXT, content TEXT, source TEXT, created_at TEXT, is_discussed INTEGER)")
+            con.execute("CREATE TABLE traces (id INTEGER PRIMARY KEY, user_id TEXT, created_at TEXT, user_text TEXT, reply TEXT, source TEXT)")
+            con.execute("INSERT INTO diaries(user_id, content, source, created_at, is_discussed) VALUES (?, ?, ?, ?, 0)",
+                        (her_opinions.MAIN_USER_ID, "薄荷淋了雨也不蔫，我挺喜欢的。", "deepseek", f"{today}T09:00:00"))
+            con.commit()
+            con.close()
+
+            ledger = d / "her_opinions.jsonl"
+            her_opinions.save_opinions([{
+                "id": "op_pin1", "at": today, "source": "manual",
+                "topics": ["薄荷"], "quote": "绿丛也行，那就当它是薄荷了", "pinned": True,
+            }], ledger)
+            info = her_opinions.sync_from_sources(data_dir=d, ledger_path=ledger, days=30)
+            self.assertGreaterEqual(info["total"], 3)
+            self.assertEqual(info["pinned"], 1)
+
+            block_book = her_opinions.recall_block("今天再聊两句《俗世奇人》和苏七块吧", ledger_path=ledger)
+            self.assertIn("规矩硬，心不硬", block_book)
+            block_cat = her_opinions.recall_block("说说橘猫和藤椅", ledger_path=ledger)
+            self.assertIn("脚边有只橘猫打呼", block_cat)
+            self.assertEqual(her_opinions.recall_block("今天讨论一下量子力学", ledger_path=ledger), "")
+
+    def test_relationship_ledger_replaces_affection_score(self) -> None:
+        import relationship_ledger  # noqa: PLC0415
+        import unfinished_state  # noqa: PLC0415
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
+            d = Path(tmp_dir)
+            today = datetime.now().astimezone().strftime("%Y-%m-%d")
+            (d / "solver_channel.jsonl").write_text("\n".join([
+                json.dumps({
+                    "type": "message", "from": "xiaoyu", "at": f"{today}T10:19:00+08:00",
+                    "text": "早呀爸爸。\n棋我接着走，下3吧。",
+                }),
+                json.dumps({
+                    "type": "message", "from": "xiaoyu", "at": f"{today}T11:22:00+08:00",
+                    "text": "行，回头画。\n先让我把这章看完喵。",
+                }),
+            ]) + "\n", encoding="utf-8")
+            (d / "tictactoe.json").write_text(json.dumps({
+                "board": ["her", "", "", "", "other", "", "", "", ""],
+                "turn": "her", "opponent": "father", "result": "", "updated_at": f"{today}T10:19:00+08:00",
+            }), encoding="utf-8")
+
+            ledger_path = d / "relationship_ledger.json"
+            relationship_ledger.sync_from_sources(data_dir=d, ledger_path=ledger_path)
+            rendered = relationship_ledger.render_for(speaker="爸爸", is_owner=True, ledger_path=ledger_path)
+            self.assertIn("【你和爸爸之间", rendered)
+            self.assertIn("井字棋", rendered)
+            self.assertNotIn("好感度", rendered)
+            self.assertNotIn("/100", rendered)
+
+            ctx = unfinished_state.build_free_time_context(data_dir=d, blank_turn=False)
+            self.assertIn("约定：行，回头画。", ctx)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1092,10 +1092,16 @@ def maybe_draw(text: str, origin: str = "solver-test") -> tuple[str, dict[str, A
                 result["spec"] = prompt
                 try:
                     _log_root = _canvas_log.DATA
+                    doodle_entry = {
+                        "at": datetime.now().astimezone().isoformat(timespec="seconds"),
+                        "name": result.get("name"),
+                        "caption": result.get("caption"),
+                        "spec": prompt,
+                    }
+                    if result.get("skipped"):
+                        doodle_entry["skipped"] = list(result.get("skipped") or [])
                     with (_log_root / "doodles.jsonl").open("a", encoding="utf-8") as handle:
-                        handle.write(json.dumps({"at": datetime.now().astimezone().isoformat(timespec="seconds"),
-                                                 "name": result.get("name"), "caption": result.get("caption"),
-                                                 "spec": prompt}, ensure_ascii=False) + "\n")
+                        handle.write(json.dumps(doodle_entry, ensure_ascii=False) + "\n")
                     with (_log_root / "drawings.jsonl").open("a", encoding="utf-8") as handle:
                         handle.write(json.dumps({
                             "name": result.get("name"), "kind": "doodle", "origin": "her",
