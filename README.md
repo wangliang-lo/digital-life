@@ -53,11 +53,12 @@
 
 | Benchmark / 评测项 | Measured Result / 实测结果 | Notes / 口径说明 |
 |---|---|---|
-| **30k Memory Retrieval** / 3 万条记忆库检索 | **1249.14 ms → 45.24 ms** (**27.6×** speedup) | FTS5 candidate recall **0.85 ms** (median latency) |
-| **11-Module 0-API Orchestrator** / 11 模块编排门面 | **P50 4.01 ms / P99 6.55 ms** (200-turn stress) | Budget overflow / guest privacy leak / blank-turn mis-injection: **0 / 0 / 0** |
-| **Offline Hippocampus** / 离线海马体巩固 | **1.53 s** per 1,000 memories | **354** cross-day association edges; 1-hop traversal avg **1.83 ms** |
-| **Production Persona Lint** / 线上真实回复体检 | **95.8% PASS** / **0.6% FAIL** (500 replies, 822 bubbles) | Single-bubble length **P50 10.0 chars**, **P90 17.0 chars** |
-| **Chinese Biomimetic Eval Suite** / 中文黄金评测体系 | **140** curated test turns (**60/60** multi-turn hit) | 50 memory/conflict/anti-pollution + 30 single-turn adversarial + 60 multi-turn trajectory + anti-lenient canary gate + 10-dim blind rubric |
+| **30k Memory Retrieval** / 3 万条记忆库检索 | **1249.14 ms → 45.24 ms** (**27.6×** speedup) | SQLite FTS5 2-gram 候选召回中位 **0.85 ms** + 可选 NumPy 归一化矩阵 |
+| **11-Module 0-API Orchestrator** / 11 模块编排门面 | **P50 2.02 ms / P99 3.03 ms** (200-turn stress) | 预算溢出 / 访客隐私泄漏 / 留白误注入：**0 / 0 / 0** |
+| **Offline Hippocampus** / 离线海马体巩固 | **0.87 s** per 1,000 memories | **354** 条跨天联想边；1-hop 均值 **1.52 ms**，已融合进主检索引擎 |
+| **Bi-Temporal CR & Anti-Pollution** / 双时态冲突与防污染 | **CR 15/15 (100%)** · **Grounding 10/10 (100%)** | 零图库 SQLite 双时态演进 + `memory.is_grounded()` 0 误杀 |
+| **Production Persona Lint** / 线上真实回复体检 | **95.8% PASS** / **0.6% FAIL** (500 replies, 822 bubbles) | 剥离内部标签后单气泡 **P50 10.0 字**、**P90 17.0 字** |
+| **Chinese Biomimetic Eval & Regression** / 黄金评测与回归 | **140** 题黄金体系（多轮 **60/60**）· **325** 项单测全绿 | 50 记忆冲突防污染 + 30 单轮对抗 + 60 多轮施压 + 金丝雀防宽松门控 + 10 维盲测卡 |
 
 ### Hot / Cold Data Flow / 热冷双路径架构
 
@@ -65,7 +66,7 @@
 flowchart LR
     U["Incoming Turn / 用户输入"] --> G["Shadow Attention Gate & 6h Cooldown\n确定性注意力闸门与冷却"]
     G -->|SKIP| S["0-API Silence / 主动沉默"]
-    G -->|Engage| O["11-Module 0-API Facade\nP50 4.01ms · Strict Budget"]
+    G -->|Engage| O["11-Module 0-API Facade\nP50 2.02ms · Strict 450-char Budget"]
     subgraph Hot["Hot Path - 0 Cloud LLM Calls / 热路径零云端抽取"]
         DB[("SQLite FTS5 + Bi-Temporal Ledger\n30k 记忆库 · 45.24ms")] --> O
         OP["her_opinions.jsonl & Relationship Ledger\n原话立场与非数值关系锚点"] --> O
@@ -74,7 +75,7 @@ flowchart LR
     O -->|Static Prefix KV Cache + Dynamic Tail| M["Main Brain: deepseek-chat\n主脑对话生成"]
     M --> L["persona_lint v2\n反 AI 味与复读质检"]
     subgraph Cold["Cold Path - Nocturnal Local Consolidation / 夜间离线巩固"]
-        DB -.->|Offline 1.53s / 1k mems| H["Offline Hippocampus\n艾宾浩斯分层 · 跨天联想 · 立场演进"]
+        DB -.->|Offline 0.87s / 1k mems| H["Offline Hippocampus\n艾宾浩斯分层 · 跨天联想 · 立场演进"]
         H -.->|Local Ollama · 0 API| DB
     end
 ```
@@ -90,14 +91,18 @@ flowchart LR
 | **Forgetting & Isolation** / 遗忘与防污染 | Ebbinghaus decay, 6h catchphrase cooldown, strict `source` isolation & soft-forget governance | Primarily optimized for high-recall fact retention and cross-session retrieval accuracy |
 | **Persona & Eval Focus** / 人格与评测重心 | Static-prefix KV cache, verbatim stance preservation, 140-turn adversarial & 10-dim human blind rubric | Primarily evaluated on factual QA benchmarks (e.g. LoCoMo / LongMemEval) |
 
-> 完整 8 维对标矩阵、500 条线上基线拆解与当前局限性，见 [`docs/BIOMIMETIC_MEMORY_WHITEPAPER.md`](docs/BIOMIMETIC_MEMORY_WHITEPAPER.md) 与 [`docs/BENCHMARK_REPORT.md`](docs/BENCHMARK_REPORT.md)。
+> 完整架构白皮书、评测协议与盲测卡：
+> - 8 维对标矩阵与 Limitations：[`docs/BIOMIMETIC_MEMORY_WHITEPAPER.md`](docs/BIOMIMETIC_MEMORY_WHITEPAPER.md)
+> - 全栈 0-API 可复现基准报告：[`docs/BENCHMARK_REPORT.md`](docs/BENCHMARK_REPORT.md)
+> - 60 轮多轮施压与防宽松金丝雀规范：[`docs/MULTITURN_EVAL_HARNESS_SPEC.md`](docs/MULTITURN_EVAL_HARNESS_SPEC.md)
+> - 10 维人类盲测打分卡：[`docs/bionic_memory_blind_rubric_10.md`](docs/bionic_memory_blind_rubric_10.md)
 
-### Reproducibility / 一键复现
+### Reproducibility / 一键复现与运维控制台
 
 ```bash
-python3 run_tests.py
-python3 chat_bridge/tools/benchmark_biomimetic_suite.py
-python3 chat_bridge/tools/biomimetic_cli.py --help
+python3 run_tests.py                                           # 325 项全栈回归测试
+python3 chat_bridge/tools/benchmark_biomimetic_suite.py        # 一键复现全栈基准压测
+python3 chat_bridge/tools/biomimetic_cli.py --help             # 统一 0-API 运维控制台（cost/report/lint-calib/inspect/forget/facts/bench/nightly）
 ```
 
 > **Scope & Honesty Note / 边界说明**：所有延迟与通过率均来自当前仓库的实测环境与真实日志回放，未引用任何未运行的外部刷分对比。0-API 规则抽取器在隐喻与反讽上的召回上限、离线巩固的 24 小时滞后等已知局限均在白皮书 Limitations 章节公开记录，欢迎对照复现与挑刺。
@@ -128,16 +133,19 @@ python3 chat_bridge/tools/biomimetic_cli.py --help
         └──────────────┘    └──────────────┘
 ```
 
-`chat_bridge/dl_server/` 里是拆出来的六个模块：
+`chat_bridge/dl_server/` 里是拆出来的七个模块：
 
 | 模块 | 职责 |
 |---|---|
 | `text_utils.py` | 纯文本处理：分气泡、去旁白、拟人延迟 |
 | `media.py` | 图片下载、表情包打标 |
 | `social.py` | 认人、别名、联系人 |
-| `physiology.py` | 褪黑素、睡眠节律 |
-| `prompt_builder.py` | 人格提示词拼装 |
-| `http_handler.py` | HTTP 接口层 |
+| `physiology.py` | 褪黑素、睡眠节律与跨夜休眠恢复补账 |
+| `prompt_builder.py` | 静态前缀 KV Cache 重排 + 450 字硬预算仿生动态尾部拼装 |
+| `http_handler.py` | HTTP 接口层 + Shadow 注意力闸门 + 出口余波/冷却钩子 |
+| `internal_auth.py` | `X-Internal-Token` + loopback 内部唤醒独立鉴权 |
+
+`chat_bridge/tools/` 下新增 0-API 仿生记忆与评测工具链：`biomimetic_orchestrator.py`（统一编排门面）、`bitemporal_facts.py` + `fact_extractor_offline.py`（零图库双时态账本与 12 域抽取）、`sleep_hippocampus.py`（艾宾浩斯分层 + 跨天联想 + 立场演进）、`weekly_rollup.py`（周度压缩）、`emotional_residue.py`（无数字情绪余波）、`social_impression.py`（AGA 印象卡）、`attention_gate.py`（Shadow 闸门与 6h 冷却）、`memory_governance.py`（透明查看与可控软遗忘）、`persona_lint.py` v2、`eval_runner.py`、`multiturn_eval_runner.py`、`benchmark_biomimetic_suite.py`、`biomimetic_cli.py`。
 
 ## 三层记忆架构（不靠黑盒云端，单文件 SQLite 搞定）
 
@@ -145,10 +153,10 @@ python3 chat_bridge/tools/biomimetic_cli.py --help
 
 1. **情景记忆三阶衰减（`books` 表）**：`detail`（完整对话） → `summary`（仅剩书皮梗概） → `ghost`（只剩「有点开心/委屈」的情绪残影） → 过期清理；创伤记忆 `suppressed` 白天隐身、夜间才进梦境。
 2. **语义事实账本与显式覆写（`facts` 表 + `superseded_by`）**：用户的长期偏好、约定与关键身份独立存表；调用 `upsert_fact()` 写入新偏好（比如从冰美式改成只喝热茶）时，自动把旧值标为 `superseded` 并保留完整演化链 `get_fact_history()`；旧情节也可通过 `supersede_book()` 显式淘汰。
-3. **混合两阶段粗筛 + BM25 长文归一 + State Gate 事实核验**：
-   - 大库下先走「轻列摘要粗筛 + 转义 `LIKE` 正文救回 + 内存缓存向量候选（`_vector_candidates`，可通过 `XIAOYU_COARSE_NO_VECTOR=1` 关闭）+ 零命中字符 bigram 退回（`XIAOYU_COARSE_NO_BIGRAM=1` 可关闭）」，再只对几百条候选精算得分；
-   - 引入词频饱和封顶（`max_occ=1`）与 BM25 风格长文归一化（抑制千字成长日记压制短单轮对话）；
-   - 开启 `XIAOYU_STATE_GATE=1` 时，自动核对书架已读进度与当前时段，防止模型顺着对方错话顺口胡编；`read_only=True` 支持无副作用评测，`exclude_probe=True` 默认隔离探针数据。
+3. **SQLite FTS5 中文 2-gram + 可选 NumPy 矩阵 + 离线海马体融合 + 防污染守卫**：
+   - 大库下走「SQLite FTS5 中文 2-gram 粗筛（只读缺表时自动回退 Python 粗筛）+ `cross_user=True` 统一两阶段粗筛 + 带 epoch 触发器的 `_vec_cache`（支持可选 `numpy` 归一化矩阵 `matrix @ q_unit`）」；
+   - 排序融合同目录可选的 `hippocampus_retention.json`（艾宾浩斯柔和权重，精准命中保底可唤醒）与 `memory_links.jsonl`（`<2ms` 1-hop 跨天联想，严格守住 `user_id` 与 `_probe_sql` 隔离），并对 `system_state` 回流做 `×0.55` 降权；
+   - 写入链路接入 `is_grounded()` 外部文本防污染守卫（10/10 拦截网页/书摘观点偷渡，0 误杀），配合 `XIAOYU_STATE_GATE=1` 事实核验与 `read_only=True` 无副作用评测。
 
 ### 独立使用记忆引擎（最小示例）
 
@@ -180,6 +188,7 @@ print([h.summary for h in res.hits])
 | 新版全扫（无粗筛对比） | 74.7% (224/300) | 89.3% | 97.0% | 72.5% (190/262) | 6468.8 ms |
 
 > 严格只读配对 McNemar 检验：R@1 净提升 **+108 题**（胜 113 / 负 5，`p = 1.10e-27`），时延相比全扫快 **~12.1×**。
+> 2026-12-19 接入 SQLite FTS5 中文 2-gram + 可选 NumPy 归一化矩阵后，30,000 行副本检索中位延迟进一步从 **1,249.14 ms 压至 45.24 ms（27.6× 提速，FTS5 候选仅 0.85 ms）**。
 
 ## 快速开始
 
@@ -266,10 +275,11 @@ python tools/import_memories.py --file my.json     # 导入自己写的一段经
 
 ## 安全
 
-- 密钥只从环境变量或 `data/*.txt` 读取，**不进仓库**（`.gitignore` 已排除）。
+- 密钥只从环境变量或 `data/*.txt` 读取，**不进仓库**（`.gitignore` 已排除 `.internal_token` 等凭证）。
+- 内部唤醒（自由时间、补回、游戏触发）通过 `X-Internal-Token` + 本机 loopback 双重鉴权（`dl_server/internal_auth.py`），外部请求伪造 `sender="SOLVER-*"` 无法冒充内部身份。
 - 禁止使用 `git add -f` 提交本地运行账本 `memory_ledger.jsonl` 或任何 `*.jsonl` / `*.db` 运行数据（`.gitignore` 已屏蔽，包含个人记忆载荷）。
-- 对外暴露网页时请务必启用登录（`web_ui.py` 自带会话登录与邀请码注册）。
-- 公网部署建议加一层反向代理和 IP 白名单。
+- 支持记忆透明度查看与可控软遗忘（`biomimetic_cli.py inspect / forget / restore`，默认 `--dry-run` 预览，仅软标 `suppressed` 可随时撤销）。
+- 对外暴露网页时请务必启用登录（`web_ui.py` 自带会话登录与邀请码注册）；公网部署建议加一层反向代理和 IP 白名单。
 
 ## 许可
 

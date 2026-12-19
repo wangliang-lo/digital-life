@@ -1,16 +1,60 @@
-# Digital Life — A Local-First Companion That Lives, Remembers, and Forgets
+# Digital Life — A Local-First Biomimetic Companion That Lives, Remembers, and Forgets
 
 [English](README_EN.md) | [中文](README.md)
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)
-![SQLite](https://img.shields.io/badge/Memory-SQLite%20Local-003B57.svg)
+![SQLite](https://img.shields.io/badge/Memory-SQLite%20FTS5%20Local-003B57.svg)
+![Tests](https://img.shields.io/badge/Tests-325%20Passing-brightgreen.svg)
 
 **This is not another "AI chatbox".**
 
 Digital Life is a personal digital companion that runs locally on your machine: it follows a melatonin/cortisol circadian rhythm, gets drowsy at night, reads books chapter by chapter, tends a garden across real days, holds onto unresolved thoughts, and lets memories decay like a human mind — fading from vivid turns into summaries, and eventually into lingering emotional ghosts.
 
-All personality traits, diaries, semantic facts, and episodic memories live inside **a single local SQLite file**. The LLM is only the voice; the database is the life.
+> **A digital life is not a RAG benchmark — optimizing for database-style recall kills persona and inflates API bills; a zero-API biomimetic loop keeps both latency and character intact.**
+
+All personality traits, diaries, bi-temporal semantic facts, verbatim opinions, and episodic memories live inside **local SQLite & JSONL files**. The LLM is only the voice; the biomimetic memory loop is the life.
+
+---
+
+## Measured Numbers (Reproducible, Zero Cloud Write-Path Cost)
+
+| Benchmark | Measured Result | Notes |
+|---|---|---|
+| **30k Memory Retrieval** | **1249.14 ms → 45.24 ms** (**27.6×** speedup) | SQLite FTS5 Chinese 2-gram candidate recall **0.85 ms** median + optional NumPy matrix |
+| **11-Module 0-API Orchestrator** | **P50 2.02 ms / P99 3.03 ms** (200-turn stress) | Budget overflow / guest privacy leak / blank-turn mis-injection: **0 / 0 / 0** |
+| **Offline Hippocampus** | **0.87 s** per 1,000 memories | **354** cross-day association edges; 1-hop traversal avg **1.52 ms** (fused into `memory.py`) |
+| **Bi-Temporal CR & Anti-Pollution** | **CR 15/15 (100%)** · **Grounding 10/10 (100%)** | Zero-graph SQLite bi-temporal ledger + `memory.is_grounded()` (0 false positives) |
+| **Production Persona Lint** | **95.8% PASS** / **0.6% FAIL** (500 replies, 822 bubbles) | Single-bubble length **P50 10.0 chars**, **P90 17.0 chars** |
+| **Eval & Regression Suite** | **140** curated eval turns (**60/60** multi-turn) · **325** tests passing | 50 memory/CR/grounding + 30 single-turn + 60 multi-turn + anti-lenient canary gate + 10-dim blind rubric |
+
+Full architectural whitepaper, benchmark reports, and evaluation specs:
+- 8-dimension comparison vs Mem0 / Zep (Graphiti) / A-MEM / Letta & honest limitations: [`docs/BIOMIMETIC_MEMORY_WHITEPAPER.md`](docs/BIOMIMETIC_MEMORY_WHITEPAPER.md)
+- Reproducible 0-API benchmark report: [`docs/BENCHMARK_REPORT.md`](docs/BENCHMARK_REPORT.md)
+- Multi-turn adversarial evaluation & anti-lenient canary gate spec: [`docs/MULTITURN_EVAL_HARNESS_SPEC.md`](docs/MULTITURN_EVAL_HARNESS_SPEC.md)
+- 10-dimension human blind rubric: [`docs/bionic_memory_blind_rubric_10.md`](docs/bionic_memory_blind_rubric_10.md)
+
+---
+
+## Hot / Cold Biomimetic Architecture
+
+```mermaid
+flowchart LR
+    U["Incoming Turn"] --> G["Shadow Attention Gate & 6h Cooldown"]
+    G -->|SKIP| S["0-API Silence"]
+    G -->|Engage| O["11-Module 0-API Facade\nP50 2.02ms · 450-char Budget"]
+    subgraph Hot["Hot Path - 0 Cloud Extraction Calls"]
+        DB[("SQLite FTS5 + Bi-Temporal Ledger\n30k Memories · 45.24ms")] --> O
+        OP["Verbatim Opinions & Non-Numeric Relationship Ledger"] --> O
+        EM["Numberless Emotional Residue & Social Card"] --> O
+    end
+    O -->|Static Prefix KV Cache + Dynamic Tail| M["Main Brain LLM"]
+    M --> L["persona_lint v2\nAnti-AI-Tone & Repeat Guard"]
+    subgraph Cold["Cold Path - Nocturnal Local Consolidation"]
+        DB -.->|Offline 0.87s / 1k mems| H["Offline Hippocampus\nEbbinghaus Decay · Cross-Day Links · Drift"]
+        H -.->|Local Ollama · 0 API| DB
+    end
+```
 
 ---
 
@@ -31,106 +75,84 @@ She wasn't answering prompts — she was simply living through her day.
 
 ---
 
-## Why This Isn't Just Another RAG Wrapper
+## Design Trade-offs vs General-Purpose Memory Frameworks
 
-| Dimension | Typical Chatbot RAG | Digital Life |
+| Dimension | Digital Life (11-Module 0-API Stack) | General-Purpose Cloud/Graph Frameworks (Mem0 / Zep / A-MEM / Letta) |
 |---|---|---|
-| **Memory Lifecycle** | Append-only chunks kept forever at equal weight | 3-tier human decay: `detail → summary → ghost` (emotion without details) → expiry |
-| **Contradictory Facts** | Old high-frequency habits keep haunting retrieval | Dedicated `facts` ledger (`upsert_fact`) + `supersede_book` mark outdated beliefs `superseded` while keeping history |
-| **Emotional Bias** | Emotionless cosine similarity | `impulse` & `hurt` drive `mood_congruent` recall, trauma suppression (`suppressed` unlocked only in night dreams), and ghost numbness |
-| **Factual Grounding** | Easily gaslit ("Didn't you finish that book?") | **State Gate** verifies reading progress & time-of-day directly against SQLite before the model answers |
-| **Scale & Speed** | Full-table Python scan degrades linearly | Sub-second 2-stage hybrid coarse retrieval (lexical + escaped `LIKE` + cached in-memory vector union `XIAOYU_COARSE_NO_VECTOR=1` + bounded bigram fallback), **534 ms p50 @ 30k memories** |
-| **Sovereignty** | Cloud vector DB lock-in | 100% local SQLite + channel-agnostic HTTP service |
+| **Runtime Dependencies** | Single-file SQLite (FTS5 + bi-temporal ledger) + optional local Ollama | Typically requires vector DB, graph DB (Neo4j/FalkorDB), or managed cloud |
+| **Write-Path Cloud Cost** | **0 cloud API calls** (12-domain rule extractor + nocturnal local consolidation) | Usually triggers per-turn cloud LLM extraction, linking, or tool calls |
+| **Forgetting & Isolation** | Ebbinghaus retention tiers, 6h phrase cooldown, `is_grounded()` anti-pollution, soft-forget governance | Primarily optimized for high-recall fact retention |
+| **Persona & Eval Focus** | Static-prefix KV cache, verbatim stance preservation, 140-turn adversarial + 10-dim human blind rubric | Primarily evaluated on factual QA benchmarks (LoCoMo / LongMemEval) |
 
 ---
 
-## Architecture
+## Core Modules
 
-```text
-                 ┌─────────────────────────────────────────┐
-  Any Channel ──▶│  Bridge Layer (Web UI / IM / Voice CLI) │
-                 │  chat_bridge/                           │
-                 └────────────────────┬────────────────────┘
-                                      ▼
-                 ┌─────────────────────────────────────────┐
-                 │  Prompt & State Assembly                │
-                 │  dl_server/prompt_builder + State Gate  │
-                 └────────────────────┬────────────────────┘
-                                      ▼
-        ┌───────────────────────────────────────────────────┐
-        │  digital_life.py — Mind, Body & Daily Routines    │
-        │  Hormones / Sleep / Reading / Garden / Dreams     │
-        └──────────┬────────────────────────────┬───────────┘
-                   ▼                            ▼
-        ┌─────────────────────────┐  ┌─────────────────────┐
-        │  memory.py (SQLite)     │  │  Local Runtime Data │
-        │  - books (episodic)     │  │  data/*.json        │
-        │  - facts (superseded)   │  └─────────────────────┘
-        │  - dreams & diaries     │
-        └─────────────────────────┘
-```
-
-Inside `chat_bridge/dl_server/`:
+Inside `chat_bridge/dl_server/` (7 decoupled modules):
 
 | Module | Responsibility |
 |---|---|
 | `text_utils.py` | Bubble splitting, stage-direction stripping, human-like typing cadence |
 | `media.py` | Image fetching and sticker emotion tagging |
 | `social.py` | Speaker recognition, aliases, guest isolation (`hide_owner_*`) |
-| `physiology.py` | Melatonin/cortisol curves and sleep state machine |
-| `prompt_builder.py` | Layered system prompt assembly |
-| `http_handler.py` | Decoupled HTTP API endpoints |
+| `physiology.py` | Melatonin/cortisol curves, circadian sleep state & overnight resume backfill |
+| `prompt_builder.py` | Static-prefix KV cache layout + 450-char budgeted biomimetic dynamic tail |
+| `http_handler.py` | HTTP endpoints + Shadow attention gate + post-reply residue/cooldown hooks |
+| `internal_auth.py` | `X-Internal-Token` + loopback authentication for internal wakeups |
+
+0-API Biomimetic Memory & Eval Toolchain in `chat_bridge/tools/`:
+- `biomimetic_orchestrator.py`: unified `< 3ms` dynamic-tail facade (P1–P5 priority + strict char budget + guest privacy) & 6-step nocturnal cycle
+- `bitemporal_facts.py` + `fact_extractor_offline.py`: zero-graph SQLite bi-temporal ledger (`valid_from` / `valid_to` / `superseded_by`) + 12-domain offline extractor
+- `sleep_hippocampus.py`: Ebbinghaus retention tiers (`vivid` / `fading` / `dormant`), A-MEM-inspired cross-day association edges, and verbatim opinion drift pairs
+- `weekly_rollup.py`, `emotional_residue.py`, `social_impression.py`, `attention_gate.py`, `memory_governance.py`
+- `persona_lint.py` (v2), `eval_runner.py`, `multiturn_eval_runner.py`, `benchmark_biomimetic_suite.py`, `biomimetic_cli.py`
 
 ---
 
-## 30-Second Quickstart
-
-### Run the Full Service + Web Chat
+## Quickstart & One-Command Reproducibility
 
 ```bash
 pip install -r requirements.txt
 
-# Start the core Digital Life API (default port 8000)
-python chat_bridge/dl_api.py --port 8000 --db data/life.db --offline
+# 1. Run all 325 isolated unit & integration tests
+python3 run_tests.py
 
-# Start the Web Chat UI (default port 8899)
-python chat_bridge/web_ui.py --port 8899 --api http://127.0.0.1:8000
+# 2. Reproduce the full 0-API biomimetic benchmark suite
+python3 chat_bridge/tools/benchmark_biomimetic_suite.py
+
+# 3. Explore the unified read-only-safe biomimetic console
+python3 chat_bridge/tools/biomimetic_cli.py --help
+
+# 4. Start core API (port 8000) & Web Chat UI (port 8899)
+python3 chat_bridge/dl_api.py --port 8000 --db data/life.db --offline
+python3 chat_bridge/web_ui.py --port 8899 --api http://127.0.0.1:8000
 ```
-
-Open `http://127.0.0.1:8899` in your browser to talk to her.
 
 ### Use `LibraryMemory` Standalone in Python
 
-You can embed the 3-tier episodic + semantic fact engine directly into your own Python agent with zero external services:
-
 ```python
 from datetime import datetime
-from memory import LibraryMemory
+from memory import LibraryMemory, is_grounded
 
 lib = LibraryMemory("life.db", user_id="demo")
 
-# 1. Episodic memories + explicit belief superseding
 old = lib.add_book("Thinking of hiking this Saturday", "Saturday hike plan", "happy", "2026-12-01", "owner", "plan", mv=60.0)
 new = lib.add_book("Changed plans: museum on Sunday", "Sunday museum plan", "excited", "2026-12-02", "owner", "plan", mv=65.0)
-lib.supersede_book(old["id"], new["id"])  # retires old plan from normal retrieval
+lib.supersede_book(old["id"], new["id"])
 
-# 2. Semantic Fact Ledger (auto-supersedes outdated preferences with full audit trail)
 lib.upsert_fact("owner", "drink_pref", "Iced Americano", category="preference")
 lib.upsert_fact("owner", "drink_pref", "Hot oolong tea", category="preference")
 print(lib.prompt_facts_block("What should I drink?"))
-# 【记得的稳定事实（以最新为准）】
-# - [偏好] owner：Hot oolong tea
 
-# 3. Read-only retrieval with probe isolation & BM25 length normalization
 res = lib.retrieve("Sunday museum", impulse=0.0, now=datetime.now(), deep=True, read_only=True)
 print([(h.book_id, h.summary, round(h.score, 2)) for h in res.hits])
 ```
 
 ---
 
-## Benchmarks (Frozen 30,000-Memory Evaluation, n = 300)
+## Frozen 30,000-Memory Retrieval Benchmarks
 
-Paired evaluation on a frozen 30,000-row production-style library (`lib_30000_v2.db`, strictly read-only `mode=ro` proxy, 300 LLM-paraphrased conversational queries without dataset leakage; `deep=True`, `XIAOYU_MAX_HITS=25`):
+Paired evaluation on a frozen 30,000-row library (`lib_30000_v2.db`, strictly read-only, 300 LLM-paraphrased queries):
 
 | Arm | All-300 R@1 | All-300 R@5 | All-300 R@25 | Low-Overlap Slice (262q) R@1 | Median Latency (p50) |
 |---|---:|---:|---:|---:|---:|
@@ -138,33 +160,18 @@ Paired evaluation on a frozen 30,000-row production-style library (`lib_30000_v2
 | **Hybrid Coarse + TF Cap** | **80.3% (241/300)** | **90.7%** | **96.3%** | **78.2% (205/262)** | **534.1 ms** |
 | Full 30k Scan (no coarse) | 74.7% (224/300) | 89.3% | 97.0% | 72.5% (190/262) | 6468.8 ms |
 
-- **Exact Paired McNemar Test**: **+108 net R@1 gains** (`113 won / 5 lost`, `p = 1.10e-27`), and **+90 net gains** on the low lexical-overlap slice (`p = 1.25e-22`), while running **~12.1x faster** than full-table scoring.
+- **Exact Paired McNemar Test**: **+108 net R@1 gains** (`113 won / 5 lost`, `p = 1.10e-27`).
+- **2026-12-19 FTS5 + NumPy Upgrade**: On a 30,000-row 512-dim benchmark copy, median latency dropped from **1,249.14 ms to 45.24 ms (27.6× speedup; FTS5 candidate median 0.85 ms)** while integrating Ebbinghaus retention weighting, 1-hop cross-day association links, and `is_grounded()` write-path protection.
 
 ---
 
-## Persona & Seed Memories
+## Privacy, Governance & Security
 
-A blank companion always opens like a customer-support bot (*"Hello! How can I help you today?"*). Two lightweight folders solve that:
-
-- **Voice & Cadence (`chat_bridge/persona/`)**:
-  - `voice.md` defines pacing, sentence length, and boundaries.
-  - `samples.json` supplies short emotion-tagged phrasing rotated hourly (preserving LLM prompt prefix cache!).
-- **Seed Memories (`chat_bridge/seed/`)**:
-  ```bash
-  python tools/import_memories.py --seed --dry-run  # preview starter memories
-  python tools/import_memories.py --seed            # idempotent import
-  ```
-  Tip: write **specific objects and unfinished questions** (`unresolved: 1`) rather than generic adjectives — a named folder or half-finished book carries far more weight than a vague *"I miss you"*.
-
----
-
-## Privacy & Security
-
-- API keys, auth tokens, and local runtime DBs (`data/`, `*.db`, `*.jsonl`, `.env`, `*.bak-*`) are excluded via `.gitignore`.
-- **Never** force-add (`git add -f`) `memory_ledger.jsonl` or any runtime `*.jsonl` / `*.db` files — they contain personal conversation payloads.
-- Guest interactions automatically enforce `hide_owner_names` / `hide_owner_users` boundaries across episodic books, active facts, and fact history (`casefold()` matched).
-- Expose the Web UI publicly only behind login (`web_ui.py` includes session auth + invite codes) and a reverse proxy / allowlist.
+- API keys, `.internal_token`, and runtime DBs (`data/`, `*.db`, `*.jsonl`, `.env`, `*.bak-*`) are excluded via `.gitignore`.
+- Internal wakeups require `X-Internal-Token` or verified loopback (`dl_server/internal_auth.py`), preventing external `SOLVER-*` sender spoofing.
+- User-visible memory governance (`biomimetic_cli.py inspect / forget / restore`) defaults to `--dry-run` preview and uses reversible soft-forgetting (`status='suppressed'`) with append-only audit logs.
+- Guest interactions strictly enforce `hide_owner_names` / `hide_owner_users` and exclude private owner summaries and facts.
 
 ## License
 
-[MIT](LICENSE) — built for personal companionship, local-first memory research, and experimentation. Please do not use it to impersonate real individuals or harass others.
+[MIT](LICENSE) — built for personal companionship, local-first biomimetic memory research, and experimentation. Please do not use it to impersonate real individuals or harass others.
