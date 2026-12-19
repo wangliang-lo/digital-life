@@ -78,6 +78,7 @@ log = logging.getLogger("dl_api.http_handler")
 
 # 直接 import 的子模块：它们本来就不在 dl_api 里（dl_api 只是 re-export），
 # 没有 monkeypatch 依赖，直接拿就行。
+from dl_server.internal_auth import is_internal_request, is_loopback  # noqa: E402
 from dl_server.media import (  # noqa: E402
     _fetch_image, _sticker_tags, _tags_from_description,
 )
@@ -194,6 +195,7 @@ _last_contact: Callable[[], dict[str, Any]] = dict
 _contact_setter: Callable[[str], None] = _noop
 _speaker_setter: Callable[[str], None] = _noop
 _owner_turn_setter: Callable[[bool], None] = _noop
+_internal_turn_setter: Callable[[bool], None] = _noop
 
 
 def set_current_contact_id(value: str) -> None:
@@ -206,6 +208,10 @@ def set_current_speaker(value: str) -> None:
 
 def set_owner_turn(value: bool) -> None:
     _owner_turn_setter(value)
+
+
+def set_internal_turn(value: bool) -> None:
+    _internal_turn_setter(value)
 
 
 def set_runtime(
@@ -222,6 +228,7 @@ def set_runtime(
     current_contact_setter: Callable[[str], None] | None = None,
     current_speaker_setter: Callable[[str], None] | None = None,
     owner_turn_setter: Callable[[bool], None] | None = None,
+    internal_turn_setter: Callable[[bool], None] | None = None,
 ) -> None:
     """dl_api.py 在所有定义之后调一次，把运行时依赖数据写入本模块。
 
@@ -234,7 +241,7 @@ def set_runtime(
     """
     global _NS, _server_db, _heartbeat_file, _solver_inbox, _main_user_id
     global _reply_all, _hormones, _last_status, _last_contact
-    global _contact_setter, _speaker_setter, _owner_turn_setter
+    global _contact_setter, _speaker_setter, _owner_turn_setter, _internal_turn_setter
 
     if namespace is not None:
         _NS = namespace
@@ -260,6 +267,8 @@ def set_runtime(
         _speaker_setter = current_speaker_setter
     if owner_turn_setter is not None:
         _owner_turn_setter = owner_turn_setter
+    if internal_turn_setter is not None:
+        _internal_turn_setter = internal_turn_setter
 
 
 def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
@@ -457,6 +466,12 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
                 sender = contact_names().get(user_id, "")
             # IM名不一定就是本名（他IM叫 neikos）；别名表统一成本名再认人。
             sender = canonical_sender(sender)
+            # 内部身份独立鉴权（防公网伪造 sender="SOLVER-xxx"）
+            _client_ip = str(self.client_address[0]) if getattr(self, "client_address", None) else ""
+            _auth_data_dir = _server_db().parent if _server_db() else _DATA_DIR
+            _is_internal = is_internal_request(sender, getattr(self, "headers", None), _client_ip, data_dir=_auth_data_dir)
+            _internal_wake = _is_internal or (bool(body.get("internal")) and is_loopback(_client_ip))
+            set_internal_turn(bool(_is_internal))
 
             # 2026-11-05 自查：这里以前在 sender 赋值之前调用，永远 NameError，
             # 所以"阿哦=熟人C"这种群里的身份对照一直学不进去。
@@ -476,7 +491,11 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
             if is_sleeping():
                 # 2026-11-05：评估探针（eval-）不是人，别把它塞进"未读"里——
                 # 网页收件箱会显示一条谁也没发过的消息。
-                _is_probe = str(user_id).startswith("eval-") or str(sender) in ("solver", "探针")
+                _is_probe = (
+                    str(user_id).startswith("eval-")
+                    or str(sender) == "探针"
+                    or (_is_internal and str(sender).strip().lower() == "solver")
+                )
                 if str(body.get("channel") or "").startswith("chat") and not _is_probe:
                     queue_pending(str(body.get("sender") or ""), str(body.get("message") or ""), "睡着了")
                 self._send(200, {
@@ -743,9 +762,6 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
             # 它只是提示词，不是人说的话；之前把它变成「[梗百科：11-1 …]」塞回去，
             # 她只能沉默或硬接。
             set_current_speaker(str(sender or ""))
-            _internal_wake = (str(sender or "").upper().startswith("SOLVER")
-                              or str(sender or "").lower().startswith("solver")
-                              or bool(body.get("internal")))
             _meme_note = "" if _internal_wake else meme_note(
                 message, aggressive=str(channel or "") == "chat_group")
             # 2026-11-08：同一段梗百科连着注入两遍，她会照着读两遍、第二次还被带偏
@@ -839,7 +855,7 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
                     _place_before = _space.where().get("room") or ""
                     _snap = _attention.snapshot()
                     _was_focus = _snap.get("mode") == "focus"
-                    if not str(body.get("internal") or "").strip() and not str(sender).startswith("SOLVER"):
+                    if not _internal_wake:
                         _attention.incoming(sender or "对方", message)
                 except Exception:  # noqa: BLE001
                     _place_before = ""
@@ -896,7 +912,7 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
                         ops_brain.propose(
                             title=_m.group(1).strip(),
                             detail=str(message)[:200],
-                            source="her" if not str(sender).startswith("SOLVER") else "solver",
+                            source="solver" if _is_internal else "her",
                         )
                         log.info("她提了一条修复请求：%s", _m.group(1).strip()[:60])
                     _clean = re.sub(r"\[FIX_REQUEST[:：][^\]\n]{2,120}\]", "", _reply).strip()
@@ -1001,7 +1017,7 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
             record_her_tictac(result)
             try:
                 maybe_start_gomoku_from_words(str(message or ""), str(result.get("reply") or ""),
-                                              result, str(sender or ""))
+                                              result, str(sender or ""), is_internal=_is_internal)
             except Exception:  # noqa: BLE001
                 pass
             record_her_gomoku(result)
@@ -1364,8 +1380,7 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
             # "知道她能看到信息，在心里默默想就行"，别让待回队列过一会儿又逼她回。
             if (not bubbles and str(channel or "").startswith("chat")
                     and not result.get("skip_this")
-                    and not body.get("internal")          # 2026-11-09：系统内部请求不排队
-                    and not str(sender or "").startswith("SOLVER")
+                    and not _internal_wake                # 2026-11-09：系统内部请求不排队
                     and not str(user_id).startswith("eval-")):
                 clean = re.sub(r"^(\s*\[系统：[^\]]*\]\s*)+", "", message)
                 clean = clean.split("】")[-1] if "】" in clean else clean
@@ -1395,7 +1410,7 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
                     bubbles = bubbles[:1]
                 elif roll < 0.6:
                     bubbles = bubbles[:2]
-            if str(sender or "") != "solver-channel" and len(bubbles) > 1 and sum(len(b) for b in bubbles) > 150:
+            if not (_is_internal and str(sender or "") == "solver-channel") and len(bubbles) > 1 and sum(len(b) for b in bubbles) > 150:
                 bubbles = bubbles[:1]
             # 她想主动给IM 里的某人发一条（[IM_SEND: 名字 | 内容]）：
             # 真发，发完如实告诉她结果；失败就直说没发出去。

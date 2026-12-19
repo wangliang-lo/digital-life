@@ -12,6 +12,7 @@ deploy/
 *.key
 *_api_key.txt
 web_auth_secret
+.internal_token
 allowed_ips.txt
 tunnel*
 __pycache__/

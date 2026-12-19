@@ -111,7 +111,16 @@ def chat(text: str) -> str:
                        "sender": "SOLVER-REPLAY", "channel": "chat_private",
                        "internal": True},
                       ensure_ascii=False).encode("utf-8")
-    req = urllib.request.Request(CHAT_URL, data=body, headers={"Content-Type": "application/json; charset=utf-8"})
+    headers = {"Content-Type": "application/json; charset=utf-8"}
+    try:
+        if str(ROOT) not in sys.path:
+            sys.path.insert(0, str(ROOT))
+        from dl_server.internal_auth import internal_headers  # noqa: PLC0415
+
+        headers.update(internal_headers(DATA))
+    except Exception:  # noqa: BLE001
+        pass
+    req = urllib.request.Request(CHAT_URL, data=body, headers=headers)
     with urllib.request.urlopen(req, timeout=300) as resp:
         data = json.loads(resp.read().decode("utf-8"))
     if data.get("ignored"):

@@ -1818,7 +1818,8 @@ def gomoku_block() -> str:
 
 
 def maybe_start_gomoku_from_words(message: str, reply: str, result: dict[str, Any],
-                                   speaker: str = "") -> None:
+                                   speaker: str = "",
+                                   is_internal: bool = False) -> None:
     """对方说"下五子棋"，她也答应了 → 替她把 9×9 的局开起来。"""
     said = str(message or "")
     if not re.search(r"五子棋|9\s*路|九路", said):
@@ -1835,7 +1836,7 @@ def maybe_start_gomoku_from_words(message: str, reply: str, result: dict[str, An
         if state.get("board") and any(state["board"]) and not state.get("result"):
             return
         who = str(speaker or "").strip()
-        if not who or who.upper().startswith("SOLVER"):
+        if not who or (is_internal and who.upper().startswith("SOLVER")):
             who = "小玩具"
         gomoku.new_game(who)
         result.pop("tictac_new", None)
@@ -3525,9 +3526,17 @@ def _set_current_speaker(value: str) -> None:
     _CURRENT_SPEAKER = value
 
 
+_IS_INTERNAL_TURN = False
+
+
 def _set_owner_turn(value: bool) -> None:
     global _IS_OWNER_TURN
     _IS_OWNER_TURN = value
+
+
+def _set_internal_turn(value: bool) -> None:
+    global _IS_INTERNAL_TURN
+    _IS_INTERNAL_TURN = bool(value)
 
 
 
@@ -3543,7 +3552,7 @@ def guest_identity_block() -> str:
     if _IS_OWNER_TURN:
         return ""
     who = str(_CURRENT_SPEAKER or "").strip()
-    if not who or who.upper().startswith("SOLVER") or who.lower().startswith("solver"):
+    if not who or (_IS_INTERNAL_TURN and (who.upper().startswith("SOLVER") or who.lower().startswith("solver"))):
         return ""
     alias = _load_guest_aliases().get(who, "")
     lines = ["\n【对面是谁】现在跟你说话的人，注册名叫「" + who + "」。"]
@@ -5035,6 +5044,14 @@ def main(argv: list[str] | None = None) -> int:
 
     global SERVER_DB
     SERVER_DB = Path(args.db)
+    try:
+        from dl_server.internal_auth import load_internal_token  # noqa: PLC0415
+
+        _tok = load_internal_token(SERVER_DB.parent, create=True)
+        if _tok:
+            log.info("内部鉴权 token 已就绪（%s）", SERVER_DB.parent / ".internal_token")
+    except Exception:  # noqa: BLE001
+        log.warning("初始化内部鉴权 token 失败", exc_info=True)
 
     executor = LifeExecutor(
         lambda: LifeManager(
@@ -5276,6 +5293,7 @@ _http_handler.set_runtime(
     current_contact_setter=_set_current_contact_id,
     current_speaker_setter=_set_current_speaker,
     owner_turn_setter=_set_owner_turn,
+    internal_turn_setter=_set_internal_turn,
 )
 
 

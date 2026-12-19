@@ -107,12 +107,28 @@ def append_record(item: dict) -> None:
         handle.write(json.dumps(item, ensure_ascii=False) + "\n")
 
 
+def _load_internal_token() -> str:
+    """读取内部鉴权令牌：优先 XIAOYU_INTERNAL_TOKEN，其次 data/.internal_token。"""
+    token = str(os.environ.get("XIAOYU_INTERNAL_TOKEN") or "").strip()
+    if token:
+        return token
+    token_file = ROOT / "data" / ".internal_token"
+    try:
+        return token_file.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
 def api_chat(message: str) -> dict:
     payload = {"message": message, "user_id": MAIN_USER_ID, "sender": "solver-channel"}
+    headers = {"Content-Type": "application/json; charset=utf-8"}
+    token = _load_internal_token()
+    if token:
+        headers["X-Internal-Token"] = token
     request = urllib.request.Request(
         API + "/chat",
         data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        headers={"Content-Type": "application/json; charset=utf-8"},
+        headers=headers,
         method="POST",
     )
     with urllib.request.urlopen(request, timeout=240) as response:

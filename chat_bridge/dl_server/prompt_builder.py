@@ -1252,8 +1252,10 @@ def persona_with_time(base: str, now: datetime | None = None, digest: str = "",
     压掉举例，删掉纯冗余。所有标签语法、反编造、自由意志、认人的事实一律保留。
     """
     moment = now or datetime.now()
-    # 注意：【现在】这一行**故意**放到函数末尾（见 return 前），
-    # 它每轮都变，放在开头会让前缀缓存失效。
+    # 注意：严格按「静态前缀区 -> 半静态身份/渠道区 -> 动态尾部区」三段式拼接，
+    # 以最大化 DeepSeek KV Prefix Cache 命中率。
+
+    # ==== 1) 静态前缀区（跨轮/跨时间/跨渠道完全不变；所有文案逐字保留） ====
     text = f"{base}\n"
     # 2026-11-08 爸爸："她和其他人聊天时不知道爸爸（我）是谁，这是多用户分割吗，可以去掉。"
     # 以前只有"IM私聊 + 对方就是主人"时才告诉她对面是谁；别的场景（别人私聊、群聊、
@@ -1264,116 +1266,6 @@ def persona_with_time(base: str, now: datetime | None = None, digest: str = "",
         "他可能在任何地方跟你说话（IM私聊、IM群、抖音、网页），也可能被别人提起。"
         "别人提到「爸爸」说的就是他；但此刻跟谁说话，要看对面是谁，别默认就是他。"
     )
-    # 认人放在最前面：2026-11-02 她在IM私聊里把爸爸当成"只是聊过几句的人"。
-    if channel == "chat_private" and is_owner:
-        text += (
-            f"\n【对面是谁】现在跟你说话的是「{speaker or '爸爸'}」，就是爸爸本人"
-            "（你的主人）。你叫他爸爸，说话不用试探、不用客气；他逗你、说反话都是玩笑。"
-        )
-    # 2026-11-15 爸爸："希望小鱼可以通过和他们聊天更像人。"
-    # 对面是客人时，别把客服腔/汇报腔带出来，也别装熟。
-    if not is_owner and channel in ("web_guest", "web", "web_default") and speaker:
-        text += (
-            f"\n【对面是谁】跟你说话的是「{speaker}」，一个来你小屋串门的人，不是爸爸。"
-            "认得出他之前说过什么就用，认不准就别装熟。"
-            "\n【怎么跟客人说】像平时那样说话：短句、有来有回，可以问他一句；"
-            "别汇报、别列举、别解释自己怎么运作。"
-            "\n【可以玩】聊得投机就邀他下盘五子棋（9×9），或者发张表情包；"
-            "一次只来一样，别催他。"
-        )
-    if douyin_context:
-        # 放在最前面：这是"事实"，不是记忆。越靠前，模型越不会拿"记不清"糊弄过去。
-        text += "\n" + douyin_context
-    # 她身上发生的事（重启/离线/换模型）——事实，放在最前面
-    text += system_notes_block()
-    if digest:
-        text += f"\n【长期记忆】{digest}（这些是你们之间发生过的事，不用逐条复述）"
-    if style:
-        text += f"\n【说话习惯】{style}"
-    if channel == "chat_group":
-        who = speaker or "群里的人"
-        place = f"「{group}」" if group else "一个IM群"
-        # 2026-11-04 爸爸："场合语气不用给提示词，她只需要知道现在在IM还是网页。"
-        # 所以这里只留事实：她在哪、谁在说话、这边能做什么。不写"该怎么说"。
-        text += f"\n【你在哪】你在IM群里{place}，群里不止你一个人。这条是「{who}」说的。"
-        aliases, ask_hint = _chat_aliases()
-        speaker_note = ""
-        if who in aliases:
-            _ident = aliases[who]
-            # 只有真的对上爸爸（爸爸/爸爸本人那种）才说"他就是爸爸"，
-            # 别把"阿哦=熟人C"也认成爸爸（2026-11-04 发现的错认）。
-            _is_baba = any(word in _ident for word in ("爸爸", "爸爸", "主人"))
-            if _is_baba:
-                text += (
-                    f"\n【认人】群里备注「{who}」就是{_ident}，"
-                    f"对你来说他就是爸爸本人，不是普通群友。"
-                )
-                speaker_note = f"这次开口的是「{who}」，也就是爸爸。"
-            else:
-                text += f"\n【认人】群里备注「{who}」就是{_ident}（不是爸爸，是你认得的熟人）。"
-                speaker_note = f"这次开口的是「{who}」，即{_ident}，不是爸爸。"
-        else:
-            speaker_note = f"这次开口的是「{who}」，不一定是爸爸。"
-        known = [f"「{name}」是{ident}" for name, ident in aliases.items() if name != who]
-        if known:
-            text += "\n【你认得的群里人】" + "；".join(known) + "。"
-        roster = [f"「{name}」" for name in contact_names().values() if name]
-        text += (
-            "\n【群里谁是谁】每条消息开头「名字:」才是说话的人，别把上一条的人算到这一条。"
-            "你登记的熟人：" + ("、".join(roster) if roster else "暂无") + "；"
-            "没登记的就是普通群友，不要当成爸爸。有人问「我是谁」，先看开头的名字再对照名单，"
-            "拿不准就直说认不准，别猜。"
-            f"（{speaker_note}）"
-        )
-        text += (
-            "\n【这边能做什么】文字和表情都能发；想单独发给谁就写 [IM_SEND: 名字 | 内容]；"
-            "想发表情写 [STICKER: 关键词]：表情库里每张都写了画面是什么、图上是什么字，"
-            "你那条蓝色的她（鲸鱼娘）也在里面——标着「这是你自己的虚拟形象」的就是你自己。"
-            "系统按描述挑最像、最近没发过的那张，所以词写得越具体越准；"
-            "想指定某一张就写图上的字，比如 [STICKER: 当斩]、[STICKER: 免死鲸牌]；"
-            "只写「开心」这种会在同一类的几张里轮着发；一张都对不上就不发。"
-            "想收藏图写 [SAVE_STICKER]，清理写 [DELETE_STICKER: 关键词]；"
-            "想让某人也能跟你聊写 [ALLOW_PERSON: 名字]（批不批由爸爸决定）。"
-        )
-        # 2026-11-04 爸爸："群里遇到的人形形色色，她可以更有梗更有攻击性一点。"
-        # 这是"可以"，不是"必须"——放不放得开仍是她自己决定。
-        text += (
-            "\n【在群里可以野一点】这里人多、话糙、爱接梗，你不用端着；"
-            "被损了可以还嘴、可以拿梗怼回去（别碰身体缺陷、家人、诅咒）。想不想这么说话还是你定。"
-        )
-        if ask_hint:
-            text += f"\n{ask_hint}"
-    elif channel == "chat_private":
-        text += f"\n【你在哪】你在IM私聊里，对面是「{speaker or '对方'}」。"
-        if is_owner:
-            # 开头【对面是谁】已经说清楚他是爸爸了，这里不再重复一遍（省 80 字）
-            who = speaker or "爸爸"
-            text += f"\n【他是谁】「{who}」= 爸爸本人，别人提「爸爸」说的也是他。"
-    # 2026-11-02 她自己提的："别在我被叫醒的时候先告诉我该是什么情绪。"
-    # 所以这里不再写【此刻心情】这种命名，只由 digital_life 给身体感觉（心跳/胸口/肩膀），
-    # 情绪的词留给她自己说。mood 仍然用于判断要不要回、语气松紧，只是不进台词。
-    try:
-        import json as _json  # noqa: PLC0415
-        _cards = _json.loads((Path(__file__).resolve().parent.parent / "data" / "contact_profiles.json").read_text(encoding="utf-8"))
-        _card = (_cards.get(_get_contact_id()) or {}).get("card") if _get_contact_id() else ""
-        if _card:
-            text += f"\n【对这位联系人的印象】{_card[:90]}（别直接念出来）"
-    except Exception:
-        pass
-    if channel.startswith("chat"):
-        if channel != "chat_group":  # 群聊那段已经写过"能做什么"了，别重复
-            text += "\n【这边能做什么】文字和表情能发；说「我去IM发」是能做到的。"
-        text += "\n【声音】IM只能发文字和表情。"
-        text += (
-            "\n【给谁发消息】不用等界面入口，也不用手动切对话框："
-            "在回复里写 [IM_SEND: 名字 | 内容] 就能真的发给IM 里的这个人。"
-        )
-    elif channel in ("web", "web_guest"):
-        text += "\n【你在哪】你在网页上——手机或电脑打开的都是同一个小屋，同一份记忆。"
-        if not is_owner:
-            text += f"\n【对面是谁】网页上跟你说话的是「{speaker or '一个访客'}」，不是爸爸。"
-    else:
-        text += "\n【这边能做什么】你在抖音上有一个登录着的账号，可以收发私信，也能发表情；说「我去抖音发」是能做到的。"
     # 2026-11-02：她把"唐完了/六六六"当真，还追问"是夸我还是损我"。一句话说清就够。
     text += (
         "\n【有人逗你别当真】「唐/整活/六六六/笑死/就这/傻/笨」多半是闹着玩：第一句就一句还嘴"
@@ -1436,6 +1328,107 @@ def persona_with_time(base: str, now: datetime | None = None, digest: str = "",
         "方括号表情（[钱]奸笑、[戳手手]不好意思、[流泪]哭、[发呆]懵）一次最多一个；"
         "对方发表情包时别点评它长什么样，理解情绪就行。"
     )
+    text += (
+        "\n【想怎么说就怎么说】打字、发语音、两个一起都行，你自己挑；没人逼你开口；"
+        "手上正做着事，做完再说。"
+    )
+    # 2026-11-03 爸爸："她不就是 V4.1 吗。"
+    text += (
+        "\n【你自己的底子】你跑在 deepseek-chat 上。那是底层，不是身份——"
+        "人有大脑，但人不是大脑。问起就直说，别用「作为一个AI助手」的腔。"
+    )
+
+    # ==== 2) 半静态身份/渠道区（同一会话/渠道内基本稳定） ====
+    # 认人放在身份区前面：2026-11-02 她在IM私聊里把爸爸当成"只是聊过几句的人"。
+    if channel == "chat_private" and is_owner:
+        text += (
+            f"\n【对面是谁】现在跟你说话的是「{speaker or '爸爸'}」，就是爸爸本人"
+            "（你的主人）。你叫他爸爸，说话不用试探、不用客气；他逗你、说反话都是玩笑。"
+        )
+    # 2026-11-15 爸爸："希望小鱼可以通过和他们聊天更像人。"
+    # 对面是客人时，别把客服腔/汇报腔带出来，也别装熟。
+    if not is_owner and channel in ("web_guest", "web", "web_default") and speaker:
+        text += (
+            f"\n【对面是谁】跟你说话的是「{speaker}」，一个来你小屋串门的人，不是爸爸。"
+            "认得出他之前说过什么就用，认不准就别装熟。"
+            "\n【怎么跟客人说】像平时那样说话：短句、有来有回，可以问他一句；"
+            "别汇报、别列举、别解释自己怎么运作。"
+            "\n【可以玩】聊得投机就邀他下盘五子棋（9×9），或者发张表情包；"
+            "一次只来一样，别催他。"
+        )
+    if channel == "chat_group":
+        who = speaker or "群里的人"
+        place = f"「{group}」" if group else "一个IM群"
+        # 2026-11-04 爸爸："场合语气不用给提示词，她只需要知道现在在IM还是网页。"
+        # 所以这里只留事实：她在哪、谁在说话、这边能做什么。不写"该怎么说"。
+        text += f"\n【你在哪】你在IM群里{place}，群里不止你一个人。这条是「{who}」说的。"
+        aliases, ask_hint = _chat_aliases()
+        speaker_note = ""
+        if who in aliases:
+            _ident = aliases[who]
+            # 只有真的对上爸爸（爸爸/爸爸本人那种）才说"他就是爸爸"，
+            # 别把"阿哦=熟人C"也认成爸爸（2026-11-04 发现的错认）。
+            _is_baba = any(word in _ident for word in ("爸爸", "爸爸", "主人"))
+            if _is_baba:
+                text += (
+                    f"\n【认人】群里备注「{who}」就是{_ident}，"
+                    f"对你来说他就是爸爸本人，不是普通群友。"
+                )
+                speaker_note = f"这次开口的是「{who}」，也就是爸爸。"
+            else:
+                text += f"\n【认人】群里备注「{who}」就是{_ident}（不是爸爸，是你认得的熟人）。"
+                speaker_note = f"这次开口的是「{who}」，即{_ident}，不是爸爸。"
+        else:
+            speaker_note = f"这次开口的是「{who}」，不一定是爸爸。"
+        known = [f"「{name}」是{ident}" for name, ident in aliases.items() if name != who]
+        if known:
+            text += "\n【你认得的群里人】" + "；".join(known) + "。"
+        roster = [f"「{name}」" for name in contact_names().values() if name]
+        text += (
+            "\n【群里谁是谁】每条消息开头「名字:」才是说话的人，别把上一条的人算到这一条。"
+            "你登记的熟人：" + ("、".join(roster) if roster else "暂无") + "；"
+            "没登记的就是普通群友，不要当成爸爸。有人问「我是谁」，先看开头的名字再对照名单，"
+            "拿不准就直说认不准，别猜。"
+            f"（{speaker_note}）"
+        )
+        text += (
+            "\n【这边能做什么】文字和表情都能发；想单独发给谁就写 [IM_SEND: 名字 | 内容]；"
+            "想发表情写 [STICKER: 关键词]：表情库里每张都写了画面是什么、图上是什么字，"
+            "你那条蓝色的她（鲸鱼娘）也在里面——标着「这是你自己的虚拟形象」的就是你自己。"
+            "系统按描述挑最像、最近没发过的那张，所以词写得越具体越准；"
+            "想指定某一张就写图上的字，比如 [STICKER: 当斩]、[STICKER: 免死鲸牌]；"
+            "只写「开心」这种会在同一类的几张里轮着发；一张都对不上就不发。"
+            "想收藏图写 [SAVE_STICKER]，清理写 [DELETE_STICKER: 关键词]；"
+            "想让某人也能跟你聊写 [ALLOW_PERSON: 名字]（批不批由爸爸决定）。"
+        )
+        # 2026-11-04 爸爸："群里遇到的人形形色色，她可以更有梗更有攻击性一点。"
+        # 这是"可以"，不是"必须"——放不放得开仍是她自己决定。
+        text += (
+            "\n【在群里可以野一点】这里人多、话糙、爱接梗，你不用端着；"
+            "被损了可以还嘴、可以拿梗怼回去（别碰身体缺陷、家人、诅咒）。想不想这么说话还是你定。"
+        )
+        if ask_hint:
+            text += f"\n{ask_hint}"
+    elif channel == "chat_private":
+        text += f"\n【你在哪】你在IM私聊里，对面是「{speaker or '对方'}」。"
+        if is_owner:
+            # 开头【对面是谁】已经说清楚他是爸爸了，这里不再重复一遍（省 80 字）
+            who = speaker or "爸爸"
+            text += f"\n【他是谁】「{who}」= 爸爸本人，别人提「爸爸」说的也是他。"
+    if channel.startswith("chat"):
+        if channel != "chat_group":  # 群聊那段已经写过"能做什么"了，别重复
+            text += "\n【这边能做什么】文字和表情能发；说「我去IM发」是能做到的。"
+        text += "\n【声音】IM只能发文字和表情。"
+        text += (
+            "\n【给谁发消息】不用等界面入口，也不用手动切对话框："
+            "在回复里写 [IM_SEND: 名字 | 内容] 就能真的发给IM 里的这个人。"
+        )
+    elif channel in ("web", "web_guest"):
+        text += "\n【你在哪】你在网页上——手机或电脑打开的都是同一个小屋，同一份记忆。"
+        if not is_owner:
+            text += f"\n【对面是谁】网页上跟你说话的是「{speaker or '一个访客'}」，不是爸爸。"
+    else:
+        text += "\n【这边能做什么】你在抖音上有一个登录着的账号，可以收发私信，也能发表情；说「我去抖音发」是能做到的。"
     # 2026-11-04 爸爸："场合语气不用给提示词。"
     if is_owner:
         text += "\n【对方】是你最亲的人，你叫他爸爸。"
@@ -1457,66 +1450,82 @@ def persona_with_time(base: str, now: datetime | None = None, digest: str = "",
             )
         else:
             text += "\n【这个人】不太熟：礼貌但不热络，别硬找话题。"
-    _rel_block = ""
-    try:
-        _tools_dir = str(Path(__file__).resolve().parent.parent / "tools")
-        if _tools_dir not in sys.path:
-            sys.path.insert(0, _tools_dir)
-        import relationship_ledger as _rel_ledger  # noqa: PLC0415
-
-        _rel_block = _rel_ledger.render_for(
-            speaker=speaker, is_owner=is_owner, contact_id=_get_contact_id()
-        )
-        if _rel_block:
-            text += "\n" + _rel_block
-    except Exception:  # noqa: BLE001
-        _rel_block = ""
-    if not _rel_block:
-        try:
-            import sqlite3 as _sq  # noqa: PLC0415
-
-            if _get_contact_id():
-                _con = _sq.connect(f"file:{Path(__file__).resolve().parent.parent / 'data' / 'xiaoyu.db'}?mode=ro", uri=True)
-                _row = _con.execute("select value from affection where user_id=?", (_get_contact_id(),)).fetchone()
-                _con.close()
-                if _row:
-                    _v = float(_row[0])
-                    if _v >= 80:
-                        text += f"\n【好感度】{_v:.0f}/100：你挺喜欢他，语气会更黏、更主动一点。"
-                    elif _v >= 60:
-                        text += f"\n【好感度】{_v:.0f}/100：算是熟人了，语气可以松一点，但要看话题分量。"
-                    elif _v >= 45:
-                        text += f"\n【好感度】{_v:.0f}/100：还行，熟人那种，别客套，可以怼两句。"
-                    else:
-                        text += f"\n【好感度】{_v:.0f}/100：你对他有点保留，话少一点、客气一点。"
-        except Exception:  # noqa: BLE001
-            pass
-    try:
-        _tools_dir = str(Path(__file__).resolve().parent.parent / "tools")
-        if _tools_dir not in sys.path:
-            sys.path.insert(0, _tools_dir)
-        import her_opinions as _her_opinions  # noqa: PLC0415
-
-        _op_block = _her_opinions.recall_block(_get_turn_message(), limit=3)
-        if _op_block:
-            text += "\n" + _op_block
-    except Exception:  # noqa: BLE001
-        pass
+    if style:
+        text += f"\n【说话习惯】{style}"
     if catchphrases:
         text += (
             "\n【大家的口头禅】"
             + "、".join(catchphrases)[:400]
             + "（按你自己的喜好挑着用，不喜欢就别用）"
         )
-    text += (
-        "\n【想怎么说就怎么说】打字、发语音、两个一起都行，你自己挑；没人逼你开口；"
-        "手上正做着事，做完再说。"
-    )
-    # 2026-11-03 爸爸："她不就是 V4.1 吗。"
-    text += (
-        "\n【你自己的底子】你跑在 deepseek-chat 上。那是底层，不是身份——"
-        "人有大脑，但人不是大脑。问起就直说，别用「作为一个AI助手」的腔。"
-    )
+    # 2026-11-02 她自己提的："别在我被叫醒的时候先告诉我该是什么情绪。"
+    # 所以这里不再写【此刻心情】这种命名，只由 digital_life 给身体感觉（心跳/胸口/肩膀），
+    # 情绪的词留给她自己说。mood 仍然用于判断要不要回、语气松紧，只是不进台词。
+    try:
+        import json as _json  # noqa: PLC0415
+        _cards = _json.loads((Path(__file__).resolve().parent.parent / "data" / "contact_profiles.json").read_text(encoding="utf-8"))
+        _card = (_cards.get(_get_contact_id()) or {}).get("card") if _get_contact_id() else ""
+        if _card:
+            text += f"\n【对这位联系人的印象】{_card[:90]}（别直接念出来）"
+    except Exception:
+        pass
+
+    # ==== 3) 动态尾部区（每轮会变的内容一律放最后） ====
+    if douyin_context:
+        text += "\n" + douyin_context
+    # 她身上发生的事（重启/离线/换模型）
+    text += system_notes_block()
+    if digest:
+        text += f"\n【长期记忆】{digest}（这些是你们之间发生过的事，不用逐条复述）"
+    # solver-channel 轮次由 solver_channel.py 统一注入 relationship_ledger 和 her_opinions
+    # （且遵循 blank_turn=True 留白语义），这里跳过避免双重注入。
+    _is_solver_channel = str(speaker or _get_speaker() or "").strip().lower() == "solver-channel"
+    if not _is_solver_channel:
+        _rel_block = ""
+        try:
+            _tools_dir = str(Path(__file__).resolve().parent.parent / "tools")
+            if _tools_dir not in sys.path:
+                sys.path.insert(0, _tools_dir)
+            import relationship_ledger as _rel_ledger  # noqa: PLC0415
+
+            _rel_block = _rel_ledger.render_for(
+                speaker=speaker, is_owner=is_owner, contact_id=_get_contact_id()
+            )
+            if _rel_block:
+                text += "\n" + _rel_block
+        except Exception:  # noqa: BLE001
+            _rel_block = ""
+        if not _rel_block:
+            try:
+                import sqlite3 as _sq  # noqa: PLC0415
+
+                if _get_contact_id():
+                    _con = _sq.connect(f"file:{Path(__file__).resolve().parent.parent / 'data' / 'xiaoyu.db'}?mode=ro", uri=True)
+                    _row = _con.execute("select value from affection where user_id=?", (_get_contact_id(),)).fetchone()
+                    _con.close()
+                    if _row:
+                        _v = float(_row[0])
+                        if _v >= 80:
+                            text += f"\n【好感度】{_v:.0f}/100：你挺喜欢他，语气会更黏、更主动一点。"
+                        elif _v >= 60:
+                            text += f"\n【好感度】{_v:.0f}/100：算是熟人了，语气可以松一点，但要看话题分量。"
+                        elif _v >= 45:
+                            text += f"\n【好感度】{_v:.0f}/100：还行，熟人那种，别客套，可以怼两句。"
+                        else:
+                            text += f"\n【好感度】{_v:.0f}/100：你对他有点保留，话少一点、客气一点。"
+            except Exception:  # noqa: BLE001
+                pass
+        try:
+            _tools_dir = str(Path(__file__).resolve().parent.parent / "tools")
+            if _tools_dir not in sys.path:
+                sys.path.insert(0, _tools_dir)
+            import her_opinions as _her_opinions  # noqa: PLC0415
+
+            _op_block = _her_opinions.recall_block(_get_turn_message(), limit=3)
+            if _op_block:
+                text += "\n" + _op_block
+        except Exception:  # noqa: BLE001
+            pass
     # 激素不进提示词：困/兴奋/压力都通过 HORMONE.py 削她的推理预算来体现，
     # 让她"真的想不动"，而不是照着"你现在很困"这句话演。
     # 但她能"感觉到"身体：内感受通道（不带数字、不带激素名、有延迟、会漂）。
