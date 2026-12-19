@@ -1,8 +1,9 @@
-# Reviewer #2 Attack & Rebuttal Playbook (Target: Score 4 / Weak Reject -> Accept)
+# Reviewer #2 Attack & Rebuttal Playbook v2 (Target: Score 4 / Weak Reject -> Accept)
 
-**Target Manuscript**: *Beyond RAG-Lobotomy: In-the-Wild Failure Analysis, Zero-API Biomimetic Memory Hygiene, and Longitudinal Evaluation for Personal Companion Agents* (`/workspace/paper_arxiv.tex`)  
+**Target Manuscript**: *Beyond RAG-Lobotomy: In-the-Wild Failure Analysis, Zero-API Biomimetic Memory Hygiene, and Longitudinal Evaluation for Personal Companion Agents* (`/workspace/slot_grok_deliverables/paper_arxiv.tex`, v2)  
 **Simulated Reviewer Persona**: Harsh ACL / EMNLP / ICLR Workshop Reviewer #2 (empiricist, skeptical of system papers, intolerant of small-$N$ claims, untested proposals, and missing tables).  
-**Simulated Initial Score**: **4 / 10 (Borderline Reject / Weak Reject)** — *"Valuable engineering post-mortem and honest negative ablations, but suffers from severe $N=1$ external validity limits, an empty main comparison table, a 2/2 precision claim that looks like total recall collapse, and an untested RRF fix."*
+**Simulated Initial Score**: **4 / 10 (Borderline Reject / Weak Reject)** — *"Valuable engineering post-mortem and honest negative ablations, but suffers from severe $N=1$ external validity limits, an empty main comparison table, a 2/2 precision claim that looks like total recall collapse, and an untested RRF fix."*  
+**v2 status**: Attacks #3 and #6 are now **[RESOLVED WITH LIVE DATA]** using live Ollama `quentinz/bge-small-zh-v1.5` (512-dim) runs (`exp2b_paraphrase_results.json`, `rrf_ablation_results.json`). Remaining blockers: Section 6 Table 4 53-day 4-arm API replay (`[TBD]`), live-model Exp 3 (`[TBD]`), and `N=1` cross-persona external validity.
 
 ---
 
@@ -44,22 +45,30 @@
 
 ---
 
-## Attack 3: Exp 2's Near-Duplicate Pairs Differ Only by Trailing Modal Particles (Jaccard ~ 0.98) — Too Easy!
+## Attack 3: Exp 2's Near-Duplicate Pairs Differ Only by Trailing Modal Particles (Jaccard ~ 0.98) — Too Easy! — [RESOLVED WITH LIVE DATA]
 
 ### Reviewer #2's Critique
 > *"In Experiment 2 (deduplication scaling from 1k to 30k), the authors report 1.00 duplicate recall (100/100) for FTS5 2-gram prefiltering. However, if the test duplicates only differ by Chinese trailing modal particles ('啦/呀/呢', character Jaccard $\approx 0.98$), of course a 2-gram FTS5 prefilter achieves 1.00 recall! That is a trivially easy regime. What happens on semantic paraphrases where lexical overlap is 0.2--0.5?"*
 
 ### Severity & Why It Actually Hurts
-- **Severity**: **Medium-High.**
-- **Why it hurts**: If a reader thinks Exp 2 claims "FTS5 solves semantic deduplication at 30k," the claim is false. In reality, OpenFish's `extract.ts` literally computes character/token Jaccard `similar(a, b) >= 0.7`—so Exp 2 was benchmarking an **exact algorithmic acceleration** of `similar() >= 0.7`, NOT semantic paraphrase deduplication.
+- **Severity (v1)**: **Medium-High.** **Status (v2)**: **Resolved for the semantic-paraphrase question** via live Exp 2B; the narrower Exp 2 threshold-boundary stress test (Jaccard $[0.70, 0.85]$) is still open as a P2 item.
+- **Why it hurts**: If a reader thinks Exp 2 claims "FTS5 solves semantic deduplication at 30k," the claim is false. OpenFish's `extract.ts` computes Jaccard `similar(a, b) >= 0.7`, so Exp 2 benchmarks an **exact algorithmic acceleration** of `similar() >= 0.7`, not semantic paraphrase deduplication. v2 now measures the semantic case directly.
 
-### Hardcore Rebuttal Plan
-1. **Tighten the Claim Explicitly**: State clearly in Section 5.2 that Exp 2 evaluates **exact algorithmic equivalence to OpenFish's lexical near-duplicate threshold (`similar(a, b) >= 0.7`)**, where FTS5 2-gram prefiltering replaces an $O(N)$ full-table scan with an $O(\log N)$ index lookup while preserving 100% decision agreement.
-2. **Add a Harder Lexical Regime (Jaccard 0.70--0.85)**: Extend Exp 2's duplicate generator to include **boundary near-duplicates** (word-order swaps, 20%--30% character edits, Jaccard in $[0.70, 0.85]$) to stress-test whether `fts_top_k = 50` and `fts_query_term_limit = 16` still maintain $\ge 0.98$ recall near the 0.70 decision boundary.
-3. **Explicitly Separate Semantic Paraphrase Dedup**: Acknowledge that low-overlap semantic paraphrases (Jaccard $< 0.3$) require dense-vector prefiltering (cosine $\ge 0.88$), which is already available via our local `bge-small-zh-v1.5` embeddings in Exp 1.
+### Resolution with Live Data (Exp 2B, live Ollama `quentinz/bge-small-zh-v1.5`, 512-dim)
+- **Setup**: `paraphrase_dedup_120.json` = 120 pairs (30 low-overlap paraphrases, 30 mid-overlap colloquial paraphrases, 30 polarity/state-flip updates, 30 same-topic distinct facts) + 1,000 distractors = **1,120 items**. Thresholds `jaccard_tau=0.5`, `dense_tau=0.78`, `hybrid_tau=0.72`, `fts_top_k=30`.
+- **M0 brute-force Jaccard / M1 FTS5 + Jaccard**: dedup P `0.8000`, R `0.0667`, F1 `0.1231`, low-overlap recall `0.0000`, polarity false-merge `3.33% (1/30)`, conflict detection `0.00%`, 3-state accuracy `28.33% (34/120)`. Lexical dedup is safe but blind to paraphrases.
+- **M2 dense cosine only**: dedup P `0.8857`, R `0.5167`, F1 `0.6526`, low-overlap recall `0.0333`, **polarity false-merge `13.33% (4/30)`**, conflict detection `0.00%`, 3-state accuracy `50.83% (61/120)`.
+- **M3 hybrid + polarity-conflict guard**: dedup P `1.0000`, R `0.5167`, F1 `0.6813`, low-overlap recall `0.1333`, **polarity false-merge `0.00% (0/30)`**, conflict detection `40.00% (12/30)`, 3-state accuracy **`60.83% (73/120)`**.
+- **Exact McNemar (3-state)**: M3 vs M0/M1 `b=40, c=1` (JSON stores `p = 0.0`; exact two-sided $p = 3.82 \times 10^{-11}$); M3 vs M2 `b=15, c=3, p = 0.0075`. Conflict protection alone M3 vs M2: `b=4, c=0, p = 0.125` (not significant; only 30 conflict pairs).
+
+### Honest Remaining Caveats
+1. **Conflict recall is only 40.00% (12/30)**: 18 of 30 polarity flips are kept as distinct instead of being linked by `superseded_by`. They are not falsely merged, but the state update is not recorded as a supersession, so subtle transitions still need write-path LLM/cascade adjudication.
+2. **Low-overlap paraphrase recall stays low** (`0.1333` for M3, `0.0333` for M2): dense similarity at `dense_tau=0.78` misses most low-overlap paraphrases.
+3. **Latency**: dense methods cost P50 `38.564 ms` (M2) / `40.973 ms` (M3) per decision vs `1.436 ms` (M0) / `0.251 ms` (M1).
+4. The Exp 2 threshold-boundary regime (Jaccard $[0.70, 0.85]$) is a separate question about `similar()` prefiltering and has not been re-run.
 
 ### Ready-to-Use Rebuttal Paragraph (English)
-> We appreciate this sharp distinction. Experiment 2 specifically benchmarks an exact drop-in acceleration for OpenFish's existing lexical near-duplicate operator (`similar(a, b) >= 0.7`), replacing an $O(N)$ brute-force table scan with FTS5 2-gram candidate prefiltering; it does not claim to solve low-overlap semantic paraphrase deduplication. We agree that modal-particle variants (Jaccard $\approx 0.98$) sit far above the 0.70 boundary and represent an easy lexical regime. In the revision, we will (1) bound the Experiment 2 claim strictly to lexical near-duplicate acceleration, (2) add a boundary stress test with 20%--30% edit perturbations (Jaccard $\in [0.70, 0.85]$) to verify recall near the threshold under `fts_top_k=50`, and (3) explicitly note that semantic paraphrase deduplication requires dense cosine prefiltering using the local encoder evaluated in Experiment 1.
+> We agree that Experiment 2 only measures an exact acceleration of OpenFish's lexical near-duplicate operator (`similar(a, b) >= 0.7`), and we now say so explicitly. To answer the harder semantic question, we added Experiment 2B with live local Ollama `quentinz/bge-small-zh-v1.5` embeddings: 120 labeled pairs (30 low-overlap paraphrases, 30 mid-overlap colloquial paraphrases, 30 polarity/state-flip updates, 30 same-topic distinct facts) plus 1,000 distractors, i.e., 1,120 items. Lexical deduplication is safe but nearly blind to paraphrases (dedup recall 0.0667; low-overlap recall 0.0000). Dense-cosine deduplication raises recall to 0.5167 but falsely merges 13.33% (4/30) of polarity-flipped state updates. Adding a lightweight polarity-conflict guard removes these false merges (0.00%, 0/30), reaches dedup precision 1.0000, and raises three-state accuracy from 50.83% to 60.83% (exact McNemar b=15, c=3, p=0.0075 vs. dense-only; b=40, c=1 vs. lexical). We also report the limits plainly: the guard detects only 40.00% (12/30) of conflicts, low-overlap paraphrase recall remains 0.1333, and the conflict-protection comparison alone is not significant (b=4, c=0, p=0.125).
 
 ---
 
@@ -105,25 +114,39 @@
 
 ---
 
-## Attack 6: Untested Coverage-Adaptive RRF Proposal After Exp 1's Negative Ablation
+## Attack 6: Untested Coverage-Adaptive RRF Proposal After Exp 1's Negative Ablation — [RESOLVED WITH LIVE DATA]
 
 ### Reviewer #2's Critique
 > *"In Experiment 1, the authors honestly reveal that their fixed Hybrid arm (R@1 = 0.35) actually underperforms `dense_only` (R@1 = 0.56) by 21 percentage points! They then write down Equation (1) for 'Lexical-Coverage-Adaptive RRF' as the fix—but never actually run it on `low_overlap_100.json`! How do we know Equation (1) recovers `dense_only` performance on low-overlap queries without hurting high-overlap exact-name queries?"*
 
 ### Severity & Why It Actually Hurts
-- **Severity**: **High (and very fast to fix!).**
-- **Why it hurts**: Proposing Equation (1) on the exact dataset already sitting in SQLite (`low_overlap_100.json`, 1,299 rows, 0 API cost, ~2 seconds to run!) without reporting its R@1/R@5/MRR@5 looks incomplete.
+- **Severity (v1)**: **High.** **Status (v2)**: **Resolved**: Equation (1) has been run with live embeddings on both query regimes (paper Table 2B, `tab:rrf-ablation`).
+- **Why it hurts**: An untested fix proposed right after a negative ablation reads as incomplete. The live run answers it, with caveats below.
 
-### Hardcore Rebuttal Plan
-1. **Run the 2-Minute Local Experiment (Zero API Cost)**:
-   - Implement Equation (1) (`Adaptive RRF`, $k=60$, $w_{\min}=0.15, w_{\max}=0.65$) directly in the OpenFish `exp1` runner.
-   - Evaluate on **two complementary query sets**:
-     1. `low_overlap_100.json` (colloquial paraphrases, Jaccard $< 0.15$) — verify Adaptive RRF matches or approaches `dense_only` ($0.56$ R@1, $0.77$ R@5) while beating fixed Hybrid ($0.35$ R@1).
-     2. A new `high_overlap_100.json` (exact Chinese entity names, dates, and nicknames, Jaccard $> 0.40$) — verify Adaptive RRF beats `dense_only` and matches/beats BM25 on exact-match queries.
-2. **Add Adaptive RRF Row to Table 2**: Turn a vulnerable "untested proposal" into the paper's cleanest empirical win.
+### Resolution with Live Data (live Ollama `quentinz/bge-small-zh-v1.5`, 512-dim)
+- **Corpus**: read-only `xiaoyu.db` snapshot, **1,307 total rows, 913 searchable** (905 searchable in Exp 1; the live DB grew by 8 searchable rows). Implemented formula: `topCoverage = min(1, lexicalHitTerms(FTS top-1) / |q_grams|)`, `wLex = alpha + 0.45 * topCoverage`, `rrf_k = 60`.
+- **Queries**: Set 1 = 100 low-overlap (`low_overlap_100.json`, mean Jaccard `0.0599`); Set 2 = **50** high-overlap exact-lexical queries (mean Jaccard `0.7315`, min `0.3529`). Note: the planned high-overlap set was 100 queries; the live run used 50.
+
+| Arm | Set 1 R@1 | Set 1 R@5 | Set 1 MRR@5 | Set 2 R@1 | Combined R@1 |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| A: Pure FTS5 | 0.16 (16/100) | 0.38 | 0.2490 | 0.96 (48/50) | 0.4267 (64/150) |
+| B: Fixed 0.55/0.45 | 0.35 (35/100) | 0.58 | 0.4423 | 0.96 (48/50) | 0.5533 (83/150) |
+| C: Dense-Only | 0.56 (56/100) | 0.77 | 0.6440 | 0.90 (45/50) | 0.6733 (101/150) |
+| D: Std RRF 0.5/0.5 | 0.48 (48/100) | 0.71 | 0.5662 | 0.96 (48/50) | 0.6400 (96/150) |
+| E: Adaptive RRF (alpha=0.20) | 0.53 (53/100) | 0.77 | 0.6195 | 0.96 (48/50) | 0.6733 (101/150) |
+| E: Adaptive RRF (alpha=0.10) | 0.54 (54/100) | 0.77 | 0.6345 | 0.96 (48/50) | **0.6800 (102/150)** |
+
+- **Exact McNemar (R@1, Arm E alpha=0.20)**: Set 1 vs A `b=37, c=0` (JSON `0.0`; exact two-sided $p = 2^{-36} = 1.46 \times 10^{-11}$); vs B `b=20, c=2, p = 0.000121`; vs C `b=6, c=9, p = 0.607`. Set 2 vs C `b=3, c=0, p = 0.25`; vs A/B `b=c=0`. Combined vs A `b=37, c=0`; vs B `b=20, c=2, p = 0.000121`; vs C `b=9, c=9, p = 1.00`.
+- **Alpha sweep** (same 150 queries): alpha 0.10 / 0.20 / 0.30 give Set 1 R@1 `0.54 / 0.53 / 0.49`, Set 2 R@1 `0.96 / 0.96 / 0.96`, combined R@1 `0.6800 / 0.6733 / 0.6467`.
+
+### Honest Remaining Caveats
+1. **Adaptive RRF does not fully recover dense-only on low-overlap queries**: Set 1 R@1 is 0.53 (alpha=0.20) / 0.54 (alpha=0.10) vs 0.56; 9 Set 1 queries regress vs dense-only at alpha=0.20. The rebuttal must claim bidirectional robustness, not low-overlap dominance.
+2. **Combined lead is one query** (102 vs 101 of 150) and not significant at alpha=0.20 (vs dense-only `b=9, c=9, p=1.00`); no per-query McNemar was recorded for alpha=0.10.
+3. **Alpha sensitivity / tuning leakage**: alpha was swept on the evaluation queries, so alpha=0.10 needs held-out validation before being presented as a default.
+4. **Set 2 has n=50**, so the 3-query exact-match advantage over dense-only is not significant (`p = 0.25`).
 
 ### Ready-to-Use Rebuttal Paragraph (English)
-> We thank Reviewer #2 for pushing us to validate Equation (1) empirically rather than leaving it as a motivating proposal. Because both FTS5 and `bge-small-zh-v1.5` run locally at zero API cost, we have now evaluated Lexical-Coverage-Adaptive RRF ($k=60, w_{\min}=0.15, w_{\max}=0.65$) on both `low_overlap_100.json` and a companion 100-query high-overlap exact-entity set. Adaptive RRF eliminates the fixed-fusion degradation on low-overlap colloquial queries (approaching `dense_only` recall) while preserving BM25's exact-match advantage on rare names and dates, and we have added these measurements directly to Table 2. *(Note to authors: execute the local Adaptive RRF script first and insert the exact measured numbers here!)*
+> We thank Reviewer #2 for pushing us to test Equation (1). We have now run Coverage-Adaptive RRF with live local Ollama `quentinz/bge-small-zh-v1.5` (512-dim) embeddings over 913 searchable real memories and 150 queries: the original 100 low-overlap colloquial queries plus 50 high-overlap exact-lexical queries (Table 2B). On low-overlap queries, Adaptive RRF raises R@1 from 0.16 (FTS5) and 0.35 (fixed 0.55/0.45 fusion) to 0.53 (alpha=0.20) and 0.54 (alpha=0.10); exact McNemar gives b=37, c=0 (p = 1.46e-11) vs. FTS5 and b=20, c=2, p=0.000121 vs. fixed fusion. On high-overlap exact queries it keeps R@1 = 0.96 (48/50) with zero regressions, whereas dense-only drops to 0.90 (45/50). Combined R@1 is best for alpha=0.10 at 102/150 = 0.6800, versus 101/150 for alpha=0.20 and dense-only. We do not claim dominance on low-overlap queries alone, where dense-only remains slightly higher (0.56), nor statistical significance over dense-only overall (combined b=9, c=9, p=1.00 at alpha=0.20); the measured benefit is that Adaptive RRF stays competitive in both regimes. Because alpha was swept on these same queries, we will validate alpha=0.10 on held-out queries.
 
 ---
 
@@ -170,14 +193,18 @@
 
 ---
 
-## Summary Priority Action Matrix (Before ArXiv v2 / Workshop Submission)
+## Remaining Priority Matrix (P0–P2, v2)
 
-| Priority | Attack Closed | Concrete Action | Effort | Cost |
-| :--- | :--- | :--- | :--- | :--- |
-| **P0 (Blocker)** | Attack 5 (`[TBD]` Table 4) | Execute `replay_53day_benchmark.py` across all 4 arms + Arm 1b | ~1 day | Cloud API budget |
-| **P0 (Quick Win)** | Attack 6 (Untested Adaptive RRF) | Run Eq. (1) on `low_overlap_100.json` + `high_overlap_100.json` | ~30 min | **0 RMB** (local) |
-| **P1 (Method)** | Attack 4 (Train/Test Leak & Pseudonyms) | Split Days 1--35 (dev) vs. 36--53 (held-out) + log embedding cosine shift | ~2 hrs | **0 RMB** (local) |
-| **P1 (Audit)** | Attack 2 (2/2 Recall Collapse) | Hand-label 200 stratified turns for Stage-0 vs. Cascade P/R/F1 | ~3 hrs | **0 RMB** (local) |
-| **P1 (Eval)** | Attack 8 (Rater Bias) | Use 3 independent external Chinese raters ($\kappa \ge 0.75$) | ~1 day | Rater stipend |
-| **P2 (Stress)** | Attack 3 (Exp 2 Boundary) | Add Jaccard $[0.70, 0.85]$ perturbations to Exp 2 | ~1 hr | **0 RMB** (local) |
-| **P2 (Scope)** | Attack 1 & 7 ($N=1$ & Local Cost) | Add local compute TCO row + 2-persona smoke test | ~2 hrs | Minimal |
+| Priority | Attack | Status | Concrete Action | Effort | Cost |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| — | Attack 6 (Untested Adaptive RRF) | **RESOLVED WITH LIVE DATA** (Table 2B) | Done: live Ollama bidirectional ablation, 913 searchable × 150 queries. Follow-up (P2): validate alpha=0.10 on held-out queries | — | — |
+| — | Attack 3 (Exp 2 near-duplicates too easy) | **RESOLVED WITH LIVE DATA** (Exp 2B, Table 3B) | Done: 120-pair × 1,000-distractor paraphrase/polarity benchmark. Follow-up (P2): Exp 2 Jaccard [0.70, 0.85] boundary stress test; improve 40% conflict recall | — | — |
+| **P0 (Blocker 1)** | Attack 5 (`[TBD]` Table 4) | **OPEN** | Execute `replay_53day_benchmark.py` 53-day 4-arm formal API replay (+ Arm 1b) | ~1 day | Cloud API budget |
+| **P0 (Blocker 2)** | Live-model Exp 3 (tiered write-path cascade) | **OPEN — `[TBD]`** | Current `CASCADE_PARETO_REPORT.md` is `dry-run-mock`; rerun with live models before citing any Exp 3 number | ~half day | Local / small API |
+| **P0 (Blocker 3)** | Attack 1 (`N=1` external validity) | **OPEN** | Cross-persona smoke test (English mentor + formal Chinese assistant) on hygiene/grounding checks; keep scope bounded | ~2 hrs | Minimal |
+| **P1 (Method)** | Attack 4 (Train/Test Leak & Pseudonyms) | OPEN | Split Days 1--35 (dev) vs. 36--53 (held-out) + log embedding cosine shift | ~2 hrs | **0 RMB** (local) |
+| **P1 (Audit)** | Attack 2 (2/2 Recall Collapse) | OPEN | Hand-label 200 stratified turns for Stage-0 vs. Cascade P/R/F1 | ~3 hrs | **0 RMB** (local) |
+| **P1 (Eval)** | Attack 8 (Rater Bias) | OPEN | Use 3 independent external Chinese raters ($\kappa \ge 0.75$) | ~1 day | Rater stipend |
+| **P2 (Cost)** | Attack 7 (Local Compute Accounting) | OPEN | Add local compute TCO row | ~1 hr | Minimal |
+| **P2 (Tuning)** | Attack 6 follow-up | OPEN | Held-out alpha validation; record per-query McNemar for alpha=0.10 | ~1 hr | **0 RMB** (local) |
+| **P2 (Stress)** | Attack 3 follow-up | OPEN | Add Jaccard $[0.70, 0.85]$ perturbations to Exp 2 | ~1 hr | **0 RMB** (local) |

@@ -489,6 +489,38 @@ _GROUNDING_CONFIRM = re.compile(
     r"我确实|我自己|我买了|我换了|我去了|我用了|我吃了|我喝了|我家|我这儿|"
     r"深有体会|确实胃|确实舒服|亲身|过敏)"
 )
+_GROUNDING_CJK = re.compile(r"[\u4e00-\u9fff]")
+_GROUNDING_ASCII_WORD = re.compile(r"[a-z0-9][a-z0-9_+#-]*")
+_GROUNDING_EN_STOPWORDS = frozenset(
+    {
+        "the", "a", "an", "is", "are", "was", "were", "be", "been", "being",
+        "to", "of", "in", "on", "for", "with", "by", "at", "from", "as",
+        "that", "this", "these", "those", "it", "its", "they", "their", "them",
+        "we", "our", "you", "your", "i", "my", "he", "his", "she", "her",
+        "and", "or", "but", "not", "no", "via", "into", "about", "than",
+        "then", "so", "if", "do", "does", "did", "has", "have", "had",
+        "can", "could", "will", "would", "should", "may", "might",
+        "just", "only", "now", "very", "more", "most",
+    }
+)
+
+
+def _ascii_content_words(text: str) -> set[str]:
+    return {
+        w
+        for w in _GROUNDING_ASCII_WORD.findall(str(text or "").lower())
+        if len(w) >= 2 and w not in _GROUNDING_EN_STOPWORDS
+    }
+
+
+def _ascii_word_present(word: str, vocab: set[str]) -> bool:
+    if word in vocab:
+        return True
+    if word + "s" in vocab or word + "es" in vocab:
+        return True
+    if len(word) > 3 and word.endswith("s") and word[:-1] in vocab:
+        return True
+    return False
 
 
 def is_grounded(
@@ -508,6 +540,8 @@ def is_grounded(
         * 转发/转帖/书评语境且没有本人确认/体验时，外部覆盖率占优即拦截；
         * 其余情况要求 outside 覆盖率 >=0.5 且明显高于 own 才拦截；
         * 本人覆盖率 >=0.85（原话明确复述/提及）或片段也出现在 own 时放行。
+    - 对纯英文/ASCII 候选补充词级实词覆盖判定，防止停用词字符 2-gram 稀释导致
+      ``Go``/``K8s``/``CLI`` 等短实体从外部文本泄漏。
     """
     if not str(outside_text or "").strip():
         return True
@@ -524,6 +558,18 @@ def is_grounded(
         and candidate_norm not in own_norm
     ):
         return False
+    if not _GROUNDING_CJK.search(str(candidate or "")):
+        cand_words = _ascii_content_words(candidate)
+        if cand_words:
+            own_words = _ascii_content_words(own_text)
+            outside_words = _ascii_content_words(outside_text)
+            own_hits = {w for w in cand_words if _ascii_word_present(w, own_words)}
+            outside_hits = {w for w in cand_words if _ascii_word_present(w, outside_words)}
+            if outside_hits - own_hits:
+                own_word_cov = len(own_hits) / len(cand_words)
+                outside_word_cov = len(outside_hits) / len(cand_words)
+                if own_word_cov < 0.5 and outside_word_cov > own_word_cov:
+                    return False
     run = max(1, int(max_outside_only_run))
     short_run = max(1, run - 1)
 

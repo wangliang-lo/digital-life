@@ -1,6 +1,6 @@
 # OpenFish 实验 3：写入路径分级级联（Tiered Cascade）Cost-Quality Pareto 报告
 
-- **运行模式**：`dry-run-mock`
+- **运行模式**：`provider=ollama`
 - **评测集规模**：`120` 条（60 闲聊 / 20 明确规则 / 25 隐晦需模型 / 15 陷阱负样本）
 - **计价基准**：DeepSeek-chat 公开参考单价 ¥2.0/1M input，¥8.0/1M output（缓存未命中保守估算）
 
@@ -8,27 +8,27 @@
 
 | 策略 / 档位 | LLM 调用 | 调用削减 % | 总 Tokens | Token 节省 % | 估算账单 (¥) | Precision | Recall | F1 | 陷阱误写 FP% | 均耗时 (ms) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `S0_all_cloud_llm` | 120 | 0.0% | 17691 | 0.0% | 0.05527 | 1.000 | 0.956 | 0.977 | 0.0% | 420.0 |
-| `S1_pure_rules_only` | 0 | 100.0% | 0 | 100.0% | 0.00000 | 1.000 | 0.444 | 0.615 | 0.0% | 0.0 |
-| `S2_cascade_ultra_strict` | 9 | 92.5% | 1558 | 91.2% | 0.00535 | 1.000 | 0.444 | 0.615 | 0.0% | 31.5 |
-| `S2_cascade_strict` | 9 | 92.5% | 1558 | 91.2% | 0.00535 | 1.000 | 0.622 | 0.767 | 0.0% | 31.5 |
-| `S2_cascade_balanced` | 25 | 79.2% | 4331 | 75.5% | 0.01501 | 1.000 | 0.956 | 0.977 | 0.0% | 87.5 |
-| `S2_cascade_recall` | 34 | 71.7% | 5556 | 68.6% | 0.01849 | 1.000 | 0.956 | 0.977 | 0.0% | 119.0 |
-| `S2_cascade_wide` | 72 | 40.0% | 10700 | 39.5% | 0.03311 | 1.000 | 0.956 | 0.977 | 0.0% | 252.0 |
-| `S3_local_ollama_only` | 47 | 60.8% | 7659 | 56.7% | 0.00000 | 1.000 | 0.822 | 0.902 | 0.0% | 25.5 |
+| `S0_all_cloud_llm` | 120 | 0.0% | 17043 | 0.0% | 0.05008 | 0.927 | 0.844 | 0.884 | 20.0% | 7773.6 |
+| `S1_pure_rules_only` | 0 | 100.0% | 0 | 100.0% | 0.00000 | 0.875 | 0.311 | 0.459 | 13.3% | 0.1 |
+| `S2_cascade_ultra_strict` | 11 | 90.8% | 1775 | 89.6% | 0.00592 | 1.000 | 0.467 | 0.636 | 0.0% | 1127.5 |
+| `S2_cascade_strict` | 11 | 90.8% | 1775 | 89.6% | 0.00592 | 1.000 | 0.556 | 0.714 | 0.0% | 1127.5 |
+| `S2_cascade_balanced` | 27 | 77.5% | 4398 | 74.2% | 0.01445 | 1.000 | 0.800 | 0.889 | 0.0% | 2611.3 |
+| `S2_cascade_recall` | 39 | 67.5% | 6026 | 64.6% | 0.01904 | 1.000 | 0.867 | 0.929 | 0.0% | 3287.9 |
+| `S2_cascade_wide` | 78 | 35.0% | 11091 | 34.9% | 0.03233 | 0.975 | 0.867 | 0.918 | 6.7% | 4921.5 |
+| `S3_local_ollama_only` | 47 | 60.8% | 7529 | 55.8% | 0.00000 | 1.000 | 0.844 | 0.916 | 0.0% | 4663.4 |
 
 ## 2. ASCII Cost-Quality Pareto 图（横轴：LLM 调用数，纵轴：F1）
 
 ```text
 F1 1.0
 │                                                       
-│           c   d                e                    0 
-│                     L                                 
 │                                                       
-│    b                                                  
-│1   a                                                  
+│            c    d   L            e                  0 
 │                                                       
+│     b                                                 
+│     a                                                 
 │                                                       
+│1                                                      
 │                                                       
 │                                                       
 │                                                       
@@ -37,14 +37,14 @@ F1 1.0
 └───────────────────────────────────────────────────────
        0                                      LLM Calls (120)
 Legend:
-  0 = S0_all_cloud_llm (calls=120, F1=0.977, P=1.000, R=0.956)
-  1 = S1_pure_rules_only (calls=0, F1=0.615, P=1.000, R=0.444)
-  a = S2_cascade_ultra_strict (calls=9, F1=0.615, P=1.000, R=0.444)
-  b = S2_cascade_strict (calls=9, F1=0.767, P=1.000, R=0.622)
-  c = S2_cascade_balanced (calls=25, F1=0.977, P=1.000, R=0.956)
-  d = S2_cascade_recall (calls=34, F1=0.977, P=1.000, R=0.956)
-  e = S2_cascade_wide (calls=72, F1=0.977, P=1.000, R=0.956)
-  L = S3_local_ollama_only (calls=47, F1=0.902, P=1.000, R=0.822)
+  0 = S0_all_cloud_llm (calls=120, F1=0.884, P=0.927, R=0.844)
+  1 = S1_pure_rules_only (calls=0, F1=0.459, P=0.875, R=0.311)
+  a = S2_cascade_ultra_strict (calls=11, F1=0.636, P=1.000, R=0.467)
+  b = S2_cascade_strict (calls=11, F1=0.714, P=1.000, R=0.556)
+  c = S2_cascade_balanced (calls=27, F1=0.889, P=1.000, R=0.800)
+  d = S2_cascade_recall (calls=39, F1=0.929, P=1.000, R=0.867)
+  e = S2_cascade_wide (calls=78, F1=0.918, P=0.975, R=0.867)
+  L = S3_local_ollama_only (calls=47, F1=0.916, P=1.000, R=0.844)
 ```
 
 ## 3. 阶段分流统计（Stage 0 / Stage 1 / Stage 2）
@@ -52,10 +52,10 @@ Legend:
 | 策略 / 档位 | Stage 0 拦截 | Stage 1 规则命中 | Stage 2 模型升级 | 断路器触发 |
 |---|---:|---:|---:|---|
 | `S0_all_cloud_llm` | 0 | 0 | 120 | NO |
-| `S1_pure_rules_only` | 0 | 20 | 0 | NO |
-| `S2_cascade_ultra_strict` | 99 | 12 | 9 | NO |
-| `S2_cascade_strict` | 91 | 20 | 9 | NO |
-| `S2_cascade_balanced` | 75 | 20 | 25 | NO |
-| `S2_cascade_recall` | 66 | 20 | 34 | NO |
-| `S2_cascade_wide` | 28 | 20 | 72 | NO |
+| `S1_pure_rules_only` | 0 | 16 | 0 | NO |
+| `S2_cascade_ultra_strict` | 99 | 10 | 11 | NO |
+| `S2_cascade_strict` | 95 | 14 | 11 | NO |
+| `S2_cascade_balanced` | 79 | 14 | 27 | NO |
+| `S2_cascade_recall` | 67 | 14 | 39 | NO |
+| `S2_cascade_wide` | 28 | 14 | 78 | NO |
 | `S3_local_ollama_only` | 73 | 0 | 47 | NO |

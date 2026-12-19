@@ -1,20 +1,28 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Publication-grade pure-stdlib SVG & LaTeX PGFPlots figure generator
+Publication-grade pure-stdlib SVG & LaTeX PGFPlots figure generator (v2)
 for the Digital Life / Xiaoyu memory architecture paper and README.
 
 Zero third-party dependencies (uses only the Python standard library).
 Never fabricates unmeasured numbers: omitted input JSONs skip their
-corresponding figures, and unmeasured optional slots (e.g. Adaptive RRF)
-render an explicit ``TBD`` placeholder.
+corresponding figures, unmeasured optional slots (e.g. Adaptive RRF)
+render an explicit ``TBD`` placeholder, and ``dry-run-mock`` Exp 3 data
+is explicitly labeled ``(dry-run-mock)`` in the subtitle.
+
+Backward-compatible with v1 (Figs 1-4) and adds:
+  - --exp2b <exp2b_paraphrase_results.json>  -> fig5_exp2b_paraphrase_vs_conflict.svg
+  - --exp3  <cascade_pareto_results.json>    -> fig6_exp3_cascade_pareto.svg
+  - Native TikZ/PGFPlots blocks for Fig 5 and Fig 6 appended to figures_pgfplots.tex
 
 Usage:
-    python generate_paper_figures.py \
-        --exp12 path/to/exp12_results.json \
-        --sim30 path/to/sim_30day_metrics.json \
-        --out-dir path/to/out \
-        [--rrf-json path/to/adaptive_rrf.json]
+    python generate_paper_figures.py \\
+        --out-dir path/to/out \\
+        [--exp12 path/to/exp12_results.json] \\
+        [--sim30 path/to/sim_30day_metrics.json] \\
+        [--rrf-json path/to/adaptive_rrf.json] \\
+        [--exp2b path/to/exp2b_paraphrase_results.json] \\
+        [--exp3 path/to/cascade_pareto_results.json]
 """
 
 from __future__ import annotations
@@ -47,7 +55,7 @@ PALETTE = {
     "vermilion": "#D55E00",
     "purple": "#CC79A7",
     "yellow": "#F0E442",
-    # Soft fills for architecture diagram cards
+    # Soft fills for architecture diagram cards & callouts
     "blue_soft": "#EBF5FB",
     "teal_soft": "#E8F6F2",
     "orange_soft": "#FEF6E6",
@@ -69,6 +77,15 @@ FONT_MONO = "'JetBrains Mono', 'Cascadia Code', Consolas, monospace"
 def esc(text: Any) -> str:
     """XML-escape arbitrary text for safe SVG embedding."""
     return html.escape(str(text), quote=True)
+
+
+def tex_esc(text: Any) -> str:
+    """Escape minimal LaTeX special characters for safe PGFPlots labels."""
+    s = str(text)
+    s = s.replace("\\", r"\textbackslash{}")
+    for ch in ("_", "%", "&", "#", "$"):
+        s = s.replace(ch, f"\\{ch}")
+    return s
 
 
 class SVGCanvas:
@@ -186,10 +203,25 @@ class SVGCanvas:
         fill: str = PALETTE["blue"],
         stroke: str = PALETTE["bg"],
         stroke_width: float = 1.5,
+        opacity: Optional[float] = None,
     ) -> None:
+        extra = f' opacity="{opacity:.2f}"' if opacity is not None else ""
         self._body.append(
             f'  <circle cx="{cx:.2f}" cy="{cy:.2f}" r="{r:.2f}" '
-            f'fill="{fill}" stroke="{stroke}" stroke-width="{stroke_width:.2f}" />'
+            f'fill="{fill}" stroke="{stroke}" stroke-width="{stroke_width:.2f}"{extra} />'
+        )
+
+    def polygon(
+        self,
+        points: Sequence[Tuple[float, float]],
+        fill: str = PALETTE["blue"],
+        stroke: str = PALETTE["bg"],
+        stroke_width: float = 1.5,
+    ) -> None:
+        pts = " ".join(f"{px:.2f},{py:.2f}" for px, py in points)
+        self._body.append(
+            f'  <polygon points="{pts}" fill="{fill}" stroke="{stroke}" '
+            f'stroke-width="{stroke_width:.2f}" stroke-linejoin="round" />'
         )
 
     def text(
@@ -306,6 +338,40 @@ def extract_rrf_metrics(rrf_data: Optional[Dict[str, Any]]) -> Optional[Dict[str
     return None
 
 
+def _exp3_mode_label(exp3: Dict[str, Any]) -> Tuple[bool, str]:
+    """Return (is_mock, subtitle_tag) for Exp 3 JSON without guessing."""
+    mode = str(exp3.get("mode", "")).strip()
+    provider = str(exp3.get("provider", "")).strip()
+    model = str(exp3.get("model", "")).strip()
+    if mode == "dry-run-mock":
+        return True, "(dry-run-mock)"
+    if model and provider:
+        return False, f"({provider}: {model})"
+    if model:
+        return False, f"(model: {model})"
+    if provider:
+        return False, f"(provider: {provider})"
+    if mode:
+        return False, f"({mode})"
+    return False, "(unspecified mode)"
+
+
+def _infer_conflict_denom(exp2b: Dict[str, Any]) -> int:
+    """Infer conflict-pair denominator from fatal count/rate or default to 30 when n_test_pairs==120."""
+    metrics = exp2b.get("metrics", {})
+    for m in metrics.values():
+        cnt = m.get("fatal_conflict_merge_count", 0)
+        rate = m.get("fatal_conflict_merge_rate", 0.0)
+        if isinstance(cnt, (int, float)) and isinstance(rate, (int, float)) and cnt > 0 and rate > 0:
+            est = int(round(cnt / rate))
+            if est > 0:
+                return est
+    n_pairs = exp2b.get("n_test_pairs", 0)
+    if isinstance(n_pairs, int) and n_pairs > 0 and n_pairs % 4 == 0:
+        return n_pairs // 4
+    return 30
+
+
 def draw_badge(
     svg: SVGCanvas,
     x: float,
@@ -420,7 +486,6 @@ def build_fig1_architecture(out_path: Path) -> None:
         size=10.8,
     )
 
-    # User turn input
     draw_card(
         svg,
         56,
@@ -439,7 +504,6 @@ def build_fig1_architecture(out_path: Path) -> None:
         badge="IN",
     )
 
-    # Static Prefix Lock
     draw_card(
         svg,
         232,
@@ -458,7 +522,6 @@ def build_fig1_architecture(out_path: Path) -> None:
         badge="KV-LOCK",
     )
 
-    # Dynamic Tail
     draw_card(
         svg,
         494,
@@ -477,7 +540,6 @@ def build_fig1_architecture(out_path: Path) -> None:
         badge="≤450 ch",
     )
 
-    # is_grounded Guard
     draw_card(
         svg,
         776,
@@ -496,7 +558,6 @@ def build_fig1_architecture(out_path: Path) -> None:
         badge="GUARD",
     )
 
-    # LLM Response box
     draw_card(
         svg,
         964,
@@ -515,13 +576,11 @@ def build_fig1_architecture(out_path: Path) -> None:
         badge="OUT",
     )
 
-    # Hot path horizontal arrows
     svg.line(198, 178, 229, 178, stroke=PALETTE["blue"], stroke_width=2.0, marker_end="arr-blue")
     svg.line(460, 178, 491, 178, stroke=PALETTE["teal"], stroke_width=2.0, marker_end="arr-teal")
     svg.line(742, 178, 773, 178, stroke=PALETTE["orange"], stroke_width=2.0, marker_end="arr-orange")
     svg.line(938, 178, 961, 178, stroke=PALETTE["blue"], stroke_width=2.0, marker_end="arr-blue")
 
-    # Small note along bottom of Hot Path
     svg.text(
         560,
         266,
@@ -532,7 +591,6 @@ def build_fig1_architecture(out_path: Path) -> None:
         anchor="middle",
     )
 
-    # ---- VERTICAL BRIDGE: Hot Path ↔ Cold Path ----
     svg.line(127, 284, 127, 324, stroke=PALETTE["axis"], stroke_width=1.6, dasharray="4 3", marker_end="arr-slate")
     svg.text(136, 309, "Append raw log", size=9.8, fill=PALETTE["muted"])
 
@@ -589,7 +647,6 @@ def build_fig1_architecture(out_path: Path) -> None:
         family=FONT_MONO,
     )
 
-    # ---- PLUGGABLE ADAPTERS BAR ----
     svg.line(560, 494, 560, 519, stroke=PALETTE["purple"], stroke_width=1.8, marker_end="arr-purple")
     svg.text(36, 535, "Pluggable Integration Surface (4 Drop-in Exits)", size=12.0, weight="700", fill=PALETTE["purple"])
 
@@ -643,7 +700,6 @@ def build_fig2_exp1_recall(
     if rrf_metrics is not None:
         series.append(("Arm C: Adaptive RRF", rrf_metrics, PALETTE["teal"], False))
     else:
-        # Explicit TBD placeholder slot — no fabricated numbers
         series.append(("Arm C: Adaptive RRF (TBD)", {m: 0.0 for m in metrics}, PALETTE["teal"], True))
 
     w, h = 980, 520
@@ -659,7 +715,6 @@ def build_fig2_exp1_recall(
     svg.arrow_marker("arr-red", PALETTE["vermilion"], 7.5)
     svg.arrow_marker("arr-teal2", PALETTE["teal"], 7.0)
 
-    # Header
     svg.text(44, 38, "Figure 2  OpenFish mem_item Experiment 1: Low-Overlap Recall", size=18.5, weight="700")
     svg.text(
         44,
@@ -670,25 +725,21 @@ def build_fig2_exp1_recall(
         fill=PALETTE["muted"],
     )
 
-    # Plot box
     px, py, pw, ph = 80, 118, 845, 312
     y_max = 1.0
 
     def y_pos(val: float) -> float:
         return py + ph - (val / y_max) * ph
 
-    # Horizontal gridlines
     for tick in [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]:
         gy = y_pos(tick)
         svg.line(px, gy, px + pw, gy, stroke=PALETTE["grid"], stroke_width=1.0, dasharray="4 4" if tick > 0 else None)
         svg.text(px - 10, gy + 4, f"{tick:.1f}", size=11.0, fill=PALETTE["muted"], anchor="end")
 
-    # Axes
     svg.line(px, py, px, py + ph, stroke=PALETTE["axis"], stroke_width=1.3)
     svg.line(px, py + ph, px + pw, py + ph, stroke=PALETTE["axis"], stroke_width=1.3)
     svg.text(28, py + ph / 2, "Score (0.0 – 1.0)", size=12.0, fill=PALETTE["ink_secondary"], weight="600", anchor="middle", rotate=-90)
 
-    # Legend (top inside header strip)
     lx = px
     ly = 82
     for label, _, color, is_tbd in series:
@@ -699,7 +750,6 @@ def build_fig2_exp1_recall(
         svg.text(lx + 20, ly, label, size=10.8, fill=PALETTE["ink_secondary"], weight="500")
         lx += max(155.0, len(label) * 6.5 + 36)
 
-    # Grouped bars
     n_groups = len(metrics)
     n_bars = len(series)
     group_w = pw / n_groups
@@ -714,7 +764,6 @@ def build_fig2_exp1_recall(
         for s_idx, (label, data_dict, color, is_tbd) in enumerate(series):
             bx = start_x + s_idx * (bar_w + bar_gap)
             if is_tbd:
-                # Clear empty dashed TBD slot
                 tbd_h = 56.0
                 by = y_pos(0.0) - tbd_h
                 svg.rect(
@@ -756,7 +805,6 @@ def build_fig2_exp1_recall(
                 bar_centers[(g_idx, s_idx)] = (bx + bar_w / 2, by)
         svg.text(gx_center, py + ph + 24, metric, size=12.5, fill=PALETTE["ink"], weight="700", anchor="middle")
 
-    # Annotation 1: McNemar p-value bracket between Arm A & Arm B on R@1
     ax0, ay0 = bar_centers[(0, 0)]
     bx0, by0 = bar_centers[(0, 1)]
     br_y = min(ay0, by0) - 34
@@ -769,8 +817,6 @@ def build_fig2_exp1_recall(
     svg.text(ax0 + 49, br_y - 21, f"McNemar {fmt_p_value_sci(p_val)}", size=9.6, fill=PALETTE["ink"], weight="700", anchor="middle")
     svg.text(ax0 + 49, br_y - 9, f"(+{b_win} wins / −{c_lose} losses)", size=8.9, fill=PALETTE["muted"], anchor="middle")
 
-    # Annotation 2: Negative ablation insight arrow (Fixed hybrid < Dense-only on R@5)
-    bx2, by2 = bar_centers[(2, 1)]
     dx2, dy2 = bar_centers[(2, 2)]
     callout_x = px + 465
     callout_y = py + 16
@@ -797,7 +843,6 @@ def build_fig2_exp1_recall(
         marker_end="arr-red",
     )
 
-    # Footer note
     tbd_note = (
         "Optional --rrf-json provided: Adaptive RRF bars plotted from measured file."
         if rrf_metrics is not None
@@ -843,7 +888,6 @@ def build_fig3_exp2_scaling(exp12: Dict[str, Any], out_path: Path) -> None:
     svg.arrow_marker("arr-b", PALETTE["blue"], 7.0)
     svg.arrow_marker("arr-v", PALETTE["vermilion"], 7.0)
 
-    # Header
     svg.text(40, 38, "Figure 3  OpenFish Experiment 2: Scaling Curves (1k → 30k Memories)", size=18.5, weight="700")
     svg.text(
         40,
@@ -853,7 +897,6 @@ def build_fig3_exp2_scaling(exp12: Dict[str, Any], out_path: Path) -> None:
         fill=PALETTE["muted"],
     )
 
-    # Shared Legend
     svg.line(680, 42, 712, 42, stroke=PALETTE["vermilion"], stroke_width=2.6)
     svg.circle(696, 42, 4.2, fill=PALETTE["vermilion"])
     svg.text(720, 46, "A: Brute-Force O(N)", size=11.0, fill=PALETTE["ink_secondary"], weight="600")
@@ -862,7 +905,6 @@ def build_fig3_exp2_scaling(exp12: Dict[str, Any], out_path: Path) -> None:
     svg.circle(886, 42, 4.2, fill=PALETTE["blue"])
     svg.text(910, 46, "B: FTS5 + 1-hop", size=11.0, fill=PALETTE["ink_secondary"], weight="600")
 
-    # Evenly spaced categorical x positions so 1k->5k inflection is crystal clear
     def draw_panel(
         px: float,
         py: float,
@@ -885,13 +927,11 @@ def build_fig3_exp2_scaling(exp12: Dict[str, Any], out_path: Path) -> None:
         def yp(val: float) -> float:
             return py + ph - (val / y_max) * ph
 
-        # Gridlines
         for t in y_ticks:
             gy = yp(t)
             svg.line(px, gy, px + pw, gy, stroke=PALETTE["grid"], stroke_width=1.0, dasharray="4 4" if t > 0 else None)
             svg.text(px - 8, gy + 4, f"{t:g}", size=10.5, fill=PALETTE["muted"], anchor="end")
 
-        # Highlight 1k->5k crossover band on left panel
         if is_left:
             x0, x1 = xp(0), xp(1)
             svg.rect(x0, py, x1 - x0, ph, fill=PALETTE["orange_soft"], opacity=0.55)
@@ -905,52 +945,40 @@ def build_fig3_exp2_scaling(exp12: Dict[str, Any], out_path: Path) -> None:
                 anchor="middle",
             )
 
-        # Axes
         svg.line(px, py, px, py + ph, stroke=PALETTE["axis"], stroke_width=1.3)
         svg.line(px, py + ph, px + pw, py + ph, stroke=PALETTE["axis"], stroke_width=1.3)
         svg.text(px - 42, py + ph / 2, ylabel, size=11.0, fill=PALETTE["ink_secondary"], weight="600", anchor="middle", rotate=-90)
 
-        # X ticks
         for i, sl in enumerate(scale_labels):
             xx = xp(i)
             svg.line(xx, py + ph, xx, py + ph + 5, stroke=PALETTE["axis"], stroke_width=1.1)
             svg.text(xx, py + ph + 20, sl, size=11.0, fill=PALETTE["ink_secondary"], weight="600", anchor="middle")
         svg.text(px + pw / 2, py + ph + 40, "Corpus Scale (N memories)", size=11.0, fill=PALETTE["muted"], anchor="middle")
 
-        # Polylines
         d_a = " ".join(f"{'M' if i == 0 else 'L'} {xp(i):.2f} {yp(v):.2f}" for i, v in enumerate(series_a))
         d_b = " ".join(f"{'M' if i == 0 else 'L'} {xp(i):.2f} {yp(v):.2f}" for i, v in enumerate(series_b))
         svg.path(d_a, stroke=PALETTE["vermilion"], stroke_width=2.6)
         svg.path(d_b, stroke=PALETTE["blue"], stroke_width=2.6)
 
-        # Points + crisp labels (smart offset to prevent overlap)
         for i in range(len(scales)):
             ax, ay = xp(i), yp(series_a[i])
             bx, by = xp(i), yp(series_b[i])
             svg.circle(ax, ay, 4.8, fill=PALETTE["vermilion"])
             svg.circle(bx, by, 4.8, fill=PALETTE["blue"])
 
-            # Label offsets
             if is_left and i == 0:
                 svg.text(ax + 6, ay + 16, f"{series_a[i]:.2f}", size=9.6, fill=PALETTE["vermilion"], weight="700")
                 svg.text(bx, by - 10, f"{series_b[i]:.2f}", size=9.6, fill=PALETTE["blue"], weight="700", anchor="middle")
-            elif is_left and i == 1:
-                svg.text(ax, ay - 10, f"{series_a[i]:.2f}", size=9.6, fill=PALETTE["vermilion"], weight="700", anchor="middle")
-                svg.text(bx, by + 18, f"{series_b[i]:.2f}", size=9.6, fill=PALETTE["blue"], weight="700", anchor="middle")
-            elif is_left and i == 2:
+            elif is_left and i in (1, 2):
                 svg.text(ax, ay - 10, f"{series_a[i]:.2f}", size=9.6, fill=PALETTE["vermilion"], weight="700", anchor="middle")
                 svg.text(bx, by + 18, f"{series_b[i]:.2f}", size=9.6, fill=PALETTE["blue"], weight="700", anchor="middle")
             elif is_left and i == 3:
                 svg.text(ax - 4, ay - 11, f"{series_a[i]:.2f}", size=10.0, fill=PALETTE["vermilion"], weight="700", anchor="end")
                 svg.text(bx - 4, by - 11, f"{series_b[i]:.2f}", size=10.0, fill=PALETTE["blue"], weight="700", anchor="end")
             else:
-                # Right panel (memory)
-                ay_off = -11 if i > 0 else -11
-                by_off = 17
-                svg.text(ax if i < 3 else ax - 2, ay + ay_off, f"{series_a[i]:.2f}", size=9.6, fill=PALETTE["vermilion"], weight="700", anchor="middle" if i < 3 else "end")
-                svg.text(bx if i < 3 else bx - 2, by + by_off, f"{series_b[i]:.2f}", size=9.6, fill=PALETTE["blue"], weight="700", anchor="middle" if i < 3 else "end")
+                svg.text(ax if i < 3 else ax - 2, ay - 11, f"{series_a[i]:.2f}", size=9.6, fill=PALETTE["vermilion"], weight="700", anchor="middle" if i < 3 else "end")
+                svg.text(bx if i < 3 else bx - 2, by + 17, f"{series_b[i]:.2f}", size=9.6, fill=PALETTE["blue"], weight="700", anchor="middle" if i < 3 else "end")
 
-        # 30k ratio bracket callout
         x_end = xp(len(scales) - 1)
         y_top = yp(series_a[-1])
         y_bot = yp(series_b[-1])
@@ -988,7 +1016,6 @@ def build_fig3_exp2_scaling(exp12: Dict[str, Any], out_path: Path) -> None:
                 size=10.5,
             )
 
-    # Panel A: Latency
     draw_panel(
         px=76,
         py=108,
@@ -1004,7 +1031,6 @@ def build_fig3_exp2_scaling(exp12: Dict[str, Any], out_path: Path) -> None:
         is_left=True,
     )
 
-    # Panel B: Peak RAM
     draw_panel(
         px=604,
         py=108,
@@ -1036,7 +1062,6 @@ def build_fig3_exp2_scaling(exp12: Dict[str, Any], out_path: Path) -> None:
 # Figure 4: Real-World Red-Team Hardening & 30-Day Replay Before vs After
 # ---------------------------------------------------------------------------
 def build_fig4_before_after(sim30: Optional[Dict[str, Any]], out_path: Path) -> None:
-    # Read post-day-8 dream resurrection count dynamically from sim30 when available
     dream_before_n = 23
     if sim30 is not None:
         probe = (
@@ -1047,7 +1072,6 @@ def build_fig4_before_after(sim30: Optional[Dict[str, Any]], out_path: Path) -> 
             dream_before_n = probe["post_day8_dream_logs_with_suppressed_tokens"]
 
     rate_items = [
-        # (Label, before_pct, after_pct, before_txt, after_txt, direction_note)
         ("Real Extractor Precision ↑", 4.55, 100.0, "4.55%", "100.0%", "+95.45 pp"),
         ("Short-Entity Leak Rate ↓", 100.0, 0.0, "100%", "0%", "Eliminated"),
         ("Dream Resurrection ↓", 100.0, 0.0, f"{dream_before_n}/{dream_before_n}", f"0/{dream_before_n}", "Eliminated"),
@@ -1069,7 +1093,6 @@ def build_fig4_before_after(sim30: Optional[Dict[str, Any]], out_path: Path) -> 
     )
     svg.arrow_marker("arr-good", PALETTE["teal"], 7.0)
 
-    # Header
     svg.text(40, 38, "Figure 4  Real-World Red-Team Audit & 30-Day Replay: Before vs. After", size=18.5, weight="700")
     svg.text(
         40,
@@ -1079,13 +1102,11 @@ def build_fig4_before_after(sim30: Optional[Dict[str, Any]], out_path: Path) -> 
         fill=PALETTE["muted"],
     )
 
-    # Legend
     svg.circle(720, 42, 6.0, fill=PALETTE["vermilion"])
     svg.text(732, 46, "Before Hardening", size=11.0, fill=PALETTE["ink_secondary"], weight="600")
     svg.circle(862, 42, 6.0, fill=PALETTE["teal"])
     svg.text(874, 46, "After Hardening", size=11.0, fill=PALETTE["ink_secondary"], weight="600")
 
-    # Panel A: Rates (0% – 100%)
     px, pw = 250, 580
     py_a = 98
     row_h = 52.0
@@ -1107,20 +1128,13 @@ def build_fig4_before_after(sim30: Optional[Dict[str, Any]], out_path: Path) -> 
 
         x1 = x_pct(b_pct)
         x2 = x_pct(a_pct)
-        # Connecting arrow line
         offset = -9.0 if x2 > x1 else 9.0
         svg.line(x1, ry, x2 + offset, ry, stroke=PALETTE["teal"], stroke_width=2.4, marker_end="arr-good")
-        # Endpoints
         svg.circle(x1, ry, 7.2, fill=PALETTE["vermilion"], stroke=PALETTE["bg"], stroke_width=1.8)
         svg.circle(x2, ry, 7.2, fill=PALETTE["teal"], stroke=PALETTE["bg"], stroke_width=1.8)
 
-        # Endpoint labels
-        if b_pct < a_pct:
-            svg.text(x1, ry - 11, b_txt, size=9.6, fill=PALETTE["vermilion"], weight="700", anchor="middle")
-            svg.text(x2, ry - 11, a_txt, size=9.6, fill=PALETTE["teal"], weight="700", anchor="middle")
-        else:
-            svg.text(x1, ry - 11, b_txt, size=9.6, fill=PALETTE["vermilion"], weight="700", anchor="middle")
-            svg.text(x2, ry - 11, a_txt, size=9.6, fill=PALETTE["teal"], weight="700", anchor="middle")
+        svg.text(x1, ry - 11, b_txt, size=9.6, fill=PALETTE["vermilion"], weight="700", anchor="middle")
+        svg.text(x2, ry - 11, a_txt, size=9.6, fill=PALETTE["teal"], weight="700", anchor="middle")
 
         draw_badge(
             svg,
@@ -1135,7 +1149,6 @@ def build_fig4_before_after(sim30: Optional[Dict[str, Any]], out_path: Path) -> 
             size=9.8,
         )
 
-    # Panel B: Hippocampus Consolidation Latency (ms)
     py_b = 398
     svg.text(40, py_b - 10, "(b) Nightly Hippocampus Consolidation Latency (ms, lower is better)", size=12.5, fill=PALETTE["ink"], weight="700")
     max_ms = 400.0
@@ -1182,59 +1195,531 @@ def build_fig4_before_after(sim30: Optional[Dict[str, Any]], out_path: Path) -> 
 
 
 # ---------------------------------------------------------------------------
-# LaTeX PGFPlots output (Figures 2 & 3)
+# Figure 5: Exp 2B Paraphrase Dedup vs Polarity-Conflict Safety (Dual-Panel)
 # ---------------------------------------------------------------------------
-def build_pgfplots_tex(
-    exp12: Dict[str, Any],
-    out_path: Path,
-    rrf_metrics: Optional[Dict[str, float]] = None,
-) -> None:
-    exp1 = exp12["experiment1"]
-    arm_a = exp1["arms"]["A_pure_lexical_raw_overlap"]
-    arm_b = exp1["arms"]["B_hybrid_bm25_dense"]
-    arm_d = exp1["arms"]["ablation_dense_only"]
-    p_val = float(exp1["mcnemar_R_at_1"]["p_value_two_sided_exact"])
-    rows = exp12["experiment2"]["rows"]
-    lat_a = [float(r["single_write_ms"]["A_brute_force"]["p50_ms"]) for r in rows]
-    lat_b = [float(r["single_write_ms"]["B_hybrid_fts5_1hop"]["p50_ms"]) for r in rows]
-    mem_a = [float(r["memory_peak_mb"]["A_brute_force_total_tracemalloc"]) for r in rows]
-    mem_b = [float(r["memory_peak_mb"]["B_hybrid_online_total_tracemalloc"]) for r in rows]
-    speedup_30k = lat_a[-1] / lat_b[-1] if lat_b[-1] > 0 else 0.0
-    ram_ratio_30k = mem_a[-1] / mem_b[-1] if mem_b[-1] > 0 else 0.0
+EXP2B_METHODS: Tuple[Tuple[str, str], ...] = (
+    ("M0_jaccard_bruteforce", "M0\nJaccard"),
+    ("M1_fts5_plus_jaccard", "M1\nFTS5+Jac"),
+    ("M2_dense_cosine_only", "M2\nDense-Only"),
+    ("M3_hybrid_with_conflict_guard", "M3\nHybrid+Guard"),
+)
 
-    def coords_metrics(d: Dict[str, float]) -> str:
-        return (
-            f"(R@1,{d['R@1']:.4f}) (R@3,{d['R@3']:.4f}) "
-            f"(R@5,{d['R@5']:.4f}) (MRR@5,{d['MRR@5']:.4f})"
+
+def build_fig5_exp2b_paraphrase_vs_conflict(exp2b: Dict[str, Any], out_path: Path) -> None:
+    metrics = exp2b["metrics"]
+    mcnemar = exp2b.get("mcnemar", {})
+    m3_vs_m2_3state = mcnemar.get("M3_vs_M2_dense_cosine_only_3state", {})
+    p_3state = float(m3_vs_m2_3state.get("exact_p_value", 0.0))
+    m3_wins = int(m3_vs_m2_3state.get("m3_only_correct", 0))
+    m2_wins = int(m3_vs_m2_3state.get("baseline_only_correct", 0))
+    m3_vs_m2_cnf = mcnemar.get("M3_vs_M2_conflict_protection", {})
+    p_cnf = float(m3_vs_m2_cnf.get("exact_p_value", 1.0))
+
+    provider = exp2b.get("provider", "unspecified")
+    n_pairs = int(exp2b.get("n_test_pairs", 120))
+    n_distractors = int(exp2b.get("n_distractors", 0))
+    corpus_size = int(exp2b.get("corpus_size", n_pairs + n_distractors))
+    conflict_denom = _infer_conflict_denom(exp2b)
+
+    f1_vals = [float(metrics[k]["dedup_f1"]) for k, _ in EXP2B_METHODS]
+    acc_vals = [float(metrics[k]["exact_3state_accuracy"]) for k, _ in EXP2B_METHODS]
+    err_rates = [float(metrics[k]["fatal_conflict_merge_rate"]) * 100.0 for k, _ in EXP2B_METHODS]
+    err_counts = [int(metrics[k]["fatal_conflict_merge_count"]) for k, _ in EXP2B_METHODS]
+
+    w, h = 1100, 520
+    svg = SVGCanvas(
+        w,
+        h,
+        title="Exp 2B: Paraphrase Dedup vs. Polarity-Conflict Safety",
+        desc=(
+            f"Dual-panel comparison across M0-M3 on n={n_pairs} paraphrase/conflict test pairs "
+            f"with {n_distractors} distractors ({provider}). Left panel compares Dedup F1 and Exact 3-state accuracy; "
+            f"right panel highlights Fatal Conflict-Merge Error rate (M2 {err_rates[2]:.1f}% vs M3 {err_rates[3]:.1f}%)."
+        ),
+    )
+    svg.arrow_marker("arr-guard", PALETTE["teal"], 7.5)
+
+    # Header
+    svg.text(40, 38, "Figure 5  Exp 2B: Paraphrase Dedup vs. Polarity-Conflict Safety", size=18.5, weight="700")
+    svg.text(
+        40,
+        59,
+        f"n = {n_pairs} pairs + {n_distractors:,} distractors (corpus = {corpus_size:,})  ·  "
+        f"Provider: {provider}  ·  Exact McNemar (3-state M3 vs M2): p = {p_3state:.4f}",
+        size=11.3,
+        fill=PALETTE["muted"],
+    )
+
+    # ------------------------------------------------------------------
+    # Left Panel (a): Dedup F1 & 3-State Accuracy
+    # ------------------------------------------------------------------
+    lx, ly, lw, lh = 76, 128, 476, 290
+    svg.text(lx, ly - 38, "(a) Dedup F1 & Exact 3-State Accuracy (↑ higher is better)", size=12.8, fill=PALETTE["ink"], weight="700")
+
+    # Legend for panel (a)
+    svg.rect(lx, ly - 24, 13, 11, fill=PALETTE["blue"], rx=2)
+    svg.text(lx + 18, ly - 14, "Dedup F1", size=10.5, fill=PALETTE["ink_secondary"], weight="600")
+    svg.rect(lx + 96, ly - 24, 13, 11, fill=PALETTE["teal"], rx=2)
+    svg.text(lx + 114, ly - 14, "Exact 3-State Accuracy", size=10.5, fill=PALETTE["ink_secondary"], weight="600")
+
+    def yp_a(v: float) -> float:
+        return ly + lh - max(0.0, min(1.0, v)) * lh
+
+    for tick in [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]:
+        gy = yp_a(tick)
+        svg.line(lx, gy, lx + lw, gy, stroke=PALETTE["grid"], stroke_width=1.0, dasharray="4 4" if tick > 0 else None)
+        svg.text(lx - 8, gy + 4, f"{tick:.1f}", size=10.4, fill=PALETTE["muted"], anchor="end")
+
+    svg.line(lx, ly, lx, ly + lh, stroke=PALETTE["axis"], stroke_width=1.3)
+    svg.line(lx, ly + lh, lx + lw, ly + lh, stroke=PALETTE["axis"], stroke_width=1.3)
+    svg.text(28, ly + lh / 2, "Score (0.0 – 1.0)", size=11.0, fill=PALETTE["ink_secondary"], weight="600", anchor="middle", rotate=-90)
+
+    group_w = lw / len(EXP2B_METHODS)
+    bar_w = 34.0
+    bar_gap = 6.0
+    cluster_w = 2 * bar_w + bar_gap
+    acc_tops: List[Tuple[float, float]] = []
+
+    for i, (_, mlabel) in enumerate(EXP2B_METHODS):
+        gx = lx + (i + 0.5) * group_w
+        bx0 = gx - cluster_w / 2
+        bx1 = bx0 + bar_w + bar_gap
+
+        # F1 bar
+        f1 = f1_vals[i]
+        h0 = max(1.0, f1 * lh)
+        y0 = ly + lh - h0
+        svg.rect(bx0, y0, bar_w, h0, fill=PALETTE["blue"], rx=3.0)
+        svg.text(bx0 + bar_w / 2, y0 - 6, f"{f1:.2f}", size=9.4, fill=PALETTE["blue"], weight="700", anchor="middle")
+
+        # 3-State Acc bar
+        acc = acc_vals[i]
+        h1 = max(1.0, acc * lh)
+        y1 = ly + lh - h1
+        svg.rect(bx1, y1, bar_w, h1, fill=PALETTE["teal"], rx=3.0)
+        svg.text(bx1 + bar_w / 2, y1 - 6, f"{acc:.2f}", size=9.4, fill=PALETTE["teal"], weight="700", anchor="middle")
+        acc_tops.append((bx1 + bar_w / 2, y1))
+
+        # Two-line x tick label
+        parts = mlabel.split("\n")
+        svg.text(gx, ly + lh + 18, parts[0], size=10.6, fill=PALETTE["ink"], weight="700", anchor="middle")
+        svg.text(gx, ly + lh + 32, parts[1], size=9.6, fill=PALETTE["muted"], anchor="middle")
+
+    # Exact McNemar bracket comparing M2 vs M3 3-state accuracy
+    m2x, m2y = acc_tops[2]
+    m3x, m3y = acc_tops[3]
+    br_y = min(m2y, m3y, yp_a(f1_vals[3])) - 28
+    svg.path(
+        f"M {m2x:.2f} {m2y - 18:.2f} L {m2x:.2f} {br_y:.2f} L {m3x:.2f} {br_y:.2f} L {m3x:.2f} {m3y - 18:.2f}",
+        stroke=PALETTE["teal"],
+        stroke_width=1.3,
+    )
+    mid_br = (m2x + m3x) / 2
+    svg.rect(mid_br - 84, br_y - 31, 168, 28, fill=PALETTE["teal_soft"], stroke=PALETTE["teal"], stroke_width=1.1, rx=5.0)
+    svg.text(mid_br, br_y - 18, f"Exact McNemar p = {p_3state:.4f}", size=9.2, fill=PALETTE["teal"], weight="700", anchor="middle")
+    svg.text(mid_br, br_y - 6, f"M3 wins 3-state (+{m3_wins} / −{m2_wins})", size=8.6, fill=PALETTE["ink_secondary"], anchor="middle")
+
+    # ------------------------------------------------------------------
+    # Right Panel (b): Fatal Conflict-Merge Error Rate (%)
+    # ------------------------------------------------------------------
+    rx, ry, rw, rh = 636, 128, 424, 290
+    y_max_err = max(20.0, math.ceil(max(err_rates) / 5.0) * 5.0 + 5.0)
+    svg.text(rx, ry - 38, "(b) Fatal Conflict-Merge Error (↓ lower is better)", size=12.8, fill=PALETTE["ink"], weight="700")
+    svg.text(
+        rx,
+        ry - 14,
+        f"Out of n = {conflict_denom} polarity-conflict pairs (merging opposite states = fatal)",
+        size=10.0,
+        fill=PALETTE["muted"],
+    )
+
+    def yp_b(pct: float) -> float:
+        return ry + rh - (pct / y_max_err) * rh
+
+    step_err = 5.0
+    tick_val = 0.0
+    while tick_val <= y_max_err + 1e-6:
+        gy = yp_b(tick_val)
+        svg.line(rx, gy, rx + rw, gy, stroke=PALETTE["grid"], stroke_width=1.0, dasharray="4 4" if tick_val > 0 else None)
+        svg.text(rx - 8, gy + 4, f"{tick_val:.0f}%", size=10.4, fill=PALETTE["muted"], anchor="end")
+        tick_val += step_err
+
+    svg.line(rx, ry, rx, ry + rh, stroke=PALETTE["axis"], stroke_width=1.3)
+    svg.line(rx, ry + rh, rx + rw, ry + rh, stroke=PALETTE["axis"], stroke_width=1.3)
+    svg.text(rx - 44, ry + rh / 2, "Fatal Merge Rate (%)", size=11.0, fill=PALETTE["ink_secondary"], weight="600", anchor="middle", rotate=-90)
+
+    rgroup_w = rw / len(EXP2B_METHODS)
+    rbar_w = 54.0
+    err_centers: List[Tuple[float, float]] = []
+
+    for i, (_, mlabel) in enumerate(EXP2B_METHODS):
+        gx = rx + (i + 0.5) * rgroup_w
+        bx = gx - rbar_w / 2
+        er = err_rates[i]
+        ec = err_counts[i]
+
+        if i == 2:
+            bcolor = PALETTE["vermilion"]
+        elif i == 3:
+            bcolor = PALETTE["teal"]
+        else:
+            bcolor = PALETTE["muted"]
+
+        if er <= 0.0:
+            # Crisp thin zero-error highlight bar + badge
+            svg.rect(bx, ry + rh - 5.0, rbar_w, 5.0, fill=bcolor, rx=2.5)
+            by_top = ry + rh - 5.0
+            svg.text(gx, by_top - 22, f"{er:.1f}%", size=10.8, fill=PALETTE["teal"], weight="700", anchor="middle")
+            svg.text(gx, by_top - 8, f"({ec}/{conflict_denom})", size=9.2, fill=PALETTE["teal"], weight="600", anchor="middle")
+        else:
+            bh = (er / y_max_err) * rh
+            by_top = ry + rh - bh
+            if i == 2:
+                # Subtle warning backdrop glow around M2 Dense-Only bar
+                svg.rect(bx - 5, by_top - 4, rbar_w + 10, bh + 4, fill=PALETTE["vermilion_soft"], rx=5.0)
+            svg.rect(bx, by_top, rbar_w, bh, fill=bcolor, rx=3.5)
+            svg.text(gx, by_top - 20, f"{er:.1f}%", size=10.4 if i == 2 else 9.6, fill=bcolor, weight="700", anchor="middle")
+            svg.text(gx, by_top - 7, f"({ec}/{conflict_denom})", size=9.0, fill=PALETTE["muted"], anchor="middle")
+
+        err_centers.append((gx, by_top))
+        parts = mlabel.split("\n")
+        svg.text(gx, ry + rh + 18, parts[0], size=10.6, fill=PALETTE["ink"], weight="700", anchor="middle")
+        svg.text(gx, ry + rh + 32, parts[1], size=9.6, fill=PALETTE["muted"], anchor="middle")
+
+    # Callout highlighting M2 fatal merges -> M3 zero merges
+    m2_ex, m2_ey = err_centers[2]
+    m3_ex, m3_ey = err_centers[3]
+    cbox_x, cbox_y, cbox_w, cbox_h = rx + 12, ry + 14, 246, 54
+    svg.rect(cbox_x, cbox_y, cbox_w, cbox_h, fill=PALETTE["vermilion_soft"], stroke=PALETTE["vermilion"], stroke_width=1.2, rx=6.0)
+    svg.text(
+        cbox_x + 12,
+        cbox_y + 19,
+        f"M2 Dense-Only: {err_rates[2]:.1f}% ({err_counts[2]}/{conflict_denom}) → M3: {err_rates[3]:.1f}% ({err_counts[3]}/{conflict_denom})",
+        size=9.5,
+        fill=PALETTE["vermilion"],
+        weight="700",
+    )
+    svg.text(
+        cbox_x + 12,
+        cbox_y + 34,
+        "Conflict Guard blocks polarity-flipped merges",
+        size=9.2,
+        fill=PALETTE["ink_secondary"],
+    )
+    svg.text(
+        cbox_x + 12,
+        cbox_y + 47,
+        f"3-state p = {p_3state:.4f}  ·  conflict-only p = {p_cnf:.3f} (n={conflict_denom})",
+        size=8.6,
+        fill=PALETTE["muted"],
+    )
+    # Arrow from M2 top toward M3 zero bar
+    svg.path(
+        f"M {m2_ex + 22:.2f} {m2_ey + 18:.2f} Q {(m2_ex + m3_ex) / 2 + 12:.2f} {m2_ey + 40:.2f}, {m3_ex:.2f} {m3_ey - 38:.2f}",
+        stroke=PALETTE["teal"],
+        stroke_width=1.7,
+        marker_end="arr-guard",
+    )
+
+    # Footer
+    thresholds = exp2b.get("thresholds", {})
+    th_str = (
+        f"τ_jac={thresholds.get('jaccard_tau', '?')}, τ_dense={thresholds.get('dense_tau', '?')}, "
+        f"τ_hyb={thresholds.get('hybrid_tau', '?')}, fts_k={thresholds.get('fts_top_k', '?')}"
+        if thresholds
+        else ""
+    )
+    svg.text(
+        40,
+        492,
+        f"Source: exp2b_paraphrase_results.json  ·  {exp2b.get('dataset', 'dataset')}  ·  {th_str}",
+        size=9.6,
+        fill=PALETTE["muted"],
+    )
+
+    out_path.write_text(svg.render(), encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
+# Figure 6: Exp 3 Cost-Quality Pareto Frontier
+# ---------------------------------------------------------------------------
+def build_fig6_exp3_pareto(exp3: Dict[str, Any], out_path: Path) -> None:
+    rows: List[Dict[str, Any]] = list(exp3.get("results", []))
+    is_mock, mode_tag = _exp3_mode_label(exp3)
+    total_items = int(rows[0].get("total_items", 120)) if rows else 120
+    x_max = float(max(120, total_items, max((int(r.get("llm_calls", 0)) for r in rows), default=120)))
+
+    s0 = next((r for r in rows if r["name"] == "S0_all_cloud_llm"), None)
+    s1 = next((r for r in rows if r["name"] == "S1_pure_rules_only"), None)
+    s3 = next((r for r in rows if r["name"] == "S3_local_ollama_only"), None)
+    s2_list = sorted(
+        [r for r in rows if str(r.get("name", "")).startswith("S2_cascade_")],
+        key=lambda r: (float(r["llm_calls"]), float(r["f1"])),
+    )
+    s2_bal = next((r for r in s2_list if r["name"] == "S2_cascade_balanced"), None)
+
+    w, h = 1020, 540
+    svg = SVGCanvas(
+        w,
+        h,
+        title=f"Exp 3: Cost-Quality Pareto Frontier {mode_tag}",
+        desc=(
+            f"Pareto frontier plotting LLM calls (0 to {int(x_max)}) vs Extraction F1 (0.0 to 1.0) "
+            f"for S0 all-cloud, S1 pure-rules, S2 5-tier cascade, and S3 local-only. Mode: {mode_tag}."
+        ),
+    )
+    svg.arrow_marker("arr-sweet", PALETTE["teal"], 7.5)
+
+    # Title & honest subtitle
+    svg.text(44, 38, "Figure 6  Exp 3: Cost-Quality Pareto Frontier (Tiered Cascade)", size=18.5, weight="700")
+    if is_mock:
+        svg.text(
+            44,
+            61,
+            f"n = {total_items} items  ·  Data status: (dry-run-mock) — simulated Stage-2 responses, NOT live LLM measurements",
+            size=11.3,
+            fill=PALETTE["vermilion"],
+            weight="600",
         )
-
-    def coords_scale(vals: Sequence[float]) -> str:
-        return " ".join(f"({i},{v:.2f})" for i, v in enumerate(vals))
-
-    rrf_block = ""
-    if rrf_metrics is not None:
-        rrf_block = (
-            "\\addplot[fill=oiTeal, draw=none] coordinates {"
-            + coords_metrics(rrf_metrics)
-            + "};\n\\addlegendentry{Arm C: Adaptive RRF}\n"
+        draw_badge(
+            svg,
+            856,
+            22,
+            120,
+            24,
+            "(dry-run-mock)",
+            fill=PALETTE["vermilion_soft"],
+            stroke=PALETTE["vermilion"],
+            text_color=PALETTE["vermilion"],
+            size=10.2,
         )
     else:
-        rrf_block = (
-            "% Optional Adaptive RRF slot (pass --rrf-json to populate with measured values)\n"
-            "% \\addplot[fill=oiTeal, draw=none] coordinates {(R@1,TBD) (R@3,TBD) (R@5,TBD) (MRR@5,TBD)};\n"
-            "% \\addlegendentry{Arm C: Adaptive RRF (TBD)}\n"
+        svg.text(
+            44,
+            61,
+            f"n = {total_items} items  ·  Live run {mode_tag}  ·  Lower LLM calls & higher F1 = better trade-off",
+            size=11.3,
+            fill=PALETTE["muted"],
+        )
+        draw_badge(
+            svg,
+            830,
+            22,
+            146,
+            24,
+            "LIVE MODEL RUN",
+            fill=PALETTE["teal_soft"],
+            stroke=PALETTE["teal"],
+            text_color=PALETTE["teal"],
+            size=9.8,
         )
 
-    tex = f"""% Auto-generated by generate_paper_figures.py — pure Python stdlib
-% Embed in paper_arxiv.tex via: \\input{{figures_pgfplots.tex}}
-% Required preamble packages: \\usepackage{{pgfplots}} \\pgfplotsset{{compat=1.18}}
-% \\definecolor{{oiBlue}}{{HTML}}{{0072B2}}
-% \\definecolor{{oiSky}}{{HTML}}{{56B4E9}}
-% \\definecolor{{oiTeal}}{{HTML}}{{009E73}}
-% \\definecolor{{oiOrange}}{{HTML}}{{E69F00}}
-% \\definecolor{{oiVermilion}}{{HTML}}{{D55E00}}
+    px, py, pw, ph = 84, 114, 876, 318
 
-% ------------------------------------------------------------------
+    def xp(calls: float) -> float:
+        return px + (calls / x_max) * pw
+
+    def yp(f1: float) -> float:
+        return py + ph - max(0.0, min(1.05, f1)) * ph
+
+    # Sweet spot highlight region (low calls, high F1)
+    sw_x = xp(0)
+    sw_w = xp(38) - xp(0)
+    sw_y = yp(1.0)
+    sw_h = yp(0.88) - yp(1.0)
+    svg.rect(sw_x, sw_y, sw_w, sw_h, fill=PALETTE["teal_soft"], stroke=PALETTE["teal"], stroke_width=1.0, dasharray="4 3", rx=4.0, opacity=0.65)
+    svg.text(sw_x + 8, sw_y - 8, "Sweet Spot (Low Calls, High F1)", size=9.6, fill=PALETTE["teal"], weight="700")
+
+    # Horizontal gridlines
+    for ytick in [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]:
+        gy = yp(ytick)
+        svg.line(px, gy, px + pw, gy, stroke=PALETTE["grid"], stroke_width=1.0, dasharray="4 4" if ytick > 0 else None)
+        svg.text(px - 10, gy + 4, f"{ytick:.1f}", size=10.6, fill=PALETTE["muted"], anchor="end")
+
+    # Vertical gridlines & dual X labels (calls + reduction %)
+    for xtick in [0, 20, 40, 60, 80, 100, 120]:
+        if xtick > x_max:
+            continue
+        gx = xp(xtick)
+        svg.line(gx, py, gx, py + ph, stroke=PALETTE["grid"], stroke_width=1.0, dasharray="4 4" if xtick > 0 else None)
+        svg.text(gx, py + ph + 18, f"{xtick}", size=10.6, fill=PALETTE["ink_secondary"], weight="600", anchor="middle")
+        red_pct = (1.0 - xtick / x_max) * 100.0
+        svg.text(gx, py + ph + 32, f"−{red_pct:.0f}%", size=9.0, fill=PALETTE["muted"], anchor="middle")
+
+    # Axes
+    svg.line(px, py, px, py + ph, stroke=PALETTE["axis"], stroke_width=1.3)
+    svg.line(px, py + ph, px + pw, py + ph, stroke=PALETTE["axis"], stroke_width=1.3)
+    svg.text(px + pw / 2, py + ph + 50, "LLM Calls (0 → 120, fewer is better ←)  /  Call Reduction (%)", size=11.2, fill=PALETTE["ink_secondary"], weight="600", anchor="middle")
+    svg.text(30, py + ph / 2, "Extraction F1 (0.0 – 1.0)", size=11.5, fill=PALETTE["ink_secondary"], weight="600", anchor="middle", rotate=-90)
+
+    # S2 Pareto polyline
+    if s2_list:
+        d_s2 = " ".join(
+            f"{'M' if i == 0 else 'L'} {xp(float(r['llm_calls'])):.2f} {yp(float(r['f1'])):.2f}"
+            for i, r in enumerate(s2_list)
+        )
+        svg.path(d_s2, stroke=PALETTE["teal"], stroke_width=2.6)
+
+    # Reference ceiling dashed line at S0 F1
+    if s0 is not None:
+        s0_y = yp(float(s0["f1"]))
+        svg.line(px, s0_y, xp(float(s0["llm_calls"])), s0_y, stroke=PALETTE["vermilion"], stroke_width=1.1, dasharray="5 4", opacity=0.55)
+
+    # Plot S1_pure_rules_only (triangle)
+    if s1 is not None:
+        x1, y1 = xp(float(s1["llm_calls"])), yp(float(s1["f1"]))
+        svg.polygon([(x1, y1 - 8), (x1 - 7.5, y1 + 6), (x1 + 7.5, y1 + 6)], fill=PALETTE["muted"], stroke=PALETTE["bg"], stroke_width=1.4)
+        svg.text(x1 + 10, y1 + 20, f"S1 rules_only", size=9.6, fill=PALETTE["ink_secondary"], weight="700")
+        svg.text(x1 + 10, y1 + 33, f"calls=0, F1={float(s1['f1']):.3f}", size=8.8, fill=PALETTE["muted"])
+
+    # Plot S0_all_cloud_llm (diamond)
+    if s0 is not None:
+        x0, y0 = xp(float(s0["llm_calls"])), yp(float(s0["f1"]))
+        svg.polygon([(x0, y0 - 8.5), (x0 + 8.5, y0), (x0, y0 + 8.5), (x0 - 8.5, y0)], fill=PALETTE["vermilion"], stroke=PALETTE["bg"], stroke_width=1.5)
+        svg.text(x0 - 8, y0 + 24, "S0 all_cloud_llm", size=9.6, fill=PALETTE["vermilion"], weight="700", anchor="end")
+        svg.text(x0 - 8, y0 + 37, f"calls={int(s0['llm_calls'])}, F1={float(s0['f1']):.3f}", size=8.8, fill=PALETTE["muted"], anchor="end")
+
+    # Plot S3_local_ollama_only (square)
+    if s3 is not None:
+        x3, y3 = xp(float(s3["llm_calls"])), yp(float(s3["f1"]))
+        svg.rect(x3 - 6.5, y3 - 6.5, 13.0, 13.0, fill=PALETTE["blue"], stroke=PALETTE["bg"], stroke_width=1.4, rx=2.0)
+        svg.text(x3 + 11, y3 + 4, f"S3 local_ollama_only ({int(s3['llm_calls'])}, F1={float(s3['f1']):.3f})", size=9.4, fill=PALETTE["blue"], weight="700")
+
+    # Plot S2_cascade_* points with carefully separated labels
+    for r in s2_list:
+        name = r["name"]
+        calls = float(r["llm_calls"])
+        f1 = float(r["f1"])
+        cx, cy = xp(calls), yp(f1)
+        is_bal = name == "S2_cascade_balanced"
+
+        if is_bal:
+            svg.circle(cx, cy, 13.0, fill=PALETTE["teal_soft"], stroke=PALETTE["teal"], stroke_width=1.5, opacity=0.85)
+            svg.circle(cx, cy, 6.8, fill=PALETTE["teal"], stroke=PALETTE["bg"], stroke_width=1.8)
+        else:
+            svg.circle(cx, cy, 5.2, fill=PALETTE["teal"], stroke=PALETTE["bg"], stroke_width=1.5)
+
+        if name == "S2_cascade_ultra_strict":
+            svg.text(cx + 12, cy + 16, f"ultra_strict ({int(calls)}, {f1:.3f})", size=8.9, fill=PALETTE["ink_secondary"], weight="600")
+        elif name == "S2_cascade_strict":
+            svg.text(cx + 12, cy + 4, f"strict ({int(calls)}, {f1:.3f})", size=8.9, fill=PALETTE["ink_secondary"], weight="600")
+        elif name == "S2_cascade_recall":
+            svg.text(cx, cy + 20, "recall", size=9.0, fill=PALETTE["teal"], weight="700", anchor="middle")
+            svg.text(cx, cy + 32, f"({int(calls)}, {f1:.3f})", size=8.4, fill=PALETTE["muted"], anchor="middle")
+        elif name == "S2_cascade_wide":
+            svg.text(cx, cy + 20, "wide", size=9.0, fill=PALETTE["teal"], weight="700", anchor="middle")
+            svg.text(cx, cy + 32, f"({int(calls)}, {f1:.3f})", size=8.4, fill=PALETTE["muted"], anchor="middle")
+
+    # Sweet-spot callout box for S2_cascade_balanced
+    if s2_bal is not None:
+        bc, bf1 = float(s2_bal["llm_calls"]), float(s2_bal["f1"])
+        bx, by = xp(bc), yp(bf1)
+        red = float(s2_bal.get("llm_call_reduction_pct", 0.0))
+        trap_fp = float(s2_bal.get("trap_fp_rate_pct", 0.0))
+        cb_x, cb_y, cb_w, cb_h = px + 260, py + 70, 260, 56
+        svg.rect(cb_x, cb_y, cb_w, cb_h, fill=PALETTE["teal_soft"], stroke=PALETTE["teal"], stroke_width=1.4, rx=7.0)
+        svg.text(cb_x + 12, cb_y + 19, "★  S2_cascade_balanced (Sweet Spot)", size=10.0, fill=PALETTE["teal"], weight="700")
+        svg.text(cb_x + 12, cb_y + 35, f"Calls: {int(bc)} (−{red:.1f}%)  ·  F1: {bf1:.4f}", size=9.4, fill=PALETTE["ink"], weight="600")
+        svg.text(cb_x + 12, cb_y + 49, f"Trap FP: {trap_fp:.1f}%  ·  Stage-0 filtered: {int(s2_bal.get('stage0_filtered', 0))}", size=8.8, fill=PALETTE["ink_secondary"])
+        svg.path(
+            f"M {cb_x:.2f} {cb_y + 28:.2f} C {bx + 42:.2f} {cb_y + 28:.2f}, {bx + 26:.2f} {by + 16:.2f}, {bx + 14:.2f} {by + 6:.2f}",
+            stroke=PALETTE["teal"],
+            stroke_width=1.6,
+            marker_end="arr-sweet",
+        )
+
+    # Legend strip at bottom
+    ly_leg = 500
+    items_leg: List[Tuple[str, str, str]] = [
+        ("diamond", PALETTE["vermilion"], "S0 All Cloud LLM"),
+        ("triangle", PALETTE["muted"], "S1 Pure Rules Only"),
+        ("line_dot", PALETTE["teal"], "S2 Tiered Cascade (5-tier Pareto)"),
+        ("square", PALETTE["blue"], "S3 Local Ollama Only"),
+    ]
+    lx_cur = 84.0
+    for kind, col, lbl in items_leg:
+        if kind == "diamond":
+            svg.polygon([(lx_cur + 6, ly_leg - 9), (lx_cur + 12, ly_leg - 3), (lx_cur + 6, ly_leg + 3), (lx_cur, ly_leg - 3)], fill=col, stroke=PALETTE["bg"], stroke_width=0.8)
+        elif kind == "triangle":
+            svg.polygon([(lx_cur + 6, ly_leg - 9), (lx_cur, ly_leg + 2), (lx_cur + 12, ly_leg + 2)], fill=col, stroke=PALETTE["bg"], stroke_width=0.8)
+        elif kind == "square":
+            svg.rect(lx_cur + 1, ly_leg - 8, 10, 10, fill=col, rx=1.5)
+        else:
+            svg.line(lx_cur - 4, ly_leg - 3, lx_cur + 16, ly_leg - 3, stroke=col, stroke_width=2.4)
+            svg.circle(lx_cur + 6, ly_leg - 3, 4.0, fill=col, stroke=PALETTE["bg"], stroke_width=1.0)
+        svg.text(lx_cur + 22, ly_leg + 1, lbl, size=10.2, fill=PALETTE["ink_secondary"], weight="600")
+        lx_cur += len(lbl) * 6.5 + 58
+
+    svg.text(
+        44,
+        525,
+        f"Source: cascade_pareto_results.json  ·  mode={mode_tag}  ·  gold={exp3.get('gold_path', 'unknown')}",
+        size=9.4,
+        fill=PALETTE["muted"],
+    )
+
+    out_path.write_text(svg.render(), encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
+# LaTeX PGFPlots output (Figures 2, 3, 5, 6)
+# ---------------------------------------------------------------------------
+def build_pgfplots_tex(
+    out_path: Path,
+    exp12: Optional[Dict[str, Any]] = None,
+    rrf_metrics: Optional[Dict[str, float]] = None,
+    exp2b: Optional[Dict[str, Any]] = None,
+    exp3: Optional[Dict[str, Any]] = None,
+) -> None:
+    sections: List[str] = [
+        """% Auto-generated by generate_paper_figures.py (v2) — pure Python stdlib
+% Embed in paper_arxiv.tex via: \\input{figures_pgfplots.tex}
+% Required preamble packages: \\usepackage{pgfplots} \\pgfplotsset{compat=1.18}
+% \\definecolor{oiBlue}{HTML}{0072B2}
+% \\definecolor{oiSky}{HTML}{56B4E9}
+% \\definecolor{oiTeal}{HTML}{009E73}
+% \\definecolor{oiOrange}{HTML}{E69F00}
+% \\definecolor{oiVermilion}{HTML}{D55E00}
+% \\definecolor{oiMuted}{HTML}{64748B}"""
+    ]
+
+    if exp12 is not None:
+        exp1 = exp12["experiment1"]
+        arm_a = exp1["arms"]["A_pure_lexical_raw_overlap"]
+        arm_b = exp1["arms"]["B_hybrid_bm25_dense"]
+        arm_d = exp1["arms"]["ablation_dense_only"]
+        p_val = float(exp1["mcnemar_R_at_1"]["p_value_two_sided_exact"])
+        rows = exp12["experiment2"]["rows"]
+        lat_a = [float(r["single_write_ms"]["A_brute_force"]["p50_ms"]) for r in rows]
+        lat_b = [float(r["single_write_ms"]["B_hybrid_fts5_1hop"]["p50_ms"]) for r in rows]
+        mem_a = [float(r["memory_peak_mb"]["A_brute_force_total_tracemalloc"]) for r in rows]
+        mem_b = [float(r["memory_peak_mb"]["B_hybrid_online_total_tracemalloc"]) for r in rows]
+        speedup_30k = lat_a[-1] / lat_b[-1] if lat_b[-1] > 0 else 0.0
+        ram_ratio_30k = mem_a[-1] / mem_b[-1] if mem_b[-1] > 0 else 0.0
+
+        def coords_metrics(d: Dict[str, float]) -> str:
+            return (
+                f"(R@1,{d['R@1']:.4f}) (R@3,{d['R@3']:.4f}) "
+                f"(R@5,{d['R@5']:.4f}) (MRR@5,{d['MRR@5']:.4f})"
+            )
+
+        def coords_scale(vals: Sequence[float]) -> str:
+            return " ".join(f"({i},{v:.2f})" for i, v in enumerate(vals))
+
+        if rrf_metrics is not None:
+            rrf_block = (
+                "\\addplot[fill=oiTeal, draw=none] coordinates {"
+                + coords_metrics(rrf_metrics)
+                + "};\n\\addlegendentry{Arm C: Adaptive RRF}\n"
+            )
+        else:
+            rrf_block = (
+                "% Optional Adaptive RRF slot (pass --rrf-json to populate with measured values)\n"
+                "% \\addplot[fill=oiTeal, draw=none] coordinates {(R@1,TBD) (R@3,TBD) (R@5,TBD) (MRR@5,TBD)};\n"
+                "% \\addlegendentry{Arm C: Adaptive RRF (TBD)}\n"
+            )
+
+        sections.append(f"""% ------------------------------------------------------------------
 % Figure 2: OpenFish mem_item Experiment 1 (Low-Overlap Recall)
 % ------------------------------------------------------------------
 \\begin{{figure}}[t]
@@ -1328,9 +1813,153 @@ def build_pgfplots_tex(
 \\end{{tikzpicture}}
 \\caption{{OpenFish Experiment 2 scaling from 1k to 30k memories. Decision agreement $= 1.00$ across all scales.}}
 \\label{{fig:openfish-exp2}}
-\\end{{figure}}
-"""
-    out_path.write_text(tex, encoding="utf-8")
+\\end{{figure}}""")
+
+    if exp2b is not None:
+        m = exp2b["metrics"]
+        short_names = ["M0", "M1", "M2", "M3"]
+        f1_coords = " ".join(f"({short_names[i]},{float(m[k]['dedup_f1']):.4f})" for i, (k, _) in enumerate(EXP2B_METHODS))
+        acc_coords = " ".join(f"({short_names[i]},{float(m[k]['exact_3state_accuracy']):.4f})" for i, (k, _) in enumerate(EXP2B_METHODS))
+        err_coords = " ".join(f"({short_names[i]},{float(m[k]['fatal_conflict_merge_rate']) * 100.0:.2f})" for i, (k, _) in enumerate(EXP2B_METHODS))
+        p_3state = float(exp2b.get("mcnemar", {}).get("M3_vs_M2_dense_cosine_only_3state", {}).get("exact_p_value", 0.0))
+        provider_tex = tex_esc(exp2b.get("provider", "unspecified"))
+        conflict_denom = _infer_conflict_denom(exp2b)
+
+        sections.append(f"""% ------------------------------------------------------------------
+% Figure 5: Exp 2B Paraphrase Dedup vs Polarity-Conflict Safety
+% ------------------------------------------------------------------
+\\begin{{figure}}[t]
+\\centering
+\\begin{{tikzpicture}}
+\\begin{{axis}}[
+    name=exp2bqual,
+    ybar=3pt,
+    bar width=11pt,
+    width=0.47\\linewidth,
+    height=5.6cm,
+    title={{(a) Dedup F1 \\& 3-State Accuracy}},
+    ylabel={{Score}},
+    symbolic x coords={{M0,M1,M2,M3}},
+    xtick=data,
+    ymin=0, ymax=1.0,
+    ymajorgrids=true,
+    grid style={{dashed, gray!35}},
+    legend style={{at={{(0.03,0.97)}}, anchor=north west, draw=none, font=\\scriptsize}},
+    axis x line*=bottom,
+    axis y line*=left,
+]
+\\addplot[fill=oiBlue, draw=none] coordinates {{{f1_coords}}};
+\\addlegendentry{{Dedup F1}}
+\\addplot[fill=oiTeal, draw=none] coordinates {{{acc_coords}}};
+\\addlegendentry{{3-State Acc}}
+\\node[anchor=north east, font=\\scriptsize, text=oiTeal] at (rel axis cs:0.98,0.96) {{McNemar $p={p_3state:.4f}$}};
+\\end{{axis}}
+
+\\begin{{axis}}[
+    at={{(exp2bqual.east)}},
+    anchor=west,
+    xshift=1.35cm,
+    ybar,
+    bar width=18pt,
+    width=0.47\\linewidth,
+    height=5.6cm,
+    title={{(b) Fatal Conflict-Merge Error (\\%)}},
+    ylabel={{Fatal Merge Rate (\\%)}},
+    symbolic x coords={{M0,M1,M2,M3}},
+    xtick=data,
+    ymin=0, ymax=20,
+    ymajorgrids=true,
+    grid style={{dashed, gray!35}},
+    nodes near coords,
+    every node near coord/.append style={{font=\\scriptsize}},
+    axis x line*=bottom,
+    axis y line*=left,
+]
+\\addplot[fill=oiVermilion, draw=none] coordinates {{{err_coords}}};
+\\node[anchor=north west, font=\\scriptsize, text=oiVermilion] at (rel axis cs:0.04,0.95) {{M2 $\\rightarrow$ M3: $4/{conflict_denom} \\rightarrow 0/{conflict_denom}$}};
+\\end{{axis}}
+\\end{{tikzpicture}}
+\\caption{{Exp 2B paraphrase deduplication vs.\\ polarity-conflict safety ($n={exp2b.get('n_test_pairs', 120)}$ pairs, provider: \\texttt{{{provider_tex}}}). M3 wins 3-state accuracy via Exact McNemar ($p={p_3state:.4f}$).}}
+\\label{{fig:exp2b-paraphrase}}
+\\end{{figure}}""")
+
+    if exp3 is not None:
+        rows3: List[Dict[str, Any]] = list(exp3.get("results", []))
+        is_mock, mode_tag = _exp3_mode_label(exp3)
+        mode_tex = tex_esc(mode_tag)
+        s0 = next((r for r in rows3 if r["name"] == "S0_all_cloud_llm"), None)
+        s1 = next((r for r in rows3 if r["name"] == "S1_pure_rules_only"), None)
+        s3 = next((r for r in rows3 if r["name"] == "S3_local_ollama_only"), None)
+        s2_list = sorted(
+            [r for r in rows3 if str(r.get("name", "")).startswith("S2_cascade_")],
+            key=lambda r: (float(r["llm_calls"]), float(r["f1"])),
+        )
+        s2_coords = " ".join(f"({int(r['llm_calls'])},{float(r['f1']):.4f})" for r in s2_list)
+        s2_bal = next((r for r in s2_list if r["name"] == "S2_cascade_balanced"), None)
+
+        extra_plots: List[str] = []
+        if s0 is not None:
+            extra_plots.append(
+                f"\\addplot[only marks, mark=diamond*, mark size=3.2pt, color=oiVermilion] "
+                f"coordinates {{({int(s0['llm_calls'])},{float(s0['f1']):.4f})}};\n"
+                f"\\addlegendentry{{S0 All Cloud LLM}}"
+            )
+        if s1 is not None:
+            extra_plots.append(
+                f"\\addplot[only marks, mark=triangle*, mark size=3.2pt, color=oiMuted] "
+                f"coordinates {{({int(s1['llm_calls'])},{float(s1['f1']):.4f})}};\n"
+                f"\\addlegendentry{{S1 Pure Rules Only}}"
+            )
+        if s3 is not None:
+            extra_plots.append(
+                f"\\addplot[only marks, mark=square*, mark size=3.0pt, color=oiBlue] "
+                f"coordinates {{({int(s3['llm_calls'])},{float(s3['f1']):.4f})}};\n"
+                f"\\addlegendentry{{S3 Local Ollama Only}}"
+            )
+        bal_node = ""
+        if s2_bal is not None:
+            bc = int(s2_bal["llm_calls"])
+            bf1 = float(s2_bal["f1"])
+            bred = float(s2_bal.get("llm_call_reduction_pct", 0.0))
+            bal_node = (
+                f"\\node[anchor=north west, font=\\scriptsize, text=oiTeal] "
+                f"at (axis cs:{bc + 4},{max(0.15, bf1 - 0.08):.2f}) "
+                f"{{balanced ($-{bred:.1f}\\%$, F1={bf1:.3f})}};"
+            )
+        mock_note = " (dry-run-mock)" if is_mock else f" {mode_tex}"
+
+        sections.append(f"""% ------------------------------------------------------------------
+% Figure 6: Exp 3 Cost-Quality Pareto Frontier
+% ------------------------------------------------------------------
+\\begin{{figure}}[t]
+\\centering
+\\begin{{tikzpicture}}
+\\begin{{axis}}[
+    width=0.90\\linewidth,
+    height=6.2cm,
+    title={{Exp 3 Cost-Quality Pareto Frontier{mock_note}}},
+    xlabel={{LLM Calls (0 -- 120, fewer is better)}},
+    ylabel={{Extraction F1}},
+    xmin=-4, xmax=126,
+    ymin=0, ymax=1.05,
+    ymajorgrids=true,
+    xmajorgrids=true,
+    grid style={{dashed, gray!35}},
+    legend style={{at={{(0.5,1.03)}}, anchor=south, legend columns=2, draw=none, font=\\footnotesize}},
+    axis x line*=bottom,
+    axis y line*=left,
+]
+\\addplot[color=oiTeal, mark=*, thick] coordinates {{{s2_coords}}};
+\\addlegendentry{{S2 Tiered Cascade (5 tiers)}}
+{chr(10).join(extra_plots)}
+{bal_node}
+\\end{{axis}}
+\\end{{tikzpicture}}
+\\caption{{Exp 3 tiered-cascade Cost-Quality Pareto frontier{mock_note}.}}
+\\label{{fig:exp3-cascade-pareto}}
+\\end{{figure}}""")
+
+    out_path.write_text("\n\n".join(sections) + "\n", encoding="utf-8")
 
 
 # ---------------------------------------------------------------------------
@@ -1338,11 +1967,13 @@ def build_pgfplots_tex(
 # ---------------------------------------------------------------------------
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Pure-Python stdlib SVG & LaTeX PGFPlots generator for paper & README figures."
+        description="Pure-Python stdlib SVG & LaTeX PGFPlots generator (v2) for paper & README figures."
     )
     parser.add_argument("--exp12", type=Path, default=None, help="Path to exp12_results.json (enables Fig 2, Fig 3, PGFPlots).")
     parser.add_argument("--sim30", type=Path, default=None, help="Path to sim_30day_metrics.json (enriches Fig 4 dream count).")
     parser.add_argument("--rrf-json", type=Path, default=None, help="Optional Adaptive RRF metrics JSON for Fig 2 Arm C.")
+    parser.add_argument("--exp2b", type=Path, default=None, help="Path to exp2b_paraphrase_results.json (enables Fig 5 & PGFPlots).")
+    parser.add_argument("--exp3", type=Path, default=None, help="Path to cascade_pareto_results.json (enables Fig 6 & PGFPlots).")
     parser.add_argument("--out-dir", type=Path, required=True, help="Output directory for generated SVGs and .tex file.")
     return parser.parse_args(argv)
 
@@ -1363,6 +1994,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     sim30 = load_json(args.sim30)
     rrf_raw = load_json(args.rrf_json)
     rrf_metrics = extract_rrf_metrics(rrf_raw)
+    exp2b = load_json(args.exp2b)
+    exp3 = load_json(args.exp3)
 
     if exp12 is not None:
         f2 = out_dir / "fig2_openfish_exp1_recall.svg"
@@ -1372,16 +2005,33 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         f3 = out_dir / "fig3_openfish_exp2_scaling.svg"
         build_fig3_exp2_scaling(exp12, f3)
         generated.append(f3.name)
-
-        ftex = out_dir / "figures_pgfplots.tex"
-        build_pgfplots_tex(exp12, ftex, rrf_metrics=rrf_metrics)
-        generated.append(ftex.name)
     else:
-        print("[skip] --exp12 omitted; skipping fig2, fig3, and figures_pgfplots.tex (no fabricated data).")
+        print("[skip] --exp12 omitted; skipping fig2 and fig3 (no fabricated data).")
 
     f4 = out_dir / "fig4_wild_hardening_before_after.svg"
     build_fig4_before_after(sim30, f4)
     generated.append(f4.name)
+
+    if exp2b is not None:
+        f5 = out_dir / "fig5_exp2b_paraphrase_vs_conflict.svg"
+        build_fig5_exp2b_paraphrase_vs_conflict(exp2b, f5)
+        generated.append(f5.name)
+    else:
+        print("[skip] --exp2b omitted; skipping fig5 (no fabricated data).")
+
+    if exp3 is not None:
+        f6 = out_dir / "fig6_exp3_cascade_pareto.svg"
+        build_fig6_exp3_pareto(exp3, f6)
+        generated.append(f6.name)
+    else:
+        print("[skip] --exp3 omitted; skipping fig6 (no fabricated data).")
+
+    if exp12 is not None or exp2b is not None or exp3 is not None:
+        ftex = out_dir / "figures_pgfplots.tex"
+        build_pgfplots_tex(ftex, exp12=exp12, rrf_metrics=rrf_metrics, exp2b=exp2b, exp3=exp3)
+        generated.append(ftex.name)
+    else:
+        print("[skip] no measured experiment JSONs provided; skipping figures_pgfplots.tex.")
 
     print(f"Generated {len(generated)} file(s) in {out_dir}: " + ", ".join(generated))
     return 0

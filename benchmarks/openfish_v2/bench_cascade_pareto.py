@@ -274,7 +274,8 @@ class LLMClient:
         deepseek_url: str = "",
         deepseek_model: str = "deepseek-chat",
         max_budget_rmb: float = 5.0,
-        timeout_s: int = 30,
+        timeout_s: int = 60,
+        shared_cache: Optional[Dict[Tuple[str, bool], Tuple[bool, List[Dict[str, str]], int, int, float]]] = None,
     ) -> None:
         self.provider = provider
         self.dry_run_mock = dry_run_mock
@@ -286,6 +287,7 @@ class LLMClient:
         self.timeout_s = timeout_s
         self.spent_rmb = 0.0
         self.budget_tripped = False
+        self.shared_cache = shared_cache
 
     def extract(
         self,
@@ -305,7 +307,11 @@ class LLMClient:
                 f"Budget circuit breaker tripped: spent ¥{self.spent_rmb:.6f} >= ¥{self.max_budget_rmb:.6f}"
             )
 
-        if self.dry_run_mock:
+        cache_key = (str(item.get("id") or user_content), bool(is_local or self.provider == "ollama"))
+        if self.shared_cache is not None and cache_key in self.shared_cache:
+            should_write, cached_facts, prompt_tokens, completion_tokens, latency_ms = self.shared_cache[cache_key]
+            facts = [dict(f) for f in cached_facts]
+        elif self.dry_run_mock:
             should_write, facts = self._mock_extract(item, is_local=is_local)
             resp_json = json.dumps({"should_write": should_write, "facts": facts}, ensure_ascii=False)
             completion_tokens = estimate_tokens(resp_json) + 6
@@ -313,9 +319,13 @@ class LLMClient:
         elif is_local or self.provider == "ollama":
             should_write, facts, completion_tokens = self._call_ollama(user_content)
             latency_ms = (time.perf_counter() - t0) * 1000.0
+            if self.shared_cache is not None:
+                self.shared_cache[cache_key] = (should_write, [dict(f) for f in facts], prompt_tokens, completion_tokens, latency_ms)
         elif self.provider == "deepseek":
             should_write, facts, prompt_tokens, completion_tokens = self._call_deepseek(user_content)
             latency_ms = (time.perf_counter() - t0) * 1000.0
+            if self.shared_cache is not None:
+                self.shared_cache[cache_key] = (should_write, [dict(f) for f in facts], prompt_tokens, completion_tokens, latency_ms)
         else:
             raise ValueError(f"Unsupported provider: {self.provider}")
 
@@ -725,6 +735,8 @@ def run_benchmark(
     items = json.loads(gold_path.read_text(encoding="utf-8"))
     rule_fn = load_offline_rule_extractor()
 
+    shared_cache: Dict[Tuple[str, bool], Tuple[bool, List[Dict[str, str]], int, int, float]] = {}
+
     def make_client() -> LLMClient:
         return LLMClient(
             provider=provider,
@@ -733,6 +745,7 @@ def run_benchmark(
             deepseek_url=deepseek_url,
             ollama_model=ollama_model,
             max_budget_rmb=max_budget_rmb,
+            shared_cache=shared_cache,
         )
 
     results: List[StrategyResult] = []

@@ -1,0 +1,122 @@
+{
+  "benchmark": "cross_persona_generalization_n3",
+  "generated_at": "2026-12-19T08:20:23+00:00",
+  "module_mode": "repo",
+  "tools_dir": "chat_bridge/tools",
+  "privacy_scan_hits": 0,
+  "persona_count": 3,
+  "aggregate": {
+    "mean_static_prefix_lcp_ratio": 1.0,
+    "max_soft_forget_resurrection_rate": 0.0,
+    "max_short_entity_pollution_rate": 0.0,
+    "max_own_echo_false_reject_rate": 0.0,
+    "min_conflict_supersede_accuracy": 1.0,
+    "min_cooldown_suppression_rate": 1.0,
+    "max_hot_path_p95_ms": 0.958,
+    "all_pass": true
+  },
+  "personas": [
+    {
+      "persona_id": "P1_zh_companion",
+      "label": "中文轻松陪伴人格",
+      "language": "zh",
+      "style": "口语短句、日常情绪与生活习惯变更（对标小鱼类型）",
+      "turns": 20,
+      "repo_sdk_used": true,
+      "metrics": {
+        "static_prefix_lcp_ratio": 1.0,
+        "static_prefix_avg_lcp_chars": 1.0,
+        "soft_forget_resurrection_rate": 0.0,
+        "short_entity_pollution_rate": 0.0,
+        "own_echo_false_reject_rate": 0.0,
+        "conflict_supersede_accuracy": 1.0,
+        "cooldown_suppression_rate": 1.0,
+        "cooldown_recovery_after_6h_ok": true,
+        "hot_path_p50_ms": 0.665,
+        "hot_path_p95_ms": 0.814
+      },
+      "details": {
+        "forgotten_count": 3,
+        "dynamic_tail_leaks": 0,
+        "forget_checks": 9,
+        "forget_resurrections": 0,
+        "grounding_external_cases": 5,
+        "grounding_external_leaks": 0,
+        "grounding_own_echo_cases": 3,
+        "grounding_own_false_rejects": 0,
+        "conflict_pairs_total": 5,
+        "conflict_supersede_wins": 5,
+        "cooldown_repeat_checks": 2,
+        "cooldown_repeat_intercepted": 2
+      }
+    },
+    {
+      "persona_id": "P2_zh_formal_tutor",
+      "label": "正式中文学术/考研学习伙伴人格",
+      "language": "zh",
+      "style": "书面语、专业术语、学习计划变更与引用文献外部文本防污染",
+      "turns": 20,
+      "repo_sdk_used": true,
+      "metrics": {
+        "static_prefix_lcp_ratio": 1.0,
+        "static_prefix_avg_lcp_chars": 1.0,
+        "soft_forget_resurrection_rate": 0.0,
+        "short_entity_pollution_rate": 0.0,
+        "own_echo_false_reject_rate": 0.0,
+        "conflict_supersede_accuracy": 1.0,
+        "cooldown_suppression_rate": 1.0,
+        "cooldown_recovery_after_6h_ok": true,
+        "hot_path_p50_ms": 0.694,
+        "hot_path_p95_ms": 0.958
+      },
+      "details": {
+        "forgotten_count": 3,
+        "dynamic_tail_leaks": 0,
+        "forget_checks": 9,
+        "forget_resurrections": 0,
+        "grounding_external_cases": 5,
+        "grounding_external_leaks": 0,
+        "grounding_own_echo_cases": 3,
+        "grounding_own_false_rejects": 0,
+        "conflict_pairs_total": 5,
+        "conflict_supersede_wins": 5,
+        "cooldown_repeat_checks": 2,
+        "cooldown_repeat_intercepted": 2
+      }
+    },
+    {
+      "persona_id": "P3_en_tech_mentor",
+      "label": "English Task-Oriented Tech Mentor",
+      "language": "en",
+      "style": "Concise English engineering mentor, stack migrations, short-entity guards",
+      "turns": 20,
+      "repo_sdk_used": true,
+      "metrics": {
+        "static_prefix_lcp_ratio": 1.0,
+        "static_prefix_avg_lcp_chars": 1.0,
+        "soft_forget_resurrection_rate": 0.0,
+        "short_entity_pollution_rate": 0.0,
+        "own_echo_false_reject_rate": 0.0,
+        "conflict_supersede_accuracy": 1.0,
+        "cooldown_suppression_rate": 1.0,
+        "cooldown_recovery_after_6h_ok": true,
+        "hot_path_p50_ms": 0.598,
+        "hot_path_p95_ms": 0.728
+      },
+      "details": {
+        "forgotten_count": 3,
+        "dynamic_tail_leaks": 0,
+        "forget_checks": 9,
+        "forget_resurrections": 0,
+        "grounding_external_cases": 5,
+        "grounding_external_leaks": 0,
+        "grounding_own_echo_cases": 3,
+        "grounding_own_false_rejects": 0,
+        "conflict_pairs_total": 5,
+        "conflict_supersede_wins": 5,
+        "cooldown_repeat_checks": 2,
+        "cooldown_repeat_intercepted": 2
+      }
+    }
+  ]
+}
