@@ -36,6 +36,9 @@ To verify the prototypes locally — including native `node:sqlite` FTS5 `mem_it
 node --test test_openfish_v2_pr.mjs test_bench_ts_scaling.mjs test_e2e_mem_item_sqlite.mjs
 ```
 
+Everything (ESM code, TypeScript `.d.ts`, `node:sqlite` E2E wiring, raw URLs, and a concise `AGENT_HANDOFF.md` your own coding agent can inspect directly) is self-contained here:
+https://github.com/wangliang-lo/digital-life/tree/master/benchmarks/openfish_v2/openfish_v2_pr_kit
+
 Thanks for your time.
 <!-- PIECE1_END -->
 
