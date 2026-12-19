@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import functools
 import json
+import logging
 import math
 import os
 import random
@@ -23,6 +24,8 @@ from config import (
     RETRIEVAL_PROB_MIN, SUMMARY_MV_THRESHOLD,
 )
 from utils import clamp, dt_to_str, relative_time_label, str_to_dt
+
+log = logging.getLogger("memory")
 
 # 问句脚手架：这些词只说明"对方在问一件事"，本身不是要检索的内容。
 # 不剔掉的话，问「你还记得下雨天的事吗」会命中一堆「你还记得我昨天说加班吗」这种
@@ -450,6 +453,97 @@ class RetrievalResult:
             lines.append("- （没有可用的记忆，只剩当下的感觉）")
         return "\n".join(lines)
 
+
+# ---------- Track B / B4：外部文本防污染守卫 ----------
+_GROUNDING_NOISE = re.compile(r"[\s\W_]+", re.UNICODE)
+
+
+def _grounding_normalize(text: str) -> str:
+    """去掉空白与常见标点，只留下可比较的字/词字符。"""
+    return _GROUNDING_NOISE.sub("", str(text or "").lower())
+
+
+def _grounding_ngrams(text: str, size: int) -> set[str]:
+    if not text:
+        return set()
+    if len(text) < size:
+        return {text}
+    return {text[index : index + size] for index in range(len(text) - size + 1)}
+
+
+def is_grounded(
+    candidate: str,
+    own_text: str,
+    outside_text: str = "",
+    *,
+    max_outside_only_run: int = 4,
+) -> bool:
+    """判断候选事实是否扎根于本人原话，而不是外部网页/工具文本的影子。
+
+    - ``outside_text`` 为空（没有外部上下文）时直接放行，零误杀普通对话。
+    - 剥掉空白和标点后，若 ``candidate`` 里存在长度 >= ``max_outside_only_run``
+      的连续子串只出现在 ``outside_text``、从未出现在 ``own_text``，就认为它
+      可能是外部引用；再用 2-gram 覆盖率比较 candidate 更像谁。
+    - 本人原话明确复述/提及了该片段时，该片段也出现在 ``own_text`` 里，不会
+      被判成 outside-only，因此放行。
+    """
+    if not str(outside_text or "").strip():
+        return True
+    candidate_norm = _grounding_normalize(candidate)
+    if not candidate_norm:
+        return True
+    outside_norm = _grounding_normalize(outside_text)
+    if not outside_norm:
+        return True
+    own_norm = _grounding_normalize(own_text)
+    run = max(1, int(max_outside_only_run))
+    if len(candidate_norm) < run:
+        return True
+    has_outside_only_run = any(
+        candidate_norm[index : index + run] in outside_norm
+        and candidate_norm[index : index + run] not in own_norm
+        for index in range(len(candidate_norm) - run + 1)
+    )
+    if not has_outside_only_run:
+        return True
+    candidate_bigrams = _grounding_ngrams(candidate_norm, 2)
+    if not candidate_bigrams:
+        return True
+    own_cov = len(candidate_bigrams & _grounding_ngrams(own_norm, 2)) / len(candidate_bigrams)
+    outside_cov = len(candidate_bigrams & _grounding_ngrams(outside_norm, 2)) / len(candidate_bigrams)
+    # 几乎全是本人原话（只是夹了一个专名/引用）不误杀；
+    # 否则只要外部覆盖率明显更高，就判为外部文本污染。
+    if own_cov >= 0.85:
+        return True
+    if outside_cov < 0.5:
+        return True
+    return not (outside_cov > own_cov + 0.05)
+
+
+# ---------- Track B / B3：FTS5 中文 2-gram 预分词 ----------
+_FTS_RUN = re.compile(r"[^\W_]+", re.UNICODE)
+
+
+def fts_ngrams(text: str) -> list[str]:
+    """把文本预切成 unicode61 能直接索引的 2-gram token（单字符片段保留单字）。"""
+    tokens: list[str] = []
+    seen: set[str] = set()
+    for run_text in _FTS_RUN.findall(str(text or "").lower()):
+        if len(run_text) == 1:
+            parts = [run_text]
+        else:
+            parts = [run_text[index : index + 2] for index in range(len(run_text) - 1)]
+        for token in parts:
+            if token not in seen:
+                seen.add(token)
+                tokens.append(token)
+    return tokens
+
+
+def fts_ngram_text(text: str) -> str:
+    return " ".join(fts_ngrams(text))
+
+
 class LibraryMemory:
     """
     SQLite 关系型图书馆，替代 V1 的 NetworkX MemoryGraph。
@@ -500,7 +594,13 @@ class LibraryMemory:
         self.rng = rng or random.Random()
         # 后台梦境线程也会写库；连接跨线程复用，所有 DB 操作由 RLock 串行化。
         self._db_lock = threading.RLock()
-        self._vec_cache: tuple[int, int, bool, list[tuple[int, list[float], float]]] | None = None
+        # Track B / B2：签名 = (count_active, max_id, count_with_emb, sum_len_emb,
+        # max_emb_id, probe_excluded, user_id)；entries 实际是 2 元组 (id, unit_emb)。
+        self._vec_cache: tuple[
+            int, int, int, int, int, bool, str, list[tuple[int, list[float]]]
+        ] | None = None
+        self._vec_np: tuple | None = None
+        self._vec_epoch_seen: int | None = None
         self.conn = sqlite3.connect(str(self.path), check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA journal_mode=WAL;")
@@ -669,6 +769,204 @@ class LibraryMemory:
                 CREATE INDEX IF NOT EXISTS idx_traces_user ON traces(user_id, created_at);
                 """
             )
+        # Track B / B3：可选 FTS5 索引（只读库 / 无 FTS5 编译时静默跳过，查询自动回退）
+        self._init_fts_schema()
+        # Track B / B2：向量索引的廉价变更纪元（热点路径 O(1)，不必每次扫 embedding）
+        self._init_vec_epoch()
+
+    def _init_vec_epoch(self) -> None:
+        """维护 books_vec_state.epoch：任何影响向量索引的写入都自增。"""
+        try:
+            with self.conn:
+                self.conn.executescript(
+                    """
+                    CREATE TABLE IF NOT EXISTS books_vec_state (
+                        id    INTEGER PRIMARY KEY CHECK (id = 1),
+                        epoch INTEGER NOT NULL DEFAULT 0
+                    );
+                    INSERT OR IGNORE INTO books_vec_state(id, epoch) VALUES (1, 0);
+                    CREATE TRIGGER IF NOT EXISTS books_vec_ai AFTER INSERT ON books BEGIN
+                        UPDATE books_vec_state SET epoch = epoch + 1 WHERE id = 1;
+                    END;
+                    CREATE TRIGGER IF NOT EXISTS books_vec_ad AFTER DELETE ON books BEGIN
+                        UPDATE books_vec_state SET epoch = epoch + 1 WHERE id = 1;
+                    END;
+                    CREATE TRIGGER IF NOT EXISTS books_vec_au
+                    AFTER UPDATE OF embedding, status, user_id, folder_user, superseded_by ON books BEGIN
+                        UPDATE books_vec_state SET epoch = epoch + 1 WHERE id = 1;
+                    END;
+                    """
+                )
+        except Exception as exc:  # noqa: BLE001
+            log.debug("向量纪元表初始化失败（将回退完整签名）: %s", exc)
+
+    def _vec_epoch(self) -> int | None:
+        try:
+            row = self.conn.execute(
+                "SELECT epoch FROM books_vec_state WHERE id = 1"
+            ).fetchone()
+            return int(row[0]) if row is not None else None
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _init_fts_schema(self) -> bool:
+        """尝试创建 FTS5 中文 2-gram 虚表及同步触发器；只读库/无 FTS5 时返回 False。"""
+        try:
+            with self.conn:
+                self.conn.executescript(
+                    """
+                    CREATE VIRTUAL TABLE IF NOT EXISTS books_fts USING fts5(
+                        ngrams,
+                        tokenize = 'unicode61 remove_diacritics 0'
+                    );
+                    CREATE TABLE IF NOT EXISTS books_fts_state (
+                        id    INTEGER PRIMARY KEY CHECK (id = 1),
+                        epoch INTEGER NOT NULL DEFAULT 0
+                    );
+                    INSERT OR IGNORE INTO books_fts_state(id, epoch) VALUES (1, 0);
+                    CREATE TRIGGER IF NOT EXISTS books_fts_ad AFTER DELETE ON books BEGIN
+                        DELETE FROM books_fts WHERE rowid = old.id;
+                        UPDATE books_fts_state SET epoch = epoch + 1 WHERE id = 1;
+                    END;
+                    CREATE TRIGGER IF NOT EXISTS books_fts_au
+                    AFTER UPDATE OF summary, content ON books BEGIN
+                        DELETE FROM books_fts WHERE rowid = old.id;
+                        UPDATE books_fts_state SET epoch = epoch + 1 WHERE id = 1;
+                    END;
+                    CREATE TRIGGER IF NOT EXISTS books_fts_bi AFTER INSERT ON books BEGIN
+                        UPDATE books_fts_state SET epoch = epoch + 1 WHERE id = 1;
+                    END;
+                    """
+                )
+            return True
+        except Exception as exc:  # noqa: BLE001
+            log.debug("FTS5 初始化失败，将回退 Python 粗筛: %s", exc)
+            return False
+
+    def _fts_enabled(self) -> bool:
+        return os.environ.get("XIAOYU_FTS", "1") != "0"
+
+    def _fts_upsert(self, book_id: int, summary: str, content: str) -> None:
+        """写/更新一本书的 2-gram 索引；失败时静默忽略（查询会自动回退或补齐）。"""
+        try:
+            ngrams = fts_ngram_text(f"{summary or ''} {content or ''}")
+            with self.conn:
+                self.conn.execute("DELETE FROM books_fts WHERE rowid = ?", (int(book_id),))
+                self.conn.execute(
+                    "INSERT INTO books_fts(rowid, ngrams) VALUES (?, ?)",
+                    (int(book_id), ngrams),
+                )
+            # 新行已补齐，但可能还有别的脏写入：下次查询重新校验一次
+            self._fts_verified_epoch = None
+        except Exception as exc:  # noqa: BLE001
+            log.debug("FTS5 索引更新失败（忽略）: %s", exc)
+
+    def _fts_state_epoch(self) -> int | None:
+        try:
+            row = self.conn.execute(
+                "SELECT epoch FROM books_fts_state WHERE id = 1"
+            ).fetchone()
+            return int(row[0]) if row is not None else None
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _fts_sync(self) -> bool:
+        """让 books_fts 与 books 行集保持一致；返回 False 表示 FTS 不可用。"""
+        state_epoch = self._fts_state_epoch()
+        if state_epoch is not None and getattr(self, "_fts_verified_epoch", None) == state_epoch:
+            return True
+        try:
+            fts_count = int(self.conn.execute("SELECT COUNT(*) FROM books_fts").fetchone()[0])
+            book_count, book_max = self.conn.execute(
+                "SELECT COUNT(*), COALESCE(MAX(id), 0) FROM books"
+            ).fetchone()
+            fts_max = int(
+                self.conn.execute("SELECT COALESCE(MAX(rowid), 0) FROM books_fts").fetchone()[0]
+            )
+        except sqlite3.OperationalError as exc:
+            log.debug("FTS5 表不可用，回退 Python 粗筛: %s", exc)
+            return False
+        except Exception as exc:  # noqa: BLE001
+            log.debug("FTS5 状态检查失败: %s", exc)
+            return False
+        if fts_count == int(book_count) and fts_max == int(book_max):
+            self._fts_verified_epoch = state_epoch
+            return True
+        try:
+            book_ids = {int(row[0]) for row in self.conn.execute("SELECT id FROM books")}
+            fts_ids = {int(row[0]) for row in self.conn.execute("SELECT rowid FROM books_fts")}
+            missing = book_ids - fts_ids
+            stale = fts_ids - book_ids
+            payload: list[tuple[int, str]] = []
+            if missing:
+                for row in self.conn.execute("SELECT id, summary, content FROM books"):
+                    book_id = int(row["id"])
+                    if book_id in missing:
+                        payload.append((
+                            book_id,
+                            fts_ngram_text(f"{row['summary'] or ''} {row['content'] or ''}"),
+                        ))
+            with self.conn:
+                if stale:
+                    self.conn.executemany(
+                        "DELETE FROM books_fts WHERE rowid = ?",
+                        [(row_id,) for row_id in sorted(stale)],
+                    )
+                if payload:
+                    self.conn.executemany(
+                        "INSERT INTO books_fts(rowid, ngrams) VALUES (?, ?)", payload
+                    )
+            self._fts_verified_epoch = state_epoch
+            return True
+        except sqlite3.OperationalError as exc:
+            log.debug("FTS5 同步失败，回退 Python 粗筛: %s", exc)
+            return False
+        except Exception as exc:  # noqa: BLE001
+            log.debug("FTS5 同步失败: %s", exc)
+            return False
+
+    def _fts_candidates(
+        self, query: str, limit: int = 2000, phrase_limit: int = 200
+    ) -> tuple[list[int], list[int]] | None:
+        """返回 (bm25 排序的 OR 候选, 整句连续 2-gram 短语命中)。
+
+        None 表示 FTS 不可用/已关闭，调用方回退旧 Python 粗筛 + LIKE。
+        """
+        if not self._fts_enabled():
+            return None
+        tokens = fts_ngrams(query)
+        if not tokens:
+            return None
+        if not self._fts_sync():
+            return None
+        match_expr = " OR ".join('"' + token.replace('"', '""') + '"' for token in tokens)
+        try:
+            rows = self.conn.execute(
+                "SELECT rowid FROM books_fts WHERE books_fts MATCH ? "
+                "ORDER BY bm25(books_fts) LIMIT ?",
+                (match_expr, max(1, int(limit))),
+            ).fetchall()
+            phrase_ids: list[int] = []
+            if len(tokens) > 1 and int(phrase_limit) > 0:
+                # 单字符 run 不作为短语 token（会漏掉嵌在长 run 里的同字），
+                # 用多字符 bigram 序列匹配后再做完整字面确认，召回与 LIKE 对齐。
+                phrase_tokens = [token for token in tokens if len(token) >= 2]
+                if phrase_tokens:
+                    phrase_expr = '"' + " ".join(phrase_tokens) + '"'
+                    phrase_rows = self.conn.execute(
+                        "SELECT rowid FROM books_fts WHERE books_fts MATCH ? LIMIT ?",
+                        (phrase_expr, max(1, int(phrase_limit))),
+                    ).fetchall()
+                    phrase_ids = [int(row[0]) for row in phrase_rows]
+        except sqlite3.OperationalError as exc:
+            log.debug("FTS5 查询失败，回退 Python 粗筛: %s", exc)
+            return None
+        return [int(row[0]) for row in rows], phrase_ids
+
+    def _fts_candidate_ids(self, query: str, limit: int = 2000) -> list[int] | None:
+        """兼容入口：只返回 bm25 排序的 OR 候选 id。"""
+        result = self._fts_candidates(query, limit=limit)
+        return None if result is None else result[0]
 
     def _table_columns(self, table: str) -> set[str]:
         rows = self.conn.execute(f"PRAGMA table_info({table})").fetchall()
@@ -988,6 +1286,15 @@ class LibraryMemory:
             raise RuntimeError("写入书籍失败")
         # created_at 是原写入时间；只有本次新插入才会等于 now_text。
         book["deduped"] = str(book.get("created_at") or "") != now_text
+        # Track B / B2：写入后让两处缓存都失效（签名校验会兜住外部写入）
+        self._vec_cache = None
+        self._vec_np = None
+        # Track B / B3：同步 FTS5 中文 2-gram 索引（失败自动忽略，查询时回退/补齐）
+        self._fts_upsert(
+            int(book["id"]),
+            str(book.get("summary") or ""),
+            str(book.get("content") or ""),
+        )
         return book
 
     def get_book(self, book_id: int) -> dict[str, Any] | None:
@@ -1480,36 +1787,116 @@ class LibraryMemory:
         q_unit = [float(x) / q_norm for x in query_embedding]
         q_dim = len(q_unit)
         probe_sql = " AND LOWER(TRIM(folder_user)) != 'probe'" if probe_excluded else ""
-        stat = self.conn.execute(
-            f"SELECT COUNT(*) AS n, COALESCE(MAX(id), 0) AS mx FROM books WHERE user_id = ? "
-            f"AND status NOT IN ('suppressed', 'superseded'){probe_sql} "
-            "AND embedding NOT IN ('', '[]')",
-            (self.user_id,),
-        ).fetchone()
-        sig = (int(stat["n"]), int(stat["mx"]), bool(probe_excluded))
+        # Track B / B2：完整失效签名——
+        # (count_active, max_id, count_with_emb, sum_len_emb, max_emb_id,
+        #  probe_excluded, user_id)。原地 backfill / 删旧插新 / 状态切换都会 miss。
+        # epoch 触发器保证"没有任何影响向量的写入"时 O(1) 复用，不必每轮扫
+        # embedding 全文；只读/缺表时 epoch 为 None，自然回退完整签名查询。
         cache = getattr(self, "_vec_cache", None)
-        if cache is None or cache[:3] != sig:
-            rows = self.conn.execute(
-                f"SELECT id, embedding FROM books WHERE user_id = ? "
-                f"AND status NOT IN ('suppressed', 'superseded'){probe_sql} "
-                "AND embedding NOT IN ('', '[]')",
-                (self.user_id,),
-            ).fetchall()
-            entries: list[tuple[int, list[float]]] = []
-            for row in rows:
-                try:
-                    emb = json.loads(str(row["embedding"] or "[]"))
-                except json.JSONDecodeError:
-                    continue
-                if not isinstance(emb, list) or not emb:
-                    continue
-                norm = math.sqrt(sum(float(v) * float(v) for v in emb))
-                if norm == 0:
-                    continue
-                entries.append((int(row["id"]), [float(v) / norm for v in emb]))
-            cache = (*sig, entries)
-            self._vec_cache = cache
-        entries = cache[3]
+        epoch = self._vec_epoch()
+        cache_usable = (
+            cache is not None
+            and epoch is not None
+            and getattr(self, "_vec_epoch_seen", None) == epoch
+            and cache[5] == bool(probe_excluded)
+        )
+        if not cache_usable:
+            try:
+                stat = self.conn.execute(
+                    "SELECT COUNT(*) AS n, COALESCE(MAX(id), 0) AS mx, "
+                    "COALESCE(SUM(CASE WHEN embedding NOT IN ('', '[]') THEN 1 ELSE 0 END), 0) AS emb_n, "
+                    "COALESCE(SUM(CASE WHEN embedding NOT IN ('', '[]') THEN LENGTH(embedding) ELSE 0 END), 0) AS emb_len, "
+                    "COALESCE(MAX(CASE WHEN embedding NOT IN ('', '[]') THEN id ELSE 0 END), 0) AS emb_max "
+                    "FROM books WHERE user_id = ? "
+                    f"AND status NOT IN ('suppressed', 'superseded'){probe_sql}",
+                    (self.user_id,),
+                ).fetchone()
+            except Exception:  # noqa: BLE001
+                return []
+            sig = (
+                int(stat["n"]),
+                int(stat["mx"]),
+                int(stat["emb_n"]),
+                int(stat["emb_len"]),
+                int(stat["emb_max"]),
+                bool(probe_excluded),
+                str(self.user_id),
+            )
+            if cache is None or cache[:7] != sig:
+                rows = self.conn.execute(
+                    f"SELECT id, embedding FROM books WHERE user_id = ? "
+                    f"AND status NOT IN ('suppressed', 'superseded'){probe_sql} "
+                    "AND embedding NOT IN ('', '[]')",
+                    (self.user_id,),
+                ).fetchall()
+                entries: list[tuple[int, list[float]]] = []
+                for row in rows:
+                    try:
+                        emb = json.loads(str(row["embedding"] or "[]"))
+                    except json.JSONDecodeError:
+                        continue
+                    if not isinstance(emb, list) or not emb:
+                        continue
+                    norm = math.sqrt(sum(float(v) * float(v) for v in emb))
+                    if norm == 0:
+                        continue
+                    entries.append((int(row["id"]), [float(v) / norm for v in emb]))
+                cache = (*sig, entries)
+                self._vec_cache = cache
+                self._vec_np = None
+            self._vec_epoch_seen = epoch
+        sig = cache[:7]
+        entries = cache[7]
+        limit = max(1, int(limit))
+        # Track B / B2：可选 numpy 归一化矩阵乘法；无 numpy 时回退纯 Python 循环。
+        try:
+            import numpy as np  # noqa: PLC0415
+        except Exception:  # noqa: BLE001
+            np = None
+        if np is not None:
+            try:
+                np_cache = getattr(self, "_vec_np", None)
+                if not (
+                    isinstance(np_cache, tuple)
+                    and len(np_cache) == 4
+                    and np_cache[0] == sig
+                    and np_cache[1] == q_dim
+                ):
+                    ids_arr = np.asarray(
+                        [bid for bid, emb in entries if len(emb) == q_dim], dtype=np.int64
+                    )
+                    if ids_arr.size:
+                        mat = np.asarray(
+                            [emb for _, emb in entries if len(emb) == q_dim], dtype=np.float32
+                        )
+                        mat /= np.maximum(np.linalg.norm(mat, axis=1, keepdims=True), 1e-9)
+                    else:
+                        mat = np.empty((0, q_dim), dtype=np.float32)
+                    np_cache = (sig, q_dim, ids_arr, mat)
+                    self._vec_np = np_cache
+                _sig, _dim, ids_arr, mat = np_cache
+                if mat.shape[0] == 0:
+                    return []
+                q = np.asarray(q_unit, dtype=np.float32)
+                sims = mat @ q
+                positive = np.nonzero(sims > 0.0)[0]
+                if positive.size == 0:
+                    return []
+                # 与纯 Python 的 (sim desc, id desc) 排序严格对齐
+                order = np.lexsort((-ids_arr[positive], -sims[positive]))
+                return [int(ids_arr[positive[int(index)]]) for index in order[:limit]]
+            except Exception:  # noqa: BLE001
+                log.debug("numpy 向量召回失败，回退纯 Python 循环", exc_info=True)
+        return self._vector_candidates_python(entries, q_unit, q_dim, limit)
+
+    @staticmethod
+    def _vector_candidates_python(
+        entries: list[tuple[int, list[float]]],
+        q_unit: Sequence[float],
+        q_dim: int,
+        limit: int,
+    ) -> list[int]:
+        """纯 Python 向量召回（无 numpy 时的回退，也是 numpy 路径的对照实现）。"""
         scored: list[tuple[float, int]] = []
         for bid, unit_emb in entries:
             if len(unit_emb) != q_dim:
@@ -1519,6 +1906,202 @@ class LibraryMemory:
                 scored.append((sim, bid))
         scored.sort(reverse=True)
         return [bid for _, bid in scored[: max(1, int(limit))]]
+
+    def _coarse_candidates(
+        self,
+        scoring_query: str,
+        active_sql: str,
+        user_params: tuple[Any, ...],
+        coarse_top: int,
+        *,
+        query_embedding: Sequence[float] | None = None,
+        probe_excluded: bool = True,
+    ) -> list[sqlite3.Row]:
+        """Track B / B1+B3：大库两阶段粗筛第一阶段（cross_user 共用）。
+
+        先用 FTS5 中文 2-gram 的 bm25 结果把候选从 N 行缩到几千行，再在候选上做
+        与旧路径一致的摘要词法打分；FTS 不可用时无缝回退旧 Python 轻列扫描 +
+        零命中 bigram 回退，并保留正文 LIKE 救回与向量候选合并。
+        """
+        query_tokens = content_tokens(scoring_query)
+
+        def _coarse_score(row: Any) -> tuple[int, int]:
+            summary_text = str(row["summary"] or "")
+            return (
+                sum(
+                    5 if len(token) >= 3 else 3
+                    for token in query_tokens
+                    if token and token in summary_text
+                ),
+                int(row["id"]),
+            )
+
+        fts_result = None
+        if scoring_query.strip():
+            try:
+                fts_result = self._fts_candidates(
+                    scoring_query, limit=max(int(coarse_top) * 4, 1600), phrase_limit=1000
+                )
+            except Exception:  # noqa: BLE001
+                log.debug("FTS5 粗筛异常，回退 Python 粗筛", exc_info=True)
+                fts_result = None
+        fts_ids: list[int] = []
+        phrase_ids: list[int] = []
+        if fts_result is not None:
+            fts_ids, phrase_ids = fts_result
+        fts_used = False
+        if fts_result is not None and len(scoring_query.strip()) >= 2:
+            # FTS 可用且查询至少 2 字符：无论有无命中都走 FTS 快路径；零匹配直接
+            # bigram 回退/id 序，不再退回 30k 行轻列扫描与全表 LIKE。
+            fts_used = True
+            ids = []
+            if fts_ids or phrase_ids:
+                all_fts_ids = list(dict.fromkeys([*fts_ids, *phrase_ids]))
+                candidate_rows: list[sqlite3.Row] = []
+                for start in range(0, len(all_fts_ids), 500):
+                    batch = all_fts_ids[start : start + 500]
+                    placeholders = ",".join("?" for _ in batch)
+                    candidate_rows.extend(self.conn.execute(
+                        f"SELECT id, summary, mv FROM books WHERE {active_sql} AND id IN ({placeholders})",
+                        (*user_params, *batch),
+                    ).fetchall())
+                scored_light = sorted(candidate_rows, key=_coarse_score, reverse=True)
+                if scored_light and _coarse_score(scored_light[0])[0] > 0:
+                    ids = [int(row["id"]) for row in scored_light[:coarse_top]]
+            if not ids:
+                if (
+                    query_embedding is None
+                    and len(scoring_query.strip()) >= 2
+                    and not os.environ.get("XIAOYU_COARSE_NO_BIGRAM")
+                ):
+                    _bigram_pool = self.conn.execute(
+                        f"SELECT id,summary,mv FROM books WHERE {active_sql} "
+                        "ORDER BY mv DESC, id DESC LIMIT 2000",
+                        user_params,
+                    ).fetchall()
+                    ids = [
+                        int(row["id"])
+                        for row in sorted(
+                            _bigram_pool,
+                            key=lambda r: (
+                                self._ngram_similarity(scoring_query, str(r["summary"] or "")),
+                                int(r["id"]),
+                            ),
+                            reverse=True,
+                        )[:coarse_top]
+                    ]
+                else:
+                    ids = [
+                        int(row["id"])
+                        for row in self.conn.execute(
+                            f"SELECT id FROM books WHERE {active_sql} "
+                            "ORDER BY id DESC LIMIT ?",
+                            (*user_params, coarse_top),
+                        ).fetchall()
+                    ]
+            seen_ids = set(ids)
+            # 正文整句救回：FTS 连续 2-gram 短语 + 原 LIKE 语义字面确认，
+            # 避免把 100X 当成 100%，也避免全表 LIKE 扫过 30k 行。
+            q_like = scoring_query.strip()
+            if (fts_ids or phrase_ids) and len(q_like) >= 2 and not os.environ.get("XIAOYU_COARSE_NO_LIKE"):
+                q_fts_tokens = fts_ngrams(scoring_query)
+                rescue_source = phrase_ids if len(q_fts_tokens) > 1 else fts_ids
+                if not rescue_source and q_fts_tokens:
+                    rescue_source = fts_ids
+                for rid in self._like_rescue_ids(
+                    active_sql, user_params, rescue_source[:1500], q_like, limit=200
+                ):
+                    if rid not in seen_ids:
+                        seen_ids.add(rid)
+                        ids.append(rid)
+        else:
+            light_rows = self.conn.execute(
+                "SELECT id,summary,emotion_tag,folder_user,folder_event,folder_date,mv,status "
+                f"FROM books WHERE {active_sql}",
+                user_params,
+            ).fetchall()
+            scored_light = sorted(light_rows, key=_coarse_score, reverse=True)
+            if (
+                query_embedding is None
+                and len(scoring_query.strip()) >= 2
+                and not os.environ.get("XIAOYU_COARSE_NO_BIGRAM")
+                and scored_light
+                and _coarse_score(scored_light[0])[0] == 0
+            ):
+                _bigram_pool = sorted(
+                    light_rows,
+                    key=lambda r: (float(r["mv"] or 0.0), int(r["id"])),
+                    reverse=True,
+                )[:2000]
+                ids = [
+                    int(row["id"])
+                    for row in sorted(
+                        _bigram_pool,
+                        key=lambda r: (
+                            self._ngram_similarity(scoring_query, str(r["summary"] or "")),
+                            int(r["id"]),
+                        ),
+                        reverse=True,
+                    )[:coarse_top]
+                ]
+            else:
+                ids = [int(row["id"]) for row in scored_light[:coarse_top]]
+        seen = set(ids)
+        if not fts_used:
+            q_like = scoring_query.strip()
+            if len(q_like) >= 2 and not os.environ.get("XIAOYU_COARSE_NO_LIKE"):
+                escaped = str(q_like).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+                like_rows = self.conn.execute(
+                    f"SELECT id FROM books WHERE {active_sql} "
+                    "AND content LIKE ? ESCAPE '\\' ORDER BY mv DESC LIMIT 200",
+                    (*user_params, f"%{escaped}%"),
+                ).fetchall()
+                for row in like_rows:
+                    rid = int(row["id"])
+                    if rid not in seen:
+                        seen.add(rid)
+                        ids.append(rid)
+        if query_embedding:
+            for rid in self._vector_candidates(
+                query_embedding, limit=100, probe_excluded=probe_excluded
+            ):
+                if rid not in seen:
+                    seen.add(rid)
+                    ids.append(rid)
+        if not ids:
+            return []
+        placeholders = ",".join("?" for _ in ids)
+        return self.conn.execute(
+            f"SELECT * FROM books WHERE {active_sql} AND id IN ({placeholders})",
+            (*user_params, *ids),
+        ).fetchall()
+
+    def _like_rescue_ids(
+        self,
+        active_sql: str,
+        user_params: tuple[Any, ...],
+        candidate_ids: Sequence[int],
+        needle: str,
+        limit: int = 200,
+    ) -> list[int]:
+        """在 FTS 短语候选里按原 LIKE 语义做字面子串确认。"""
+        if not candidate_ids or len(needle) < 2:
+            return []
+        needle_lower = str(needle).lower()
+        matched: list[int] = []
+        for start in range(0, len(candidate_ids), 500):
+            batch = list(candidate_ids[start : start + 500])
+            placeholders = ",".join("?" for _ in batch)
+            rows = self.conn.execute(
+                f"SELECT id, content FROM books WHERE {active_sql} AND id IN ({placeholders})",
+                (*user_params, *batch),
+            ).fetchall()
+            for row in rows:
+                if needle_lower in str(row["content"] or "").lower():
+                    matched.append(int(row["id"]))
+                    if len(matched) >= limit:
+                        return matched
+        return matched
 
     def _retrieve_impl(
         self,
@@ -1556,107 +2139,48 @@ class LibraryMemory:
         _probe_sql = " AND LOWER(TRIM(folder_user)) != 'probe'" if probe_excluded else ""
         scoring_query = strip_question_scaffold(query)
         query_embedding = self._make_embedding(scoring_query) if self.embedding_fn else None
-        # 合并记忆时（cross_user=True）：她只有一份脑，检索要能看到所有渠道的记忆，
-        # 否则IM上就认不出抖音聊过的人。
-        if getattr(self, "cross_user", False):
+        cross_user = bool(getattr(self, "cross_user", False))
+        # Track B / B1：user_id 条件与两阶段粗筛解耦。cross_user=True 只去掉 user_id
+        # 限制，仍然和普通检索共用同一套粗筛（词法 + 向量候选 + bigram 回退）与
+        # _probe_sql 探针隔离，大库下不退化成全表 SELECT *。
+        if cross_user:
+            _user_sql = ""
+            _user_params: tuple[Any, ...] = ()
+        else:
+            _user_sql = " AND user_id = ?"
+            _user_params = (self.user_id,)
+        _active_sql = "status NOT IN ('suppressed', 'superseded')" + _user_sql + _probe_sql
+        _coarse_top = int(os.environ.get("XIAOYU_COARSE_TOP") or 400)
+        _coarse_threshold = max(_coarse_top * 3, 1200)
+        _many_active = False
+        if not os.environ.get("XIAOYU_NO_COARSE"):
+            # 等价于 count(*) >= threshold，但只扫到 threshold 行就提前停。
+            _many_active = self.conn.execute(
+                f"SELECT 1 FROM books WHERE {_active_sql} LIMIT 1 OFFSET ?",
+                (*_user_params, max(0, _coarse_threshold - 1)),
+            ).fetchone() is not None
+        _rows_subset = False
+        if not os.environ.get("XIAOYU_NO_COARSE") and _many_active:
+            rows = self._coarse_candidates(
+                scoring_query,
+                _active_sql,
+                _user_params,
+                _coarse_top,
+                query_embedding=query_embedding,
+                probe_excluded=probe_excluded,
+            )
+            _rows_subset = True
+        else:
             rows = self.conn.execute(
-                f"SELECT * FROM books WHERE status NOT IN ('suppressed', 'superseded'){_probe_sql}"
+                f"SELECT * FROM books WHERE {_active_sql}", _user_params
             ).fetchall()
+        if cross_user:
             suppressed_skipped = int(
                 self.conn.execute(
                     "SELECT COUNT(*) AS n FROM books WHERE status = 'suppressed'"
                 ).fetchone()["n"]
             )
         else:
-            _coarse_top = int(os.environ.get("XIAOYU_COARSE_TOP") or 400)
-            total_rows = int(
-                self.conn.execute(
-                    "SELECT COUNT(*) AS n FROM books WHERE user_id = ? "
-                    f"AND status NOT IN ('suppressed', 'superseded'){_probe_sql}",
-                    (self.user_id,),
-                ).fetchone()["n"]
-            )
-            if not os.environ.get("XIAOYU_NO_COARSE") and total_rows >= max(_coarse_top * 3, 1200):
-                light_rows = self.conn.execute(
-                    "SELECT id,summary,emotion_tag,folder_user,folder_event,folder_date,mv,status "
-                    "FROM books WHERE user_id = ? "
-                    f"AND status NOT IN ('suppressed', 'superseded'){_probe_sql}",
-                    (self.user_id,),
-                ).fetchall()
-                query_tokens = content_tokens(scoring_query)
-
-                def _coarse_score(row: Any) -> tuple[int, int]:
-                    summary_text = str(row["summary"] or "")
-                    return (
-                        sum(
-                            5 if len(token) >= 3 else 3
-                            for token in query_tokens
-                            if token and token in summary_text
-                        ),
-                        int(row["id"]),
-                    )
-
-                _scored_light = sorted(light_rows, key=_coarse_score, reverse=True)
-                if (
-                    query_embedding is None
-                    and len(scoring_query.strip()) >= 2
-                    and not os.environ.get("XIAOYU_COARSE_NO_BIGRAM")
-                    and _scored_light
-                    and _coarse_score(_scored_light[0])[0] == 0
-                ):
-                    _bigram_pool = sorted(
-                        light_rows,
-                        key=lambda r: (float(r["mv"] or 0.0), int(r["id"])),
-                        reverse=True,
-                    )[:2000]
-                    _ids = [
-                        int(row["id"])
-                        for row in sorted(
-                            _bigram_pool,
-                            key=lambda r: (
-                                self._ngram_similarity(scoring_query, str(r["summary"] or "")),
-                                int(r["id"]),
-                            ),
-                            reverse=True,
-                        )[:_coarse_top]
-                    ]
-                else:
-                    _ids = [int(row["id"]) for row in _scored_light[:_coarse_top]]
-                _seen = set(_ids)
-                _q_like = scoring_query.strip()
-                if len(_q_like) >= 2 and not os.environ.get("XIAOYU_COARSE_NO_LIKE"):
-                    escaped = str(_q_like).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-                    like_rows = self.conn.execute(
-                        "SELECT id FROM books WHERE user_id = ? "
-                        f"AND status NOT IN ('suppressed', 'superseded'){_probe_sql} "
-                        "AND content LIKE ? ESCAPE '\\' ORDER BY mv DESC LIMIT 200",
-                        (self.user_id, f"%{escaped}%"),
-                    ).fetchall()
-                    for row in like_rows:
-                        rid = int(row["id"])
-                        if rid not in _seen:
-                            _seen.add(rid)
-                            _ids.append(rid)
-                if query_embedding:
-                    for rid in self._vector_candidates(query_embedding, limit=100, probe_excluded=probe_excluded):
-                        if rid not in _seen:
-                            _seen.add(rid)
-                            _ids.append(rid)
-                if _ids:
-                    placeholders = ",".join("?" for _ in _ids)
-                    rows = self.conn.execute(
-                        "SELECT * FROM books WHERE user_id = ? "
-                        f"AND status NOT IN ('suppressed', 'superseded') AND id IN ({placeholders})",
-                        (self.user_id, *_ids),
-                    ).fetchall()
-                else:
-                    rows = []
-            else:
-                rows = self.conn.execute(
-                    "SELECT * FROM books WHERE user_id = ? "
-                    f"AND status NOT IN ('suppressed', 'superseded'){_probe_sql}",
-                    (self.user_id,),
-                ).fetchall()
             suppressed_skipped = int(
                 self.conn.execute(
                     "SELECT COUNT(*) AS n FROM books WHERE user_id = ? AND status = 'suppressed'",
@@ -1717,7 +2241,14 @@ class LibraryMemory:
                 # df 被撑大、稀有度拉不开。改成只看书皮（summary）。
                 token_df[token] = sum(1 for row in rows if token in str(row["summary"]))
         self._token_df = token_df
-        self._token_total = max(1, len(rows))
+        if _rows_subset:
+            # 粗筛候选只是子集：旧路径 rows 至少补满 coarse_top 行（含 0 分填充），
+            # IDF 分母沿用该下限，避免候选变少后 df/total 骤增压低稀有度。
+            self._token_total = max(
+                1, len(rows), int(os.environ.get("XIAOYU_COARSE_TOP") or 400)
+            )
+        else:
+            self._token_total = max(1, len(rows))
         for row in rows:
             book = dict(row)
             score, breakdown = self._score_book(
