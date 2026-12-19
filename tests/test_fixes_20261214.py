@@ -536,6 +536,7 @@ class Fixes20261214Test(unittest.TestCase):
             with patch.object(HORMONE, "STATE_FILE", tmp / "data" / "hormones.json"), \
                  patch.object(dl_api, "ACTIVITY_FILE", act_file), \
                  patch.object(dl_api, "MELATONIN_STATE", mel_file), \
+                 patch.object(dl_api, "_melatonin_load", return_value={}), \
                  patch.object(dl_api, "SLEEP_STATE", sleep_file):
                 dl_api.evaluate_sleep_state()
             saved = json.loads(body_file.read_text(encoding="utf-8"))

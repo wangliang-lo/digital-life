@@ -78,6 +78,7 @@ log = logging.getLogger("dl_api.http_handler")
 
 # 直接 import 的子模块：它们本来就不在 dl_api 里（dl_api 只是 re-export），
 # 没有 monkeypatch 依赖，直接拿就行。
+from dl_server import prompt_builder as _prompt_builder  # noqa: E402
 from dl_server.internal_auth import is_internal_request, is_loopback  # noqa: E402
 from dl_server.media import (  # noqa: E402
     _fetch_image, _sticker_tags, _tags_from_description,
@@ -116,6 +117,7 @@ _NS: dict[str, Any] = {}
 # dl_api 里 handler 会调到的函数。名字必须和 dl_api 里的完全一致。
 _FUNCTIONS = (
     "_feed_hormones", "_owner_mood_decision", "_record_skill", "_trace_turn",
+    "_ensure_trace_telemetry_schema",
     "apply_douyin_action", "apply_garden", "apply_minigames", "attach_drawing_data",
     "attention_now", "chat_with_llm", "decide_reply", "describe_canvas_image",
     "digest_for", "dir_drill_check",
@@ -835,6 +837,8 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
                         note=decision_reason,
                         text=str(message or "")[:160],
                         msg_len=len(message),
+                        db_path=_server_db(),
+                        speaker_resolved=str(sender or ""),
                     )
                 except Exception:  # noqa: BLE001
                     log.debug("决策追踪写入失败", exc_info=True)
@@ -924,6 +928,10 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
                     group=group_name,
                     speaker=sender,
                 )
+                try:
+                    _prompt_meta = _prompt_builder.get_last_prompt_meta()
+                except Exception:  # noqa: BLE001
+                    _prompt_meta = {}
                 # 褪黑素越高，她的推理预算越少：输出更短、等待更短、检索变浅。
                 try:
                     life.sleepiness = max(0.0, min(1.0, melatonin_tick() / MELATONIN_MAX))
@@ -984,6 +992,10 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
                     pass
                 if gomoku_block():
                     life.persona = (life.persona or "") + gomoku_block()
+                try:
+                    _ensure_trace_telemetry_schema(_server_db())
+                except Exception:  # noqa: BLE001
+                    log.debug("trace telemetry schema check failed", exc_info=True)
                 result = life.chat(message, user=sender or "对方",
                                    weight=_weight, weight_source=_weight_src,
                                    remember=not _internal_wake,
@@ -1059,6 +1071,10 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
                         reply=str(result.get("reply") or "")[:200],
                         note=str(result.get("empty_reason") or "") if not str(result.get("reply") or "").strip() else "",
                         msg_len=len(message),
+                        db_path=_server_db(),
+                        trace_id=result.get("trace_id"),
+                        speaker_resolved=str(sender or ""),
+                        prompt_meta=_prompt_meta,
                     )
                 except Exception:  # noqa: BLE001
                     log.debug("决策追踪写入失败", exc_info=True)
@@ -1087,6 +1103,8 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
                         user_id=user_id, channel=channel or "web", decision="SILENT",
                         source="offline", note=str(result.get("llm_error") or "")[:120],
                         latency_ms=int(latency * 1000), msg_len=len(message),
+                        db_path=_server_db(), trace_id=result.get("trace_id"),
+                        speaker_resolved=str(sender or ""), prompt_meta=_prompt_meta,
                     )
                 except Exception:  # noqa: BLE001
                     log.debug("决策追踪写入失败", exc_info=True)

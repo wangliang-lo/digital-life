@@ -3213,9 +3213,111 @@ def douyin_contacts_block(message: str = "") -> str:
 
 TRACE_FILE = Path(__file__).resolve().parent / "data" / "decision_trace.jsonl"
 
+_TRACE_TELEMETRY_COLUMNS = {
+    "git_commit": "TEXT",
+    "prompt_hash": "TEXT",
+    "static_prefix_chars": "INTEGER",
+    "speaker_resolved": "TEXT",
+    "tail_chars": "INTEGER",
+}
+_TRACE_SCHEMA_READY: set[str] = set()
+_TRACE_SCHEMA_LOCK = threading.Lock()
 
-def _trace_turn(**fields: Any) -> None:
-    """写一行决策摘要（不含原文）。失败绝不影响对话。"""
+
+def _read_git_commit() -> str:
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=Path(__file__).resolve().parent,
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=False,
+        )
+        return result.stdout.strip() if result.returncode == 0 else ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+_GIT_COMMIT = _read_git_commit()
+
+
+def _ensure_trace_telemetry_schema(db_path: str | Path | None) -> bool:
+    if not db_path:
+        return False
+    key = str(Path(db_path).expanduser().resolve())
+    with _TRACE_SCHEMA_LOCK:
+        if key in _TRACE_SCHEMA_READY:
+            return True
+        conn = None
+        try:
+            conn = sqlite3.connect(str(db_path), timeout=5)
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(traces)")}
+            if not columns:
+                return False
+            with conn:
+                for name, column_type in _TRACE_TELEMETRY_COLUMNS.items():
+                    if name not in columns:
+                        conn.execute(f"ALTER TABLE traces ADD COLUMN {name} {column_type}")
+            _TRACE_SCHEMA_READY.add(key)
+            return True
+        except Exception:  # noqa: BLE001
+            log.debug("trace telemetry schema migration failed", exc_info=True)
+            return False
+        finally:
+            if conn is not None:
+                conn.close()
+
+
+def _trace_turn(
+    *,
+    db_path: str | Path | None = None,
+    trace_id: int | None = None,
+    speaker_resolved: str = "",
+    prompt_meta: dict[str, Any] | None = None,
+    git_commit: str | None = None,
+    prompt_hash: str = "",
+    static_prefix_chars: int | None = None,
+    tail_chars: int | None = None,
+    **fields: Any,
+) -> None:
+    """写决策摘要，并给本轮 SQLite trace 附加科研字段；失败绝不影响对话。"""
+    try:
+        if db_path and _ensure_trace_telemetry_schema(db_path):
+            meta = dict(prompt_meta or {})
+            values = (
+                _GIT_COMMIT if git_commit is None else str(git_commit),
+                str(prompt_hash or meta.get("prompt_hash") or ""),
+                int(static_prefix_chars if static_prefix_chars is not None
+                    else meta.get("static_prefix_chars") or 0),
+                str(speaker_resolved or ""),
+                int(tail_chars if tail_chars is not None
+                    else meta.get("dynamic_tail_chars") or 0),
+            )
+            with sqlite3.connect(str(db_path), timeout=5) as conn:
+                if trace_id is not None:
+                    conn.execute(
+                        "UPDATE traces SET git_commit = ?, prompt_hash = ?, "
+                        "static_prefix_chars = ?, speaker_resolved = ?, tail_chars = ? "
+                        "WHERE id = ?",
+                        (*values, int(trace_id)),
+                    )
+                else:
+                    conn.execute(
+                        "INSERT INTO traces(user_id, created_at, user_text, reply, source, "
+                        "git_commit, prompt_hash, static_prefix_chars, speaker_resolved, tail_chars) "
+                        "VALUES(?,?,?,?,?,?,?,?,?,?)",
+                        (
+                            str(fields.get("user_id") or "default"),
+                            str(fields.get("created_at") or datetime.now().astimezone().isoformat(timespec="seconds")),
+                            str(fields.get("user_text") or fields.get("text") or ""),
+                            str(fields.get("reply") or ""),
+                            str(fields.get("source") or ""),
+                            *values,
+                        ),
+                    )
+    except Exception:  # noqa: BLE001
+        log.debug("trace telemetry write failed", exc_info=True)
     try:
         TRACE_FILE.parent.mkdir(parents=True, exist_ok=True)
         row = {"at": datetime.now().astimezone().isoformat(timespec="seconds"), **fields}

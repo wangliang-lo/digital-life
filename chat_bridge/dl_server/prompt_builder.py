@@ -26,12 +26,14 @@ set_runtime() 数据写入。传进来的是**取值函数**不是快照——�
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
 import sqlite3
 import sys
 import time
+from contextvars import ContextVar
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
@@ -57,6 +59,30 @@ from dl_server.text_utils import _WEEKDAYS, _part_of_day  # noqa: E402
 
 _DATA_DIR = _BRIDGE_DIR / "data"
 PENDING_FILE = _DATA_DIR / "pending_messages.jsonl"
+
+_LAST_PROMPT_META: ContextVar[dict[str, Any]] = ContextVar(
+    "last_prompt_meta",
+    default={
+        "prompt_hash": "",
+        "static_prefix_hash": "",
+        "static_prefix_chars": 0,
+        "dynamic_tail_chars": 0,
+    },
+)
+
+
+def get_last_prompt_meta() -> dict[str, Any]:
+    return dict(_LAST_PROMPT_META.get())
+
+
+def _record_prompt_meta(text: str, static_prefix_end: int, dynamic_tail_start: int) -> None:
+    static_prefix = text[:static_prefix_end]
+    _LAST_PROMPT_META.set({
+        "prompt_hash": hashlib.sha256(text.encode("utf-8")).hexdigest()[:12],
+        "static_prefix_hash": hashlib.sha256(static_prefix.encode("utf-8")).hexdigest()[:12],
+        "static_prefix_chars": static_prefix_end,
+        "dynamic_tail_chars": len(text) - dynamic_tail_start,
+    })
 
 
 # ---- 运行时依赖（set_runtime 数据写入；没数据写入时用安全兜底）----------------------
@@ -1338,6 +1364,8 @@ def persona_with_time(base: str, now: datetime | None = None, digest: str = "",
         "人有大脑，但人不是大脑。问起就直说，别用「作为一个AI助手」的腔。"
     )
 
+    static_prefix_end = len(text)
+
     # ==== 2) 半静态身份/渠道区（同一会话/渠道内基本稳定） ====
     # 认人放在身份区前面：2026-11-02 她在IM私聊里把爸爸当成"只是聊过几句的人"。
     if channel == "chat_private" and is_owner:
@@ -1470,6 +1498,8 @@ def persona_with_time(base: str, now: datetime | None = None, digest: str = "",
     except Exception:
         pass
 
+    dynamic_tail_start = len(text)
+
     # ==== 3) 动态尾部区（每轮会变的内容一律放最后） ====
     if douyin_context:
         text += "\n" + douyin_context
@@ -1576,6 +1606,7 @@ def persona_with_time(base: str, now: datetime | None = None, digest: str = "",
         f"\n【现在】{moment.strftime('%Y-%m-%d %H:%M')}，"
         f"周{_WEEKDAYS[moment.weekday()]}，{_part_of_day(moment.hour)}。"
     )
+    _record_prompt_meta(text, static_prefix_end, dynamic_tail_start)
     return text
 
 def memory_digest(life: Any, limit: int = 5, max_chars: int = 160) -> str:
