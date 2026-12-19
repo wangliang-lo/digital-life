@@ -67,6 +67,55 @@ def _parse_dt(raw: Any) -> datetime | None:
         return None
 
 
+_UNFINISHED_MAX_AGE = timedelta(days=14)
+_REPEAT_LIMIT = 2
+
+
+def _is_fresh(item: Any, now: datetime) -> bool:
+    if not isinstance(item, dict):
+        return True
+    stamps = [
+        _parse_dt(item.get(key))
+        for key in ("updated_at", "at", "created_at", "started_at")
+    ]
+    valid = [stamp for stamp in stamps if stamp is not None]
+    if not valid:
+        return True
+    return now - max(valid) <= _UNFINISHED_MAX_AGE
+
+
+def _today_her_texts(data_dir: Path, now: datetime) -> list[str]:
+    texts: list[str] = []
+    for item in _read_jsonl(data_dir / "solver_channel.jsonl", tail=200):
+        if item.get("from") != "xiaoyu" or item.get("type") != "message":
+            continue
+        at = _parse_dt(item.get("at"))
+        if at is None or at.date() != now.date():
+            continue
+        text = str(item.get("text") or "").strip()
+        if text:
+            texts.append(text)
+    return texts
+
+
+def _suppress_repeated_unfinished(block: str, her_texts: list[str]) -> str:
+    if not block:
+        return ""
+    lines = block.splitlines()
+    kept = [lines[0]]
+    normalized_replies = [re.sub(r"\s+", "", text) for text in her_texts]
+    for line in lines[1:]:
+        topic = line.split("\uff1a", 1)[1].strip() if "\uff1a" in line else ""
+        normalized_topic = re.sub(r"\s+", "", topic)
+        repeats = (
+            sum(normalized_topic in reply for reply in normalized_replies)
+            if len(normalized_topic) >= 4 else 0
+        )
+        if repeats < _REPEAT_LIMIT:
+            kept.append(line)
+    return "\n".join(kept) if len(kept) > 1 else ""
+
+
 def collect(data_dir: Path | None = None, now: datetime | None = None) -> dict[str, Any]:
     """只读采集她的真实状态与跨天保留的未完成小事。"""
     base = Path(data_dir) if data_dir else DATA_DIR
@@ -105,7 +154,7 @@ def collect(data_dir: Path | None = None, now: datetime | None = None) -> dict[s
             chapter = int(last.get("chapter") or 0)
         except (TypeError, ValueError):
             chapter = 0
-        if book and book not in finished_books and chapter > 0:
+        if book and book not in finished_books and chapter > 0 and _is_fresh(last, ref_now):
             if str(claimed.get("book") or "").strip() == book:
                 try:
                     claimed_ch = int(claimed.get("chapter") or 0)
@@ -145,6 +194,7 @@ def collect(data_dir: Path | None = None, now: datetime | None = None) -> dict[s
         elif isinstance(canvas.get("strokes"), int):
             strokes_count = int(canvas.get("strokes") or 0)
         canvas_title = str(canvas.get("title") or "").strip()
+    canvas_stale = isinstance(canvas, dict) and not _is_fresh(canvas, ref_now)
 
     doodle_unfinished = None
     doodles = _read_jsonl(base / "doodles.jsonl", tail=10)
@@ -164,6 +214,8 @@ def collect(data_dir: Path | None = None, now: datetime | None = None) -> dict[s
     wants: list[str] = []
     if isinstance(wants_raw, list):
         for item in wants_raw[-2:]:
+            if not _is_fresh(item, ref_now):
+                continue
             if isinstance(item, dict):
                 txt = str(item.get("text") or "").strip()
             else:
@@ -180,6 +232,8 @@ def collect(data_dir: Path | None = None, now: datetime | None = None) -> dict[s
             if not isinstance(pinfo, dict):
                 continue
             for item in (pinfo.get("open_promises") or []):
+                if not _is_fresh(item, ref_now):
+                    continue
                 txt = str((item.get("text") if isinstance(item, dict) else item) or "").strip()
                 if txt and txt not in promises:
                     promises.append(txt[:50])
@@ -194,7 +248,7 @@ def collect(data_dir: Path | None = None, now: datetime | None = None) -> dict[s
         "woke_at": woke_at,
         "reading": reading,
         "tictactoe": tictactoe,
-        "canvas": {"strokes": strokes_count, "title": canvas_title},
+        "canvas": {"strokes": strokes_count, "title": canvas_title, "stale": canvas_stale},
         "doodle_unfinished": doodle_unfinished,
         "wants": wants,
         "promises": promises,
@@ -236,7 +290,7 @@ def render_state_summary(snap: dict[str, Any]) -> str:
     canvas = snap.get("canvas") or {}
     strokes = int(canvas.get("strokes") or 0)
 
-    if act_kind == "drawing" or strokes > 0:
+    if not canvas.get("stale") and (act_kind == "drawing" or strokes > 0):
         if strokes == 0:
             parts.append("现在在画架，画布上目前 0 笔（还没动笔）")
         else:
@@ -283,7 +337,7 @@ def render_unfinished_block(snap: dict[str, Any]) -> str:
     if isinstance(reading, dict):
         bullets.append(f"- 书：《{reading['book']}》读到第 {reading['chapter']} 章")
     canvas = snap.get("canvas") or {}
-    if int(canvas.get("strokes") or 0) > 0:
+    if not canvas.get("stale") and int(canvas.get("strokes") or 0) > 0:
         title = f"「{canvas['title']}」" if canvas.get("title") else ""
         bullets.append(f"- 画架：还有一张没收工的画（{canvas['strokes']} 笔{title}）")
     doodle_unfin = snap.get("doodle_unfinished")
@@ -321,9 +375,15 @@ def build_free_time_context(
         return ""
     snap = collect(data_dir=data_dir, now=now)
     recent = recent_her_messages(data_dir=data_dir, limit=3)
+    base = Path(data_dir) if data_dir else DATA_DIR
+    ref_now = _parse_dt(snap.get("now")) or datetime.now().astimezone()
+    unfinished = _suppress_repeated_unfinished(
+        render_unfinished_block(snap),
+        _today_her_texts(base, ref_now),
+    )
     blocks = [
         render_state_summary(snap),
-        render_unfinished_block(snap),
+        unfinished,
         render_recent_speech_block(recent),
     ]
     non_empty = [b for b in blocks if b]

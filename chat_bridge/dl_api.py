@@ -240,6 +240,54 @@ def evaluate_sleep_state() -> None:
         return
     now = datetime.now().astimezone()
     idle = (now - last_at).total_seconds() / 60.0
+    try:
+        state = json.loads(SLEEP_STATE.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        state = {}
+    asleep = bool(state.get("asleep"))
+    today = now.date().isoformat()
+    resume_backfilled_today = (
+        str(state.get("reason") or "") == "resume_backfill"
+        and str(state.get("slept_date") or "") == today
+    )
+    idle_hours = idle / 60.0
+    crossed_night = last_at.date() < now.date() and now.hour >= 5
+    if (
+        not asleep
+        and crossed_night
+        and 4.0 <= idle_hours <= 16.0
+        and str(state.get("slept_date") or "") != today
+    ):
+        inferred_since = min(last_at + timedelta(minutes=30), now)
+        slept_hours = min(9.0, max(4.0, (now - inferred_since).total_seconds() / 3600.0))
+        try:
+            from HORMONE import on_wake as _resume_wake  # noqa: PLC0415
+
+            _resume_wake(slept_hours)
+        except Exception:  # noqa: BLE001
+            log.debug("Overnight resume sleep settlement failed", exc_info=True)
+        else:
+            stamp = now.isoformat(timespec="seconds")
+            payload = {
+                "asleep": False,
+                "since": inferred_since.isoformat(timespec="seconds"),
+                "until": stamp,
+                "hours": round(slept_hours, 1),
+                "reason": "resume_backfill",
+                "slept_date": today,
+                "woke_at": stamp,
+                "updated_at": stamp,
+            }
+            try:
+                _write_json_atomic(SLEEP_STATE, payload)
+            except Exception:  # noqa: BLE001
+                log.debug("Overnight resume sleep state write failed", exc_info=True)
+            else:
+                log.info(
+                    "Overnight quiet/resume detected; backfilled %.1f hours of sleep",
+                    slept_hours,
+                )
+            return
     # 2026-11-08：防止"账本卡死"。她夜里在信道写字/读书，永远安静不满 90 分钟，
     # 于是 awake_since 会一直停在几天前（这次卡了 32 小时，白天困到顶格）。
     # 醒着超过 20 小时按"必然睡过一觉"校正一次，一天只做一次，不编故事。
@@ -263,7 +311,7 @@ def evaluate_sleep_state() -> None:
                     _fix_gap_ok = (now - datetime.fromisoformat(_last_fix)).total_seconds() > 8 * 3600
                 except ValueError:
                     _fix_gap_ok = True
-            if _awake_hours > 20 and _fix_gap_ok:
+            if _awake_hours > 20 and _fix_gap_ok and not resume_backfilled_today:
                 _woke = _body_wake(6.0)          # 记一次 6 小时睡眠（浅睡+深睡都够）
                 _body = (_woke or {}).get("body") or _load_body()
                 _body["debt"] = 0.0
@@ -277,11 +325,6 @@ def evaluate_sleep_state() -> None:
                 log.warning("她醒着已经 %.1f 小时，睡眠账本卡住了：按睡过 6 小时校正一次", _awake_hours)
     except Exception:  # noqa: BLE001
         log.debug("睡眠账本校正失败", exc_info=True)
-    try:
-        state = json.loads(SLEEP_STATE.read_text(encoding="utf-8"))
-    except Exception:  # noqa: BLE001
-        state = {}
-    asleep = bool(state.get("asleep"))
     night = now.hour >= 23 or now.hour < 9
     if not asleep and night and idle >= 90:
         # 2026-11-22：夜里「重新入睡」要留余地。

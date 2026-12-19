@@ -316,8 +316,22 @@ def daemon() -> int:
                 continue
         else:
             now = datetime.now()
+            day = now.date().isoformat()
+            try:
+                sleep_state = json.loads(SLEEP_STATE.read_text(encoding="utf-8"))
+            except Exception:  # noqa: BLE001
+                sleep_state = {}
+            resume_backfill = (
+                isinstance(sleep_state, dict)
+                and not sleep_state.get("asleep")
+                and sleep_state.get("reason") == "resume_backfill"
+                and str(sleep_state.get("slept_date") or "") == day
+            )
+            if resume_backfill and not _already_done(day) and not _recently_ran(10.0):
+                log("Overnight resume detected; running the missed offline sleep cycle once")
+                run_tonight(day)
+                continue
             if 3 <= now.hour < 7 and not _recently_ran():
-                day = now.date().isoformat()
                 if not _already_done(day):
                     log("她今晚一直没睡，03:00 兜底整理一次")
                     run_tonight(day)
