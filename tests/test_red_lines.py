@@ -71,6 +71,13 @@ class GuestPrivacyTest(unittest.TestCase):
 class GroupIdentityTest(unittest.TestCase):
     """红线 2：群聊里不把陌生人认成爸爸。"""
 
+    def setUp(self) -> None:
+        from dl_server import prompt_builder  # noqa: PLC0415
+
+        patcher = mock.patch.object(prompt_builder, "melatonin_tick", return_value=0.0)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_unknown_group_speaker_is_not_owner(self) -> None:
         text = dl_api.persona_with_time(
             "基础人格", is_owner=False, channel="chat_group",

@@ -319,16 +319,23 @@ class TestVectorCache(_TmpCase):
         q_unit = [float(x) / q_norm for x in q]
         py_ids = LibraryMemory._vector_candidates_python(entries, q_unit, 2, 2)
         self.assertEqual(np_ids, py_ids)
-        # 分数误差 < 1e-5
-        import numpy as np
+        # 分数误差 < 1e-5（numpy 为可选依赖；CI 未安装时验证纯 Python 路径与显式无 numpy 回退）
+        try:
+            import numpy as np
+        except ImportError:
+            np = None
 
-        sig, q_dim, ids_arr, mat = lib._vec_np
-        q_np = np.asarray(q_unit, dtype=np.float32)
-        sims = mat @ q_np
-        for i, bid in enumerate(int(x) for x in ids_arr.tolist()):
-            unit = dict(entries)[bid]
-            py_sim = sum(float(a) * float(b) for a, b in zip(q_unit, unit))
-            self.assertLess(abs(float(sims[i]) - py_sim), 1e-5)
+        if np is not None:
+            self.assertIsNotNone(lib._vec_np)
+            sig, q_dim, ids_arr, mat = lib._vec_np
+            q_np = np.asarray(q_unit, dtype=np.float32)
+            sims = mat @ q_np
+            for i, bid in enumerate(int(x) for x in ids_arr.tolist()):
+                unit = dict(entries)[bid]
+                py_sim = sum(float(a) * float(b) for a, b in zip(q_unit, unit))
+                self.assertLess(abs(float(sims[i]) - py_sim), 1e-5)
+        else:
+            self.assertIsNone(lib._vec_np)
         # 模拟没有 numpy：平滑回退纯 Python 循环，Top-K 一致
         with mock.patch.dict(sys.modules, {"numpy": None}):
             fallback_ids = lib._vector_candidates(q, limit=2, probe_excluded=True)

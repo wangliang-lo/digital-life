@@ -153,8 +153,9 @@ class ReadingTickTrackDTest(unittest.TestCase):
 
 class SleepBackfillTrackDTest(unittest.TestCase):
     def test_resume_backfill_settles_once(self) -> None:
-        now = datetime.fromisoformat("2026-12-19T09:38:00+08:00")
-        last_at = datetime.fromisoformat("2026-12-18T22:40:00+08:00")
+        local_tz = datetime.now().astimezone().tzinfo
+        now = datetime(2026, 12, 19, 9, 38, 0, tzinfo=local_tz)
+        last_at = datetime(2026, 12, 18, 22, 40, 0, tzinfo=local_tz)
 
         class FrozenDateTime(datetime):
             @classmethod

@@ -75,6 +75,9 @@ class TestStaticPrefixCache(unittest.TestCase):
             pb._get_turn_message,
             pb._get_turn_channel,
         )
+        mel_patcher = mock.patch.object(pb, "melatonin_tick", return_value=0.0)
+        mel_patcher.start()
+        self.addCleanup(mel_patcher.stop)
 
     def tearDown(self) -> None:
         (
@@ -190,6 +193,9 @@ class TestSolverChannelDeduplication(unittest.TestCase):
             pb._get_turn_message,
             pb._get_turn_channel,
         )
+        mel_patcher = mock.patch.object(pb, "melatonin_tick", return_value=0.0)
+        mel_patcher.start()
+        self.addCleanup(mel_patcher.stop)
 
     def tearDown(self) -> None:
         (

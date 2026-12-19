@@ -959,6 +959,7 @@ class Fixes20261214Test(unittest.TestCase):
                      patch("doodle.OUT_DIR", drawn_dir), \
                      patch.object(dl_api, "SERVER_DB", db_path), \
                      patch.object(dl_api, "ACTIVITY_FILE", tmp / "act.json"), \
+                     patch.object(dl_api, "is_sleeping", return_value=False), \
                      patch.object(dl_api, "load_mood", return_value={"joy": 70, "hurt": 5, "impulse": 20}), \
                      patch.object(dl_api, "load_owner", return_value=("conv:owner", "爸爸")), \
                      patch.object(dl_api, "record_catchphrases", return_value=[]), \
