@@ -1533,6 +1533,43 @@ def persona_with_time(base: str, now: datetime | None = None, digest: str = "",
         text += HORMONES.interoception(melatonin_tick() / MELATONIN_MAX)
     except Exception:  # noqa: BLE001
         pass
+    try:
+        _tools_dir = str(Path(__file__).resolve().parent.parent / "tools")
+        if _tools_dir not in sys.path:
+            sys.path.insert(0, _tools_dir)
+        import emotional_residue as _emotional_residue  # noqa: PLC0415
+
+        _residue_block = _emotional_residue.render_residue_block(_DATA_DIR)
+        if _residue_block:
+            text += "\n" + _residue_block
+    except Exception:  # noqa: BLE001
+        log.debug("Render emotional residue block failed", exc_info=True)
+    if is_owner:
+        try:
+            _tools_dir = str(Path(__file__).resolve().parent.parent / "tools")
+            if _tools_dir not in sys.path:
+                sys.path.insert(0, _tools_dir)
+            import weekly_rollup as _weekly_rollup  # noqa: PLC0415
+
+            _weekly_block = _weekly_rollup.render_latest_weekly_block(_DATA_DIR, max_chars=220)
+            if _weekly_block:
+                text += "\n" + _weekly_block
+        except Exception:  # noqa: BLE001
+            log.debug("Render weekly milestone block failed", exc_info=True)
+    if not _is_solver_channel:
+        try:
+            _tools_dir = str(Path(__file__).resolve().parent.parent / "tools")
+            if _tools_dir not in sys.path:
+                sys.path.insert(0, _tools_dir)
+            import sleep_hippocampus as _sleep_hippocampus  # noqa: PLC0415
+
+            _drift_block = _sleep_hippocampus.recall_drift_block(
+                _get_turn_message(), _DATA_DIR / "opinion_drift.jsonl", limit=1,
+            )
+            if _drift_block:
+                text += "\n" + _drift_block
+        except Exception:  # noqa: BLE001
+            log.debug("Render opinion drift block failed", exc_info=True)
     # 按清单拼（顺序见 PERSONA_TAIL_BLOCKS 上方的说明）
     # 2026-11-12：只带这一轮相关的块（省 token、也让她更专注）
     for _name, _build in PERSONA_TAIL_BLOCKS:

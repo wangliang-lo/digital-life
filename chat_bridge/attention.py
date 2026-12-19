@@ -127,7 +127,8 @@ def describe(skip_activity: bool = False) -> str:
     bits = []
     if not skip_activity:
         if snap["mode"] == "focus":
-            bits.append(f"你在{snap['target']}，已经专注 {snap['minutes']:.0f} 分钟")
+            phase = "刚投入" if snap["minutes"] < 10 else "专注了一阵"
+            bits.append(f"你在{snap['target']}，{phase}")
         elif snap["mode"] == "normal":
             bits.append(f"你在{snap['target']}")
         else:
@@ -136,7 +137,7 @@ def describe(skip_activity: bool = False) -> str:
     calls = snap["calls"]
     if calls:
         who = "、".join(dict.fromkeys(c["from"] for c in calls))[:20]
-        bits.append(f"刚才 {who} 叫过你（共 {len(calls)} 次），你还没回——可以继续做手上的事，也可以放下画笔去回")
+        bits.append(f"刚才 {who} 叫过你，你还没回")
     if snap["residue"]:
         bits.append(f"上一次被打断时你在：{snap['residue']}")
     if not bits:

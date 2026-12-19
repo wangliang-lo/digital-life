@@ -151,7 +151,7 @@ def look() -> dict:
     _save(data)
     plots = data.get("plots") or []
     if not plots:
-        return {"ok": True, "line": "院子是空的，土还是新的。" + ("".join(notes) if notes else "")}
+        return {"ok": True, "line": "空地一块，还没种东西。" + ("".join(notes) if notes else "")}
     parts = []
     for item in plots:
         stage = int(item.get("stage") or 0)

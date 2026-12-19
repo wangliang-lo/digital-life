@@ -140,7 +140,39 @@ def users() -> list[str]:
     return [str(rows[0][0])] if rows else []
 
 
-def run_dreams() -> str:
+def _run_biomimetic_consolidation(sleep_hours: float = 7.5) -> None:
+    data_dir = ROOT / "data"
+    try:
+        import sleep_hippocampus  # noqa: PLC0415
+
+        summary = sleep_hippocampus.run_sleep_consolidation(DB, data_dir)
+        log(f"Hippocampus consolidation completed: {summary}")
+    except Exception as exc:  # noqa: BLE001
+        log(f"Hippocampus consolidation failed: {type(exc).__name__}: {exc}")
+    try:
+        import emotional_residue  # noqa: PLC0415
+
+        result = emotional_residue.apply_sleep_reset(data_dir, sleep_hours=sleep_hours)
+        log(f"Emotional residue sleep reset completed: {result}")
+    except Exception as exc:  # noqa: BLE001
+        log(f"Emotional residue sleep reset failed: {type(exc).__name__}: {exc}")
+    try:
+        now = datetime.now().astimezone()
+        if now.weekday() != 6:
+            return
+        iso = now.date().isocalendar()
+        week_path = data_dir / "weekly_milestones" / f"{iso.year:04d}-W{iso.week:02d}.json"
+        if week_path.exists():
+            return
+        import weekly_rollup  # noqa: PLC0415
+
+        artifact = weekly_rollup.generate_weekly_rollup(data_dir)
+        log(f"Weekly milestone rollup completed: {artifact.get('week_id', '')}")
+    except Exception as exc:  # noqa: BLE001
+        log(f"Weekly milestone rollup failed: {type(exc).__name__}: {exc}")
+
+
+def run_dreams(sleep_hours: float = 7.5) -> str:
     from digital_life import DEFAULT_PERSONA, DigitalLifeV2  # noqa: PLC0415
 
     # 梦和日记都走本地 Ollama；本地不可用时 digital_life 用模板兜底。
@@ -192,6 +224,7 @@ def run_dreams() -> str:
             print(proc.stdout.strip(), flush=True)
     except Exception as exc:  # noqa: BLE001
         print(f"成长日记续写失败：{type(exc).__name__}: {exc}", flush=True)
+    _run_biomimetic_consolidation(sleep_hours=sleep_hours)
     return str(path)
 
 
@@ -232,7 +265,16 @@ def run_tonight(day: str, session: dict | None = None) -> None:
         return
     try:
         log("开始今晚的记忆整理与做梦")
-        path = run_dreams()
+        sleep_hours = 7.5
+        try:
+            if session is not None:
+                sleep_hours = float(session.get("hours") or 7.5)
+            else:
+                _sleep_state = json.loads(SLEEP_STATE.read_text(encoding="utf-8"))
+                sleep_hours = float(_sleep_state.get("hours") or 7.5)
+        except Exception:  # noqa: BLE001
+            sleep_hours = 7.5
+        path = run_dreams(sleep_hours=sleep_hours)
         _mark_done(day)
         _restore_sleep_state(session)
         log(f"今晚完成：{path}")

@@ -406,7 +406,12 @@ def describe() -> str:
     try:
         deadline = datetime.fromisoformat(ends_at)
         minutes = max(0, int((deadline - datetime.now().astimezone()).total_seconds() // 60))
-        left = f"，大概还有 {minutes} 分钟"
+        if minutes <= 5:
+            left = "，快收尾了"
+        elif minutes <= 15:
+            left = "，做了一会儿了"
+        else:
+            left = "，刚起头没多久"
     except ValueError:
         pass
     if activity == "drawing":
