@@ -42,6 +42,68 @@
 
 它不是在回答谁，它在过日子 —— 上面每一句都不是被问出来的。
 
+---
+
+## Biomimetic Memory & Persona Architecture / 仿生记忆与人格架构
+
+> **A digital life is not a RAG benchmark — optimizing for database-style recall kills persona and inflates API bills; a zero-API biomimetic loop keeps both latency and character intact.**
+> **数字生命不是 RAG 刷分题——把陪伴做成数据库背诵会杀死人格并拉爆账单；一条 0-API 仿生记忆回路，才能同时守住响应延迟、API 成本与人格真实感。**
+
+### Measured Numbers / 实测基准（仅列已复现数据）
+
+| Benchmark / 评测项 | Measured Result / 实测结果 | Notes / 口径说明 |
+|---|---|---|
+| **30k Memory Retrieval** / 3 万条记忆库检索 | **1249.14 ms → 45.24 ms** (**27.6×** speedup) | FTS5 candidate recall **0.85 ms** (median latency) |
+| **11-Module 0-API Orchestrator** / 11 模块编排门面 | **P50 4.01 ms / P99 6.55 ms** (200-turn stress) | Budget overflow / guest privacy leak / blank-turn mis-injection: **0 / 0 / 0** |
+| **Offline Hippocampus** / 离线海马体巩固 | **1.53 s** per 1,000 memories | **354** cross-day association edges; 1-hop traversal avg **1.83 ms** |
+| **Production Persona Lint** / 线上真实回复体检 | **95.8% PASS** / **0.6% FAIL** (500 replies, 822 bubbles) | Single-bubble length **P50 10.0 chars**, **P90 17.0 chars** |
+| **Chinese Biomimetic Eval Suite** / 中文黄金评测体系 | **140** curated test turns (**60/60** multi-turn hit) | 50 memory/conflict/anti-pollution + 30 single-turn adversarial + 60 multi-turn trajectory + anti-lenient canary gate + 10-dim blind rubric |
+
+### Hot / Cold Data Flow / 热冷双路径架构
+
+```mermaid
+flowchart LR
+    U["Incoming Turn / 用户输入"] --> G["Shadow Attention Gate & 6h Cooldown\n确定性注意力闸门与冷却"]
+    G -->|SKIP| S["0-API Silence / 主动沉默"]
+    G -->|Engage| O["11-Module 0-API Facade\nP50 4.01ms · Strict Budget"]
+    subgraph Hot["Hot Path - 0 Cloud LLM Calls / 热路径零云端抽取"]
+        DB[("SQLite FTS5 + Bi-Temporal Ledger\n30k 记忆库 · 45.24ms")] --> O
+        OP["her_opinions.jsonl & Relationship Ledger\n原话立场与非数值关系锚点"] --> O
+        EM["Numberless Emotional Residue & Social Card\n无数字情绪余波与印象卡"] --> O
+    end
+    O -->|Static Prefix KV Cache + Dynamic Tail| M["Main Brain: deepseek-chat\n主脑对话生成"]
+    M --> L["persona_lint v2\n反 AI 味与复读质检"]
+    subgraph Cold["Cold Path - Nocturnal Local Consolidation / 夜间离线巩固"]
+        DB -.->|Offline 1.53s / 1k mems| H["Offline Hippocampus\n艾宾浩斯分层 · 跨天联想 · 立场演进"]
+        H -.->|Local Ollama · 0 API| DB
+    end
+```
+
+### Design Trade-offs at a Glance / 4 维架构取舍
+
+相比面向通用 Agent 任务的记忆框架，本项目针对「单机部署、零写入云端成本、长期中文人格陪伴」做了明确的工程取舍：
+
+| Dimension / 维度 | This Project (11-Module 0-API Stack) | General-Purpose Cloud/Graph Memory Frameworks (Mem0 / Zep / A-MEM / Letta) |
+|---|---|---|
+| **Runtime Dependencies** / 部署依赖 | Single-file SQLite (FTS5 + bi-temporal ledger) + optional local Ollama | Typically requires vector DB, graph DB (e.g. Neo4j/FalkorDB), or managed cloud service |
+| **Write-Path Cloud LLM Cost** / 写入云端成本 | **0 cloud API calls** (rule extractor + nocturnal local consolidation) | Usually triggers per-turn cloud LLM extraction, linking, or self-editing tool calls |
+| **Forgetting & Isolation** / 遗忘与防污染 | Ebbinghaus decay, 6h catchphrase cooldown, strict `source` isolation & soft-forget governance | Primarily optimized for high-recall fact retention and cross-session retrieval accuracy |
+| **Persona & Eval Focus** / 人格与评测重心 | Static-prefix KV cache, verbatim stance preservation, 140-turn adversarial & 10-dim human blind rubric | Primarily evaluated on factual QA benchmarks (e.g. LoCoMo / LongMemEval) |
+
+> 完整 8 维对标矩阵、500 条线上基线拆解与当前局限性，见 [`docs/BIOMIMETIC_MEMORY_WHITEPAPER.md`](docs/BIOMIMETIC_MEMORY_WHITEPAPER.md) 与 [`docs/BENCHMARK_REPORT.md`](docs/BENCHMARK_REPORT.md)。
+
+### Reproducibility / 一键复现
+
+```bash
+python3 run_tests.py
+python3 chat_bridge/tools/benchmark_biomimetic_suite.py
+python3 chat_bridge/tools/biomimetic_cli.py --help
+```
+
+> **Scope & Honesty Note / 边界说明**：所有延迟与通过率均来自当前仓库的实测环境与真实日志回放，未引用任何未运行的外部刷分对比。0-API 规则抽取器在隐喻与反讽上的召回上限、离线巩固的 24 小时滞后等已知局限均在白皮书 Limitations 章节公开记录，欢迎对照复现与挑刺。
+
+---
+
 ## 架构
 
 ```
