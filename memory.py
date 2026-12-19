@@ -235,6 +235,9 @@ class RetrievalHit:
     score_breakdown: dict[str, float] | None = None
     # 不是"被问到的那件事"，只是时间上最近发生的事（兜底补位），必须让她看得出来
     fallback: bool = False
+    # Track B2：离线海马体 1-hop 联想（渲染压缩 + 来源元信息）
+    assoc: bool = False
+    assoc_from: dict[str, Any] | None = None
 
     content_truncated: bool = False
 
@@ -294,6 +297,9 @@ class RetrievalHit:
             )
         if self.deep and self.status == "detail" and self.content:
             return f"{prefix}- {stamp_prefix}[细节] {self.content}"
+        if self.assoc and self.summary:
+            _short = self.summary[:34]
+            return f"{prefix}- {stamp_prefix}[相关] {gist}{_short}"
         if self.summary:
             return f"{prefix}- {stamp_prefix}[书皮] {gist}{self.summary}"
         return f"{prefix}- {stamp_prefix}[余温] 只记得当时有一点{self.emotion_tag}。"
@@ -315,6 +321,8 @@ class RetrievalHit:
             "ghost_hits": self.ghost_hits,
             "deep": self.deep,
             "fallback": self.fallback,
+            "assoc": self.assoc,
+            "assoc_from": self.assoc_from,
             "score_breakdown": self.score_breakdown or {},
         }
 
@@ -471,6 +479,18 @@ def _grounding_ngrams(text: str, size: int) -> set[str]:
     return {text[index : index + size] for index in range(len(text) - size + 1)}
 
 
+_GROUNDING_FORWARD = re.compile(
+    r"(转发|转你|转给|转帖|转来|丢你|丢一篇|发你|分享你|复制一段|复制给|给你看|"
+    r"你看看|靠不靠谱|链接|帖子|书摘|摘录|摘要|热评|书评|评测|攻略|教程|科普|"
+    r"公众号|网页|资料|文章)"
+)
+_GROUNDING_CONFIRM = re.compile(
+    r"(我觉得|我觉着|我认为|我本人|我亲口|我亲自|我试了|我试过|我上周末|我就按|"
+    r"我确实|我自己|我买了|我换了|我去了|我用了|我吃了|我喝了|我家|我这儿|"
+    r"深有体会|确实胃|确实舒服|亲身|过敏)"
+)
+
+
 def is_grounded(
     candidate: str,
     own_text: str,
@@ -481,11 +501,13 @@ def is_grounded(
     """判断候选事实是否扎根于本人原话，而不是外部网页/工具文本的影子。
 
     - ``outside_text`` 为空（没有外部上下文）时直接放行，零误杀普通对话。
-    - 剥掉空白和标点后，若 ``candidate`` 里存在长度 >= ``max_outside_only_run``
-      的连续子串只出现在 ``outside_text``、从未出现在 ``own_text``，就认为它
-      可能是外部引用；再用 2-gram 覆盖率比较 candidate 更像谁。
-    - 本人原话明确复述/提及了该片段时，该片段也出现在 ``own_text`` 里，不会
-      被判成 outside-only，因此放行。
+    - 保留英数字（``24G显存`` 规范化为 ``24g显存``）后，检查候选里是否存在
+      长度 >= ``max_outside_only_run`` 的 outside-only 连续子串。
+    - 同时比较候选 2-gram 在 own / outside 的覆盖率：
+        * 本人覆盖率低（<0.25）时，>=3 字符的外部独有实体片段足以判定污染；
+        * 转发/转帖/书评语境且没有本人确认/体验时，外部覆盖率占优即拦截；
+        * 其余情况要求 outside 覆盖率 >=0.5 且明显高于 own 才拦截；
+        * 本人覆盖率 >=0.85（原话明确复述/提及）或片段也出现在 own 时放行。
     """
     if not str(outside_text or "").strip():
         return True
@@ -497,24 +519,46 @@ def is_grounded(
         return True
     own_norm = _grounding_normalize(own_text)
     run = max(1, int(max_outside_only_run))
-    if len(candidate_norm) < run:
-        return True
-    has_outside_only_run = any(
-        candidate_norm[index : index + run] in outside_norm
-        and candidate_norm[index : index + run] not in own_norm
-        for index in range(len(candidate_norm) - run + 1)
-    )
-    if not has_outside_only_run:
+    short_run = max(1, run - 1)
+
+    def _outside_only(size: int) -> bool:
+        if len(candidate_norm) < size:
+            return False
+        return any(
+            candidate_norm[index : index + size] in outside_norm
+            and candidate_norm[index : index + size] not in own_norm
+            for index in range(len(candidate_norm) - size + 1)
+        )
+
+    has_outside_only_run = _outside_only(run)
+    has_short_outside_only_run = _outside_only(short_run)
+    if not has_outside_only_run and not has_short_outside_only_run:
         return True
     candidate_bigrams = _grounding_ngrams(candidate_norm, 2)
     if not candidate_bigrams:
         return True
     own_cov = len(candidate_bigrams & _grounding_ngrams(own_norm, 2)) / len(candidate_bigrams)
     outside_cov = len(candidate_bigrams & _grounding_ngrams(outside_norm, 2)) / len(candidate_bigrams)
-    # 几乎全是本人原话（只是夹了一个专名/引用）不误杀；
-    # 否则只要外部覆盖率明显更高，就判为外部文本污染。
     if own_cov >= 0.85:
         return True
+
+    # 本人覆盖度低 + 外部独有短实体（>=3 字符，如"泥人张" / "24G显存"）：
+    # 候选核心事实长在外部文本上，即使外部 bigram 覆盖率未过半也要拦。
+    if own_cov < 0.25 and has_short_outside_only_run and outside_cov > own_cov + 0.05:
+        return False
+
+    # 转发/转帖语境保护：本人只是"转给你看看"、没有确认或亲身体验时，
+    # 不把外部说法记成自己的事实（防止转发正文里的词被当成本人原话）。
+    forwarding_context = bool(_GROUNDING_FORWARD.search(own_norm))
+    confirmed_context = bool(_GROUNDING_CONFIRM.search(own_norm))
+    if (
+        forwarding_context
+        and not confirmed_context
+        and has_outside_only_run
+        and outside_cov > own_cov + 0.05
+    ):
+        return False
+
     if outside_cov < 0.5:
         return True
     return not (outside_cov > own_cov + 0.05)
@@ -542,6 +586,76 @@ def fts_ngrams(text: str) -> list[str]:
 
 def fts_ngram_text(text: str) -> str:
     return " ".join(fts_ngrams(text))
+
+
+# ---------- Track B2：离线海马体（艾宾浩斯保留率 + A-MEM 1-hop 联想） ----------
+
+def hippocampus_retention_multiplier(tier: str, retention: float | None = None) -> float:
+    """把睡眠期海马体的保留率分层映射成检索微调因子（温和降权）。
+
+    vivid=1.0；fading 在 0.80~0.95 之间随 retention 线性移动；dormant=0.60。
+    """
+    t = str(tier or "").strip().lower()
+    r = float(retention) if isinstance(retention, (int, float)) else None
+    if not t:
+        if r is None:
+            return 1.0
+        t = "vivid" if r >= 0.55 else ("fading" if r >= 0.20 else "dormant")
+    if t == "vivid":
+        return 1.0
+    if t == "fading":
+        if r is None:
+            return 0.85
+        frac = max(0.0, min(1.0, (r - 0.20) / 0.35))
+        return round(0.80 + 0.15 * frac, 4)
+    if t == "dormant":
+        return 0.60
+    return 1.0
+
+
+_SYSTEM_STATE_MARKERS = frozenset(
+    {"system_state", "system-state", "systemstate", "系统状态", "system_event", "system_events", "system", "系统"}
+)
+_SYSTEM_STATE_TEMPLATE = re.compile(
+    r"(^\s*【(?:自由时间|房间里此刻|系统状态|系统消息|系统提示|系统通知)】|^\s*\[系统[：:])"
+)
+
+
+def system_state_memory_factor(row: Any) -> float:
+    """系统状态回流/重复模板记忆的轻度降权因子（×0.55）；普通记忆 1.0。"""
+    if not isinstance(row, dict):
+        try:
+            row = dict(row)
+        except Exception:  # noqa: BLE001
+            return 1.0
+    for key in ("book_type", "memory_type", "type"):
+        if str(row.get(key) or "").strip().lower() in _SYSTEM_STATE_MARKERS:
+            return 0.55
+    for key in ("origin", "folder_event", "emotion_tag", "weight_source", "category", "kind", "source_type"):
+        if str(row.get(key) or "").strip().lower() in _SYSTEM_STATE_MARKERS:
+            return 0.55
+    if str(row.get("folder_user") or "").strip().lower() in _SYSTEM_STATE_MARKERS:
+        return 0.55
+    for key in ("is_system_state", "system_state"):
+        if key in row and str(row.get(key)).strip().lower() in ("1", "true", "yes", "系统状态"):
+            return 0.55
+    meta = row.get("metadata")
+    if meta is None:
+        meta = row.get("meta")
+    if isinstance(meta, str) and meta.strip():
+        try:
+            meta = json.loads(meta)
+        except Exception:  # noqa: BLE001
+            meta = None
+    if isinstance(meta, dict):
+        if bool(meta.get("system_state")) or bool(meta.get("is_system_state")):
+            return 0.55
+        if str(meta.get("book_type") or meta.get("type") or meta.get("kind") or "").strip().lower() in _SYSTEM_STATE_MARKERS:
+            return 0.55
+    text = str(row.get("summary") or "") + "\n" + str(row.get("content") or "")
+    if _SYSTEM_STATE_TEMPLATE.search(text):
+        return 0.55
+    return 1.0
 
 
 class LibraryMemory:
@@ -601,12 +715,22 @@ class LibraryMemory:
         ] | None = None
         self._vec_np: tuple | None = None
         self._vec_epoch_seen: int | None = None
+        # Track B2：离线海马体副产物（retention/links）的 mtime 缓存，首次用到才读
+        self._hippo_cache: dict[str, Any] = {}
+        self._active_retention_factors: dict[int, tuple[float, str]] | None = None
         self.conn = sqlite3.connect(str(self.path), check_same_thread=False)
-        self.conn.row_factory = sqlite3.Row
-        self.conn.execute("PRAGMA journal_mode=WAL;")
-        self.conn.execute("PRAGMA synchronous=NORMAL;")
-        self.conn.execute("PRAGMA busy_timeout=5000;")
-        self._init_schema()
+        try:
+            self.conn.row_factory = sqlite3.Row
+            self.conn.execute("PRAGMA journal_mode=WAL;")
+            self.conn.execute("PRAGMA synchronous=NORMAL;")
+            self.conn.execute("PRAGMA busy_timeout=5000;")
+            self._init_schema()
+        except Exception:
+            try:
+                self.conn.close()
+            except Exception:  # noqa: BLE001
+                pass
+            raise
 
     def now(self) -> datetime:
         """当前时间（测试里可以打补丁）。
@@ -1194,6 +1318,21 @@ class LibraryMemory:
         except sqlite3.Error:
             pass
 
+    def __enter__(self) -> "LibraryMemory":
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        self.close()
+
+    def __del__(self) -> None:
+        # 兜底：调用方忘记 close() 时也释放 sqlite3.Connection，避免 ResourceWarning。
+        conn = getattr(self, "conn", None)
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:  # noqa: BLE001
+                pass
+
     # ---------- 写入与查询 ----------
 
     def add_book(
@@ -1554,6 +1693,152 @@ class LibraryMemory:
             return 0.0
         return max(0.0, dot / (norm_a * norm_b))
 
+    # ---------- Track B2：离线海马体融合（mtime 缓存，文件缺失时零读取） ----------
+
+    def _hippo_file_stamp(self, path: Path) -> tuple[int, int] | None:
+        try:
+            stat = path.stat()
+            return (int(stat.st_mtime_ns), int(stat.st_size))
+        except OSError:
+            return None
+
+    def _load_retention_factors(self) -> dict[int, tuple[float, str]]:
+        """读取同目录 hippocampus_retention.json（按 mtime+size 缓存）。"""
+        cache = getattr(self, "_hippo_cache", None)
+        if not isinstance(cache, dict):
+            cache = self._hippo_cache = {}
+        path = self.path.parent / "hippocampus_retention.json"
+        stamp = self._hippo_file_stamp(path)
+        entry = cache.get("retention")
+        if entry is not None and entry[0] == stamp:
+            return entry[1]
+        factors: dict[int, tuple[float, str]] = {}
+        if stamp is not None:
+            try:
+                payload = json.loads(path.read_text(encoding="utf-8"))
+                items = payload.get("items") if isinstance(payload, dict) else None
+                if not isinstance(items, dict) and isinstance(payload, dict):
+                    if payload and all(str(k).lstrip("-").isdigit() for k in payload):
+                        items = payload
+                if isinstance(items, dict):
+                    for raw_id, info in items.items():
+                        try:
+                            mid = int(raw_id)
+                        except (TypeError, ValueError):
+                            continue
+                        retention: float | None = None
+                        tier = ""
+                        if isinstance(info, dict):
+                            tier = str(info.get("tier") or "").strip().lower()
+                            raw_r = info.get("retention")
+                            if raw_r is not None:
+                                try:
+                                    retention = float(raw_r)
+                                except (TypeError, ValueError):
+                                    retention = None
+                        elif isinstance(info, str):
+                            tier = info.strip().lower()
+                        elif isinstance(info, (int, float)):
+                            retention = float(info)
+                        else:
+                            continue
+                        factor = hippocampus_retention_multiplier(tier, retention)
+                        if not tier:
+                            if retention is None:
+                                continue
+                            tier = "vivid" if retention >= 0.55 else (
+                                "fading" if retention >= 0.20 else "dormant"
+                            )
+                        factors[mid] = (factor, tier)
+            except Exception as exc:  # noqa: BLE001
+                log.debug("读取 hippocampus_retention.json 失败（忽略）: %s", exc)
+                factors = {}
+        cache["retention"] = (stamp, factors)
+        return factors
+
+    def _retention_factor_for(self, memory_id: int) -> tuple[float, str] | None:
+        try:
+            active = getattr(self, "_active_retention_factors", None)
+            factors = active if isinstance(active, dict) else self._load_retention_factors()
+            return factors.get(int(memory_id))
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _load_link_adjacency(self) -> dict[int, list[tuple[int, float, tuple[str, ...]]]]:
+        """读取同目录 memory_links.jsonl 并构建无向邻接表（按 mtime+size 缓存）。"""
+        cache = getattr(self, "_hippo_cache", None)
+        if not isinstance(cache, dict):
+            cache = self._hippo_cache = {}
+        path = self.path.parent / "memory_links.jsonl"
+        stamp = self._hippo_file_stamp(path)
+        entry = cache.get("links")
+        if entry is not None and entry[0] == stamp:
+            return entry[1]
+        adj: dict[int, list[tuple[int, float, tuple[str, ...]]]] = {}
+        if stamp is not None:
+            try:
+                for line in path.read_text(encoding="utf-8", errors="ignore").splitlines():
+                    text = line.strip()
+                    if not text:
+                        continue
+                    try:
+                        row = json.loads(text)
+                        if not isinstance(row, dict):
+                            continue
+                        src = int(row["src_id"])
+                        dst = int(row["dst_id"])
+                        score = float(row.get("score") or 0.0)
+                        anchors = tuple(
+                            str(a) for a in (row.get("shared_anchors") or [])[:4]
+                        )
+                    except (ValueError, TypeError, KeyError, json.JSONDecodeError):
+                        continue
+                    adj.setdefault(src, []).append((dst, score, anchors))
+                    adj.setdefault(dst, []).append((src, score, anchors))
+            except Exception as exc:  # noqa: BLE001
+                log.debug("读取 memory_links.jsonl 失败（忽略）: %s", exc)
+                adj = {}
+        cache["links"] = (stamp, adj)
+        return adj
+
+    def _hippocampus_assoc_ids(
+        self,
+        seed_ids: Sequence[int],
+        limit: int = 2,
+        min_score: float = 0.25,
+    ) -> list[tuple[int, float, int, list[str]]]:
+        """从种子 ID 出发找 1-hop 高分关联：[(目标id, link_score, 种子id, anchors)]。"""
+        if not seed_ids or limit <= 0:
+            return []
+        try:
+            adj = self._load_link_adjacency()
+        except Exception:  # noqa: BLE001
+            return []
+        if not adj:
+            return []
+        seeds: list[int] = []
+        for raw in list(seed_ids)[:3]:
+            try:
+                sid = int(raw)
+            except (TypeError, ValueError):
+                continue
+            if sid not in seeds:
+                seeds.append(sid)
+        seed_set = set(seeds)
+        best: dict[int, tuple[float, int, tuple[str, ...]]] = {}
+        for sid in seeds:
+            for dst, score, anchors in adj.get(sid, ()):
+                if dst in seed_set or score < float(min_score):
+                    continue
+                prev = best.get(dst)
+                if prev is None or score > prev[0]:
+                    best[dst] = (score, sid, anchors)
+        ranked = sorted(best.items(), key=lambda kv: (-kv[1][0], kv[0]))
+        return [
+            (int(nid), float(val[0]), int(val[1]), [str(a) for a in val[2]])
+            for nid, val in ranked[: int(limit)]
+        ]
+
     def _score_book(
         self,
         row: dict[str, Any],
@@ -1693,6 +1978,29 @@ class LibraryMemory:
             "importance_score": round(importance_score, 4),
             "recency_score": round(recency_score, 4),
         }
+        # Track B2：离线海马体艾宾浩斯保留率（温和降权；强词法命中保底 0.85）
+        try:
+            _retention_mid = int(row["id"]) if row.get("id") is not None else None
+        except (TypeError, ValueError):
+            _retention_mid = None
+        retention_info = (
+            self._retention_factor_for(_retention_mid) if _retention_mid is not None else None
+        )
+        if retention_info is not None:
+            retention_factor, _retention_tier = retention_info
+            if retention_factor < 1.0:
+                strong_lexical = bool(
+                    keyword_score >= 12.0 or (q and q in haystack)
+                )
+                if strong_lexical:
+                    retention_factor = max(retention_factor, 0.85)
+                total *= retention_factor
+            breakdown["retention_factor"] = round(float(retention_factor), 4)
+        # Track B2-3：系统状态回流/重复模板记忆轻度降权（×0.55）
+        system_factor = system_state_memory_factor(row)
+        if system_factor < 1.0:
+            total *= system_factor
+            breakdown["system_state_factor"] = round(float(system_factor), 4)
         return total, breakdown
 
     def search_by_keywords(
@@ -1759,6 +2067,7 @@ class LibraryMemory:
             getattr(self, "_token_df", None),
             getattr(self, "_token_total", 0),
         )
+        _prev_active_retention = getattr(self, "_active_retention_factors", None)
         try:
             return self._retrieve_impl(
                 query=query,
@@ -1770,6 +2079,7 @@ class LibraryMemory:
                 exclude_probe=exclude_probe,
             )
         finally:
+            self._active_retention_factors = _prev_active_retention
             if read_only:
                 self._token_df, self._token_total = _saved_state
 
@@ -2115,6 +2425,8 @@ class LibraryMemory:
     ) -> RetrievalResult:
         now = now or datetime.now()
         impulse = clamp(impulse)
+        # Track B2：一次检索只 stat/加载一次 retention 文件，_score_book 复用
+        self._active_retention_factors = self._load_retention_factors()
         retrieve_prob = max(RETRIEVAL_PROB_MIN, 1.0 - impulse / RETRIEVAL_PROB_DIVISOR)
         # 明确在问回忆的时候，不许"冲动脑"把检索整个拒掉——那是失忆，不是情绪。
         memory_cue = bool(MEMORY_CUE_PATTERN.search(str(query or "")))
@@ -2355,6 +2667,62 @@ class LibraryMemory:
             chosen = recent
             note = "空查询，回忆最近的书"
 
+        # Track B2：离线海马体 A-MEM 1-hop 跨天联想（memory_links.jsonl，可选）
+        _hippo_limit = int(os.environ.get("XIAOYU_MAX_HITS") or max(MAX_HITS, 3))
+        if (
+            chosen
+            and _hippo_limit >= 3
+            and os.environ.get("XIAOYU_HIPPOCAMPUS_LINKS", "1") != "0"
+        ):
+            try:
+                _existing_ids = {int(item[1]["id"]) for item in chosen}
+                _seed_ids = [int(item[1]["id"]) for item in chosen[:3]]
+                # 多取一些候选再按可见性过滤：被探针/状态/隐私挡掉的高分边
+                # 不能挤占合法联想记忆的 1~2 个名额。
+                _links = self._hippocampus_assoc_ids(_seed_ids, limit=32, min_score=0.25)
+                _added_links = 0
+                _hide_users = getattr(self, "hide_owner_users", None) or set()
+                _hide_names = getattr(self, "hide_owner_names", None) or set()
+                for _nid, _link_score, _seed_id, _anchors in _links:
+                    if _added_links >= 2 or _nid in _existing_ids:
+                        continue
+                    _row = self.conn.execute(
+                        f"SELECT * FROM books WHERE {_active_sql} AND id = ?",
+                        (*_user_params, int(_nid)),
+                    ).fetchone()
+                    if _row is None:
+                        continue
+                    _row_dict = dict(_row)
+                    if str(_row_dict.get("folder_user") or "") in _hide_users:
+                        continue
+                    _blob = str(_row_dict.get("summary") or "") + str(_row_dict.get("content") or "")
+                    if _hide_names and any(
+                        str(_name) in _blob for _name in _hide_names if str(_name).strip()
+                    ):
+                        continue
+                    _total, _breakdown = self._score_book(
+                        _row_dict, scoring_query, True, mood_congruent,
+                        query_embedding=query_embedding,
+                    )
+                    _book = dict(_row_dict)
+                    _book["_assoc"] = True
+                    _book["_assoc_from"] = {
+                        "seed_id": int(_seed_id),
+                        "link_score": round(float(_link_score), 4),
+                        "anchors": list(_anchors)[:4],
+                        "source": "memory_links",
+                    }
+                    chosen.append((_total, _book, _breakdown))
+                    _existing_ids.add(int(_nid))
+                    _added_links += 1
+                if _added_links:
+                    note = (
+                        note + f"；海马体联想补了 {_added_links} 条"
+                        if note else f"海马体联想补了 {_added_links} 条"
+                    )
+            except Exception:  # noqa: BLE001
+                log.debug("海马体联想扩展失败", exc_info=True)
+
         hits: list[RetrievalHit] = []
         hurt_feedback = 0.0
         if memory_cue:
@@ -2419,6 +2787,8 @@ class LibraryMemory:
                     deep=deep,
                     score_breakdown=breakdown,
                     fallback=int(book["id"]) in fallback_ids,
+                    assoc=bool(book.get("_assoc")),
+                    assoc_from=book.get("_assoc_from"),
                 )
             )
 
