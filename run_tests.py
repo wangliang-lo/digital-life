@@ -110,6 +110,21 @@ def main(argv: list[str] | None = None) -> int:
         "tests.test_api_contract",
         "tests.test_template_lines",
         "tests.test_fixes_20261214",
+        "tests.test_track_a_cache",
+        "tests.test_track_c_auth",
+        "tests.test_biomimetic_track_d",
+        "tests.test_track_d2_biomimetic_wiring",
+        "tests.test_track_d3_full_stack_wiring",
+        "tests.test_wave2_biomimetic",
+        "tests.test_wave3_biomimetic",
+        "tests.test_wave4_attention_gate",
+        "tests.test_wave5_governance_bitemporal",
+        "tests.test_wave6_extractor_dashboard",
+        "tests.test_wave7_orchestrator",
+        "tests.test_wave9_multiturn_eval",
+        "tests.test_memory_track_b",
+        "tests.test_memory_track_b2",
+        "tests.test_biomimetic_cli",
     ]
     loader = unittest.defaultTestLoader
     suite = unittest.TestSuite(loader.loadTestsFromName(name) for name in names)
