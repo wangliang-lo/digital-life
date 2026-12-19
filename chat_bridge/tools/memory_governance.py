@@ -16,6 +16,7 @@ import argparse
 import json
 import os
 import sqlite3
+import uuid
 from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -103,6 +104,134 @@ def _atomic_write_text(path: Path, text: str) -> None:
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(text, encoding="utf-8")
     os.replace(tmp, path)
+
+
+def _read_redaction_entries(data_dir: Path) -> list[dict[str, Any]]:
+    path = Path(data_dir) / "redact_queue.jsonl"
+    if not path.exists():
+        return []
+    try:
+        lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
+    except OSError:
+        return []
+    rows: list[dict[str, Any]] = []
+    for line in lines:
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(row, dict):
+            rows.append(row)
+    return rows
+
+
+def enqueue_redaction(
+    data_dir: Path,
+    book_ids: list[int] | None = None,
+    keywords: list[str] | None = None,
+    reason: str = "user_request",
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """只追加待抹除队列，不打开数据库，也不触碰当前热库。"""
+    ids: set[int] = set()
+    for value in book_ids or []:
+        try:
+            book_id = int(value)
+        except (TypeError, ValueError):
+            continue
+        if book_id > 0:
+            ids.add(book_id)
+    words: list[str] = []
+    seen_words: set[str] = set()
+    for value in keywords or []:
+        word = str(value or "").strip()
+        if word and word not in seen_words:
+            words.append(word)
+            seen_words.add(word)
+    row = {
+        "queue_id": uuid.uuid4().hex,
+        "enqueued_at": _now_local(now).isoformat(timespec="seconds"),
+        "book_ids": sorted(ids),
+        "keywords": words,
+        "reason": str(reason or "user_request"),
+        "status": "pending",
+    }
+    directory = Path(data_dir)
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / "redact_queue.jsonl"
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    return row
+
+
+def list_pending_redactions(data_dir: Path) -> list[dict[str, Any]]:
+    return [row for row in _read_redaction_entries(data_dir) if row.get("status") == "pending"]
+
+
+def flush_redaction_queue(
+    db_path: Path,
+    data_dir: Path,
+    *,
+    dry_run: bool = True,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """预览或统一执行延迟抹除；只有显式 dry_run=False 才写库和队列。"""
+    entries = _read_redaction_entries(data_dir)
+    pending = [row for row in entries if row.get("status") == "pending"]
+    ids = sorted({
+        int(book_id)
+        for row in pending
+        for book_id in (row.get("book_ids") or [])
+        if str(book_id).isdigit() and int(book_id) > 0
+    })
+    keyword_only = [row for row in pending if not row.get("book_ids")]
+    result: dict[str, Any] = {
+        "dry_run": bool(dry_run),
+        "pending_count": len(pending),
+        "flushed_count": 0,
+        "book_ids": ids,
+        "keyword_only_count": len(keyword_only),
+    }
+    if dry_run or not pending:
+        return result
+
+    ref_now = _now_local(now)
+    stamp = ref_now.isoformat(timespec="seconds")
+    soft_result = soft_forget(
+        Path(db_path), Path(data_dir), ids,
+        reason="redact_queue", dry_run=False, now=ref_now,
+    ) if ids else {"matched": 0, "updated": 0, "records": []}
+    for row in pending:
+        row["flushed_at"] = stamp
+        if row.get("book_ids"):
+            row["status"] = "flushed"
+            action = "redact_queue_flush"
+        else:
+            row["status"] = "flushed_keyword_only"
+            action = "redact_keyword_only"
+        _append_audit(Path(data_dir), {
+            "at": stamp,
+            "action": action,
+            "queue_id": str(row.get("queue_id") or ""),
+            "book_ids": row.get("book_ids") or [],
+            "keywords": row.get("keywords") or [],
+            "reason": str(row.get("reason") or "user_request"),
+        })
+    _atomic_write_text(
+        Path(data_dir) / "redact_queue.jsonl",
+        "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in entries),
+    )
+    result.update({
+        "flushed_count": len(pending),
+        "matched_count": int(soft_result.get("matched") or 0),
+        "updated_count": int(soft_result.get("updated") or 0),
+        "soft_forget": soft_result,
+    })
+    return result
 
 
 def _cleanup_forgotten_sidecars(audit_dir: Path, forgotten_ids: list[int]) -> dict[str, Any]:

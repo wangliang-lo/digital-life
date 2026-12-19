@@ -1,47 +1,74 @@
-# Reviewer #2 Attack & Rebuttal Playbook v2 (Target: Score 4 / Weak Reject -> Accept)
+# Reviewer #2 Attack & Rebuttal Playbook v3 (Target: Score 4 / Weak Reject -> Accept)
 
-**Target Manuscript**: *Beyond RAG-Lobotomy: In-the-Wild Failure Analysis, Zero-API Biomimetic Memory Hygiene, and Longitudinal Evaluation for Personal Companion Agents* (`/workspace/slot_grok_deliverables/paper_arxiv.tex`, v2)  
+**Target Manuscript**: *Beyond RAG-Lobotomy: In-the-Wild Failure Analysis, Zero-API Biomimetic Memory Hygiene, and Longitudinal Evaluation for Personal Companion Agents* (`/workspace/slot_grok_v3/paper_arxiv.tex`, v3)  
 **Simulated Reviewer Persona**: Harsh ACL / EMNLP / ICLR Workshop Reviewer #2 (empiricist, skeptical of system papers, intolerant of small-$N$ claims, untested proposals, and missing tables).  
 **Simulated Initial Score**: **4 / 10 (Borderline Reject / Weak Reject)** — *"Valuable engineering post-mortem and honest negative ablations, but suffers from severe $N=1$ external validity limits, an empty main comparison table, a 2/2 precision claim that looks like total recall collapse, and an untested RRF fix."*  
-**v2 status**: Attacks #3 and #6 are now **[RESOLVED WITH LIVE DATA]** using live Ollama `quentinz/bge-small-zh-v1.5` (512-dim) runs (`exp2b_paraphrase_results.json`, `rrf_ablation_results.json`). Remaining blockers: Section 6 Table 4 53-day 4-arm API replay (`[TBD]`), live-model Exp 3 (`[TBD]`), and `N=1` cross-persona external validity.
+**v3 status**: 4/8 attacks are **[RESOLVED WITH LIVE DATA]**: #1 (cross-persona $N=3$, Table 6), #2 (live Exp 3 tiered cascade, Table 5), #3 (Exp 2B, Table 3B), #6 (Adaptive RRF, Table 2B). Remaining true blocker: Section 6 Table 4 53-day 4-arm cloud API replay (`[TBD]`). Open P1/P2 items: #4, #7, #8 and follow-ups.
 
 ---
 
-## Attack 1: The `N = 1` External Validity Kill-Shot
+## Attack 1: The `N = 1` External Validity Kill-Shot — [RESOLVED WITH LIVE DATA]
 
 ### Reviewer #2's Critique
 > *"The entire longitudinal corpus (1,865 turns, 1,352 memory items) comes from a single Chinese user talking to a single anime/companion persona ('Xiaoyu') over 53 days. This is an $N=1$ case study. How do the authors know that 'RAG-Lobotomy', 1--2 character grounding leaks, or 85.7% opinion-drift false pairings are general phenomena of companion agents rather than quirks of this specific user's phrasing or this specific prompt?"*
 
 ### Severity & Why It Actually Hurts
-- **Severity**: **Critical (Desk-Reject / Weak-Reject Trigger if overclaimed).**
-- **Why it hurts**: In ACL/ICLR venues, claiming generalizable superiority from $N=1$ triggers an automatic rejection. Moreover, colloquial Chinese short-bubble messaging (P50 = 10 chars) genuinely differs from English desktop chat. Any phrasing that implies "all companion agents everywhere" will get shredded.
+- **Severity (v1/v2)**: **Critical if overclaimed.** **Status (v3)**: **Resolved for architectural invariants** via the cross-persona $N=3$ run (paper Table 6, `tab:cross-persona-n3`); **not resolved** for multi-user longitudinal behavior, which stays out of scope.
+- **Why it hurts**: Population-level claims from $N=1$ get rejected. Colloquial Chinese short-bubble chat (P50 = 10 chars) differs from English technical chat, so persona/language dependence is a fair worry.
 
-### Hardcore Rebuttal Plan
-1. **Explicit Scope Bounding**: Reframe the paper cleanly in Abstract, Sec. 1, and Sec. 7 as an **in-the-wild longitudinal diagnostic + pluggable memory hygiene architecture**, not a population-level user study. Anchor to classic deep single-deployment diagnostic studies in systems/HCI.
-2. **Cross-Architecture Validation (Already Done, Highlight Harder)**: Emphasize that Exp 1 and Exp 2 were executed on **OpenFish's completely independent TypeScript/SQLite `mem_item` schema**, not Xiaoyu's internal tables, showing that lexical-mismatch retrieval collapse and $1\text{k}\to 5\text{k}$ deduplication scaling generalize across engine architectures.
-3. **Cross-Persona Smoke Check (Concrete Action Before Camera-Ready)**: Run the 20-trajectory adversarial harness (`eval_multiturn_trajectories_20.json`) and `is_grounded()` / `persona_lint` audit on **2 additional distinct personas** (e.g., an English task-oriented mentor persona and a formal Chinese study-partner persona) to prove that soft-forget resurrection, KV prefix breaking, and 1--2 char substring collisions are **architectural**, not persona-specific.
+### Resolution with Live Data (Cross-Persona $N=3$, `module_mode=repo`, `cross_persona_n3_results.json`)
+Three personas × 20 turns each, run against the repository modules:
+
+| Persona | Lang | Prefix LCP | Soft-Forget Resurr. | Short-Entity Leak | Own-Echo False Rej. | Conflict Supersede | Cooldown Suppr. | P95 (ms) |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `P1_zh_companion` | zh | 100.0% | 0.0% (0/9) | 0.0% (0/5) | 0.0% (0/3) | 100.0% (5/5) | 100.0% (2/2) | 0.814 |
+| `P2_zh_formal_tutor` | zh | 100.0% | 0.0% (0/9) | 0.0% (0/5) | 0.0% (0/3) | 100.0% (5/5) | 100.0% (2/2) | 0.958 |
+| `P3_en_tech_mentor` | en | 100.0% | 0.0% (0/9) | 0.0% (0/5) | 0.0% (0/3) | 100.0% (5/5) | 100.0% (2/2) | 0.728 |
+
+- Aggregate: all personas pass; max hot-path P95 `0.958 ms`; privacy scan hits `0`.
+- **Bug found, then fixed**: before commit `c8545d4`, the English persona leaked short entities `Go` and `CLI` from external text in `2/5 = 40.0%` of P3 grounding cases (reproduced on the box with the pre-fix `memory.py`). The ASCII content-word coverage guard in `memory.py:is_grounded()` brings this to `0/5 = 0.0%`. Cross-persona testing therefore acted as a bug finder, not just a pass/fail check.
+
+### Honest Remaining Limitations
+1. $N=3$ validates **architectural invariants** across language and persona style. It does **not** provide multi-user longitudinal behavioral statistics, and it does not show that "RAG-Lobotomy" occurs for other users.
+2. Probe counts per persona are small (9 soft-forget checks, 5 external grounding cases, 3 own-echo cases, 5 conflict pairs, 2 cooldown checks).
+3. The personas are constructed probe suites, not real users.
+4. The longitudinal 53-day corpus remains a single dyad; the paper keeps that scope statement.
 
 ### Ready-to-Use Rebuttal Paragraph (English)
-> We thank Reviewer #2 for raising the external validity boundary of an $N=1$ longitudinal corpus. We agree that a single 53-day human--agent dyad cannot support population-level behavioral claims, and we have tightened the Abstract and Section 7 to explicitly frame the dataset as a high-depth, in-the-wild diagnostic case study rather than a multi-user leaderboard. Importantly, the failure modes we document—KV prefix-cache invalidation from mid-prompt memory splicing, cold-path dream edges resurrecting soft-forgotten nodes, `_degrade_row` refreshing `last_accessed`, and FTS5 lexical collapse on low-overlap colloquial queries—are architectural properties of the memory state machine rather than idiosyncrasies of one persona. To verify cross-architecture generality, Experiments 1 and 2 were run directly on an independent codebase schema (OpenFish `mem_item`). For the camera-ready version, we will additionally report our deterministic hygiene and grounding checks across two contrasting personas (English mentor and formal Chinese assistant) using our open-source harness.
+> We thank Reviewer #2 for pressing on external validity. We keep the 53-day longitudinal corpus explicitly scoped as a single-dyad, in-the-wild diagnostic case study. To test whether the memory-hygiene guarantees are tied to one persona, we added a cross-persona $N=3$ stress test on the repository modules (Table 6): a colloquial Chinese companion, a formal Chinese study partner, and an English task-oriented tech mentor, each with 20 turns. All three reach 100.0% static-prefix LCP, 0.0% soft-forget resurrection (0/9 each), 0.0% external short-entity leakage (0/5), 0.0% own-echo false rejection (0/3), 100.0% conflict supersession (5/5), and 100.0% six-hour cooldown suppression (2/2), with maximum hot-path P95 of 0.958 ms. The test also found a real bug: before the fix, the English persona leaked short entities such as "Go" and "CLI" in 2/5 (40.0%) of external-grounding cases because English stopwords diluted character 2-gram coverage; an ASCII content-word guard reduces this to 0/5. We state the limit plainly: $N=3$ supports architectural invariance across personas and languages, not multi-user behavioral generalization.
 
 ---
 
-## Attack 2: "4.55% -> 100.0% on Only 2/2 Hits? That's Total Recall Collapse!"
+## Attack 2: "4.55% -> 100.0% on Only 2/2 Hits? That's Total Recall Collapse!" — [RESOLVED WITH LIVE DATA]
 
 ### Reviewer #2's Critique
 > *"In Table 1, the authors celebrate raising their rule-based bi-temporal extractor's precision from 4.55% (2/44) to 100.0% (2/2, 0 FP) across 1,865 real human turns. Extracting only 2 facts out of 1,865 turns is not a 'fix'—it is catastrophic recall collapse! Why didn't you report Recall and F1? A dummy rule that never fires also achieves 0 FP."*
 
 ### Severity & Why It Actually Hurts
-- **Severity**: **High.**
-- **Why it hurts**: Presenting `100.0% (2/2)` in bold inside Table 1 makes it look like we are bragging about a tiny denominator ($n=2$). Without an estimate of how many true bi-temporal state transitions actually existed in those 1,865 turns, a reviewer rightly suspects recall is near 1%--5%.
+- **Severity (v1/v2)**: **High.** **Status (v3)**: **Resolved on a constructed diagnostic benchmark** by live Experiment 3 (paper Table 5, `tab:exp3-cascade-pareto`), which reports full Precision/Recall/F1 for rules, all-LLM, and the tiered cascade. The open-domain held-out recall audit on real 53-day turns is still future work.
 
-### Hardcore Rebuttal Plan
-1. **Never Frame 2/2 as a Victory**: Explicitly rename the Table 1 post-fix cell to **"100.0% precision (2/2, 0 FP; low recall — Stage-0 filter only)"** and highlight this as a **key negative finding** proving pure deterministic regexes cannot replace LLM extraction in the wild.
-2. **Concrete Experiment (200-Turn Stratified Recall Audit)**: Sample **200 turns** stratified across the 53-day log (100 turns containing temporal/preference cues + 100 random turns), hand-label all true bi-temporal fact updates (ground-truth $N_{\text{true}}$), and report exact **Precision, Recall, and F1** for: (a) Pre-fix rules, (b) Post-fix strict rules (Stage-0), and (c) Tiered Cascade (Stage-0 rules + offline local `qwen2.5:7b` extractor on gated turns).
-3. **Clarify the Architectural Role**: Show that Stage-0's job is to handle explicit high-certainty structured triggers at 0 ms with 0 false writes, while subtle/implicit updates are deferred to the nocturnal local-LLM cold path.
+### Resolution with Live Data (Exp 3, `provider=ollama`, paired shared cache, `n=120`)
+Set composition: 60 chitchat / 20 explicit rules / 25 implicit / 15 trap negatives (`cascade_gold_120.json`).
+
+| Strategy | LLM Calls | Call Saved | Token Saved | P | R | F1 | Trap FP |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `S0_all_cloud_llm` | 120 | 0.0% | 0.0% | 0.9268 | 0.8444 | 0.8837 | 20.0% (3/15) |
+| `S1_pure_rules_only` | 0 | 100.0% | 100.0% | 0.8750 | 0.3111 | 0.4590 | 13.3% (2/15) |
+| `S2_cascade_balanced` | 27 | 77.5% | 74.2% | 1.0000 | 0.8000 | 0.8889 | 0.0% (0/15) |
+| `S2_cascade_recall` | 39 | 67.5% | 64.6% | 1.0000 | 0.8667 | 0.9286 | 0.0% (0/15) |
+| `S3_local_ollama_only` | 47 | 60.8% | 55.8% | 1.0000 | 0.8444 | 0.9157 | 0.0% (0/15) |
+
+- Pure rules again show the recall ceiling (R `0.3111`), confirming the 2/2 finding rather than contradicting it.
+- The tiered cascade (`recall` profile) strictly Pareto-dominates all-LLM: 39 vs 120 calls, F1 `0.9286` vs `0.8837` (+4.5 points), trap FP `3/15 -> 0/15`.
+
+### Honest Remaining Limitations
+1. `cascade_gold_120.json` is a **constructed diagnostic benchmark**, not sampled open-domain traffic; open-domain held-out evaluation is future work.
+2. The JSON records `provider=ollama` but not the model name; `qwen2.5:14b` comes from the commit message. Despite the name, `S0_all_cloud_llm` ran on the same local provider, and RMB costs are DeepSeek-price estimates.
+3. The all-LLM baseline itself has precision `0.9268` and writes 3/15 traps, so the cascade's precision gain partly comes from Stage-0 keeping traps away from the LLM.
+4. No significance test is reported for Experiment 3.
 
 ### Ready-to-Use Rebuttal Paragraph (English)
-> Reviewer #2 is completely right: 2/2 hits over 1,865 turns represents severe recall restriction, not a standalone extraction solution. We apologize if bolding "100.0% (2/2)" in Table 1 implied otherwise. Our intended scientific takeaway is the exact opposite: deterministic rules that score 100% on author-written unit tests collapse to 4.55% precision in colloquial Chinese chat, and tightening them to eliminate false writes inevitably collapses recall—empirically proving that rules alone cannot replace LLM extraction and should only serve as a zero-FP Stage-0 fast path inside a tiered cascade (with implicit updates handled by the offline nocturnal local LLM). To quantify the exact recall ceiling, we are adding a hand-labeled 200-turn stratified audit from the 53-day stream reporting full Precision, Recall, and F1 for pre-fix rules, Stage-0 rules, and the Stage-0 + local-LLM cascade.
+> Reviewer #2 is right that 2/2 hits over 1,865 turns is recall collapse, and we present it as a negative finding: rules alone cannot replace LLM extraction. We have now measured the tiered alternative directly. In live Experiment 3 (local Ollama provider, paired shared cache, Table 5) on a 120-item diagnostic set (60 chitchat, 20 explicit-rule, 25 implicit, 15 trap negatives), pure rules reach only recall 0.3111 (F1 0.4590). The tiered cascade in its recall profile uses 39 LLM calls instead of 120 (-67.5% calls, -64.6% tokens) and improves precision from 0.9268 to 1.0000, recall from 0.8444 to 0.8667, and F1 from 0.8837 to 0.9286, while trap false writes drop from 3/15 to 0/15. The balanced profile uses 27 calls (-77.5%) at F1 0.8889 with 0/15 trap writes. We note that this diagnostic set is constructed, that the all-LLM baseline itself makes errors on it, and that an open-domain held-out evaluation on real turns remains future work.
 
 ---
 
@@ -193,18 +220,20 @@
 
 ---
 
-## Remaining Priority Matrix (P0–P2, v2)
+## Remaining Priority Matrix (P0–P2, v3)
+
+**Resolved: 4/8 attacks (#1, #2, #3, #6).**
 
 | Priority | Attack | Status | Concrete Action | Effort | Cost |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| — | Attack 6 (Untested Adaptive RRF) | **RESOLVED WITH LIVE DATA** (Table 2B) | Done: live Ollama bidirectional ablation, 913 searchable × 150 queries. Follow-up (P2): validate alpha=0.10 on held-out queries | — | — |
-| — | Attack 3 (Exp 2 near-duplicates too easy) | **RESOLVED WITH LIVE DATA** (Exp 2B, Table 3B) | Done: 120-pair × 1,000-distractor paraphrase/polarity benchmark. Follow-up (P2): Exp 2 Jaccard [0.70, 0.85] boundary stress test; improve 40% conflict recall | — | — |
-| **P0 (Blocker 1)** | Attack 5 (`[TBD]` Table 4) | **OPEN** | Execute `replay_53day_benchmark.py` 53-day 4-arm formal API replay (+ Arm 1b) | ~1 day | Cloud API budget |
-| **P0 (Blocker 2)** | Live-model Exp 3 (tiered write-path cascade) | **OPEN — `[TBD]`** | Current `CASCADE_PARETO_REPORT.md` is `dry-run-mock`; rerun with live models before citing any Exp 3 number | ~half day | Local / small API |
-| **P0 (Blocker 3)** | Attack 1 (`N=1` external validity) | **OPEN** | Cross-persona smoke test (English mentor + formal Chinese assistant) on hygiene/grounding checks; keep scope bounded | ~2 hrs | Minimal |
+| — | Attack 1 ($N=1$ external validity) | **RESOLVED WITH LIVE DATA** (Table 6, $N=3$) | Done: 3 personas × 20 turns, all six invariants pass; English short-entity leak found and fixed. Scope: architectural invariants only | — | — |
+| — | Attack 2 (2/2 recall collapse) | **RESOLVED WITH LIVE DATA** (Table 5, live Exp 3) | Done: live cascade Pareto on constructed 120-item diagnostic set. Follow-up (P2): open-domain held-out evaluation on real 53-day turns | — | — |
+| — | Attack 3 (Exp 2 near-duplicates too easy) | **RESOLVED WITH LIVE DATA** (Exp 2B, Table 3B) | Done. Follow-up (P2): Exp 2 Jaccard [0.70, 0.85] boundary stress test; improve 40% conflict recall | — | — |
+| — | Attack 6 (Untested Adaptive RRF) | **RESOLVED WITH LIVE DATA** (Table 2B) | Done. Follow-up (P2): validate alpha=0.10 on held-out queries | — | — |
+| **P0 (Only remaining blocker)** | Attack 5 ([TBD] Table 4) | **OPEN** | Execute 53-day 4-arm formal cloud API replay (+ Arm 1b); all 32 cells remain [TBD] | ~1 day | Cloud API budget |
 | **P1 (Method)** | Attack 4 (Train/Test Leak & Pseudonyms) | OPEN | Split Days 1--35 (dev) vs. 36--53 (held-out) + log embedding cosine shift | ~2 hrs | **0 RMB** (local) |
-| **P1 (Audit)** | Attack 2 (2/2 Recall Collapse) | OPEN | Hand-label 200 stratified turns for Stage-0 vs. Cascade P/R/F1 | ~3 hrs | **0 RMB** (local) |
 | **P1 (Eval)** | Attack 8 (Rater Bias) | OPEN | Use 3 independent external Chinese raters ($\kappa \ge 0.75$) | ~1 day | Rater stipend |
-| **P2 (Cost)** | Attack 7 (Local Compute Accounting) | OPEN | Add local compute TCO row | ~1 hr | Minimal |
-| **P2 (Tuning)** | Attack 6 follow-up | OPEN | Held-out alpha validation; record per-query McNemar for alpha=0.10 | ~1 hr | **0 RMB** (local) |
-| **P2 (Stress)** | Attack 3 follow-up | OPEN | Add Jaccard $[0.70, 0.85]$ perturbations to Exp 2 | ~1 hr | **0 RMB** (local) |
+| **P2 (Cost)** | Attack 7 (Local Compute Accounting) | OPEN | Add local compute TCO row (incl. local 14B inference latency) | ~1 hr | Minimal |
+| **P2 (Scope)** | Attack 2 follow-up | OPEN | Open-domain held-out recall audit for the cascade | ~3 hrs | Local |
+| **P2 (Tuning)** | Attack 6 follow-up | OPEN | Held-out alpha validation | ~1 hr | **0 RMB** (local) |
+| **P2 (Stress)** | Attack 3 follow-up | OPEN | Jaccard $[0.70, 0.85]$ perturbations to Exp 2 | ~1 hr | **0 RMB** (local) |

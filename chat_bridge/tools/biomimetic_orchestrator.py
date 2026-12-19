@@ -48,6 +48,7 @@ weekly_rollup = _try_import("weekly_rollup")
 attention_gate = _try_import("attention_gate")
 fact_extractor_offline = _try_import("fact_extractor_offline")
 biomimetic_health_report = _try_import("biomimetic_health_report")
+memory_governance = _try_import("memory_governance")
 
 # ---------------------------------------------------------------------------
 # 进程内 (path, mtime_ns, size) 轻量缓存
@@ -111,6 +112,29 @@ def _load_jsonl_list(path: Path) -> list[dict[str, Any]]:
         except json.JSONDecodeError:
             continue
     return out
+
+
+def _load_pending_redaction_keywords_from(path: Path) -> list[str]:
+    words: list[str] = []
+    seen: set[str] = set()
+    for row in _load_jsonl_list(path):
+        if row.get("status") != "pending":
+            continue
+        for value in row.get("keywords") or []:
+            word = str(value or "").strip()
+            folded = word.casefold()
+            if word and folded not in seen:
+                words.append(word)
+                seen.add(folded)
+    return words
+
+
+def _load_pending_redaction_keywords(data_dir: Path) -> list[str]:
+    return _cached_load(
+        Path(data_dir) / "redact_queue.jsonl",
+        _load_pending_redaction_keywords_from,
+        [],
+    )
 
 
 def _load_facts_ro(path: Path) -> list[dict[str, Any]]:
@@ -455,6 +479,7 @@ def compose_dynamic_memory_tail(
         "suppressed_blocks": [],
         "hinted_items": [],
         "deduped_items": [],
+        "redacted_items": 0,
         "privacy_filtered": [],
         "channel": str(channel or ""),
         "is_owner": bool(is_owner),
@@ -464,6 +489,10 @@ def compose_dynamic_memory_tail(
         telemetry["skipped"] = "blank_turn" if blank_turn else "zero_budget"
         telemetry["elapsed_ms"] = round((time.perf_counter() - t0) * 1000.0, 3)
         return "", telemetry
+
+    pending_redactions = _load_pending_redaction_keywords(base)
+    pending_redactions_folded = [word.casefold() for word in pending_redactions]
+    redact_blocks = {"P1_bitemporal", "P2_opinion_drift", "P4_social_impression", "P5_weekly_milestone"}
 
     candidates: list[tuple[str, str]] = []
 
@@ -529,6 +558,12 @@ def compose_dynamic_memory_tail(
         raw_lines = [ln for ln in block.splitlines() if ln.strip()]
         kept_lines: list[str] = []
         for ln in raw_lines:
+            if name in redact_blocks and pending_redactions_folded:
+                folded_line = ln.casefold()
+                if any(word in folded_line for word in pending_redactions_folded):
+                    telemetry["redacted_items"] += 1
+                    continue
+
             # 1) 轻量 2-gram 去重（防与老链路【长期记忆】重复喂饭）
             if prior_bgs and name in dedup_blocks:
                 ov = _overlap_ratio(ln, prior_bgs)
@@ -642,8 +677,9 @@ def run_nightly_biomimetic_cycle(
     sleep_hours: float = 7.5,
     now: datetime | None = None,
     use_ollama: bool = False,
+    flush_redactions: bool = False,
 ) -> dict[str, Any]:
-    """一键串联 7 步夜间 0-API 离线仿生整理闭环（原 db_path 全程只读）。"""
+    """一键串联夜间 0-API 整理；抹除队列默认只预览，显式开关才写源库。"""
     ref_now = _now_local(now)
     base = Path(data_dir)
     base.mkdir(parents=True, exist_ok=True)
@@ -749,6 +785,16 @@ def run_nightly_biomimetic_cycle(
         return {"updated": len(updated), "contacts": updated}
 
     _run_step("7_social_impression_refresh", step_social_impression_refresh)
+
+    if (base / "redact_queue.jsonl").exists():
+        def step_redact_queue_flush() -> dict[str, Any]:
+            if memory_governance is None:
+                return {"skipped": "module_missing"}
+            return memory_governance.flush_redaction_queue(
+                db_p, base, dry_run=not flush_redactions, now=ref_now,
+            )
+
+        _run_step("8_redact_queue_flush", step_redact_queue_flush)
 
     all_ok = all(s.get("ok") for s in steps.values())
     return {

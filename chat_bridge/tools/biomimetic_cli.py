@@ -110,6 +110,34 @@ def _cmd_restore(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_redact_queue(args: argparse.Namespace) -> int:
+    import memory_governance
+
+    data_dir = _data_dir(args)
+    if args.enqueue:
+        try:
+            ids = [int(part.strip()) for part in args.ids.split(",") if part.strip()]
+        except ValueError as exc:
+            raise ValueError("--ids must be comma-separated integers") from exc
+        keywords = [
+            part.strip() for part in args.keywords.replace("，", ",").split(",")
+            if part.strip()
+        ]
+        if not ids and not keywords:
+            raise ValueError("--enqueue requires --ids or --keywords")
+        _print_json(memory_governance.enqueue_redaction(
+            data_dir, ids, keywords, reason=args.reason,
+        ))
+        return 0
+    if args.flush:
+        _print_json(memory_governance.flush_redaction_queue(
+            _db_path(args), data_dir, dry_run=not args.apply,
+        ))
+        return 0
+    _print_json(memory_governance.list_pending_redactions(data_dir))
+    return 0
+
+
 def _cmd_facts(args: argparse.Namespace) -> int:
     import bitemporal_facts
 
@@ -237,6 +265,18 @@ def build_parser() -> argparse.ArgumentParser:
     bench.add_argument("--extra-dataset", default="")
     bench.add_argument("--multiturn-dataset", default="")
     bench.set_defaults(func=_cmd_bench)
+
+    redact = sub.add_parser("redact-queue", help="List, enqueue, preview, or flush delayed redactions")
+    _add_path_args(redact, suppress=True)
+    redact_mode = redact.add_mutually_exclusive_group()
+    redact_mode.add_argument("--list", action="store_true", help="List pending entries; this is the default")
+    redact_mode.add_argument("--enqueue", action="store_true", help="Append a pending redaction")
+    redact_mode.add_argument("--flush", action="store_true", help="Preview the queue flush")
+    redact.add_argument("--ids", default="", help="Comma-separated book ids")
+    redact.add_argument("--keywords", default="", help="Comma-separated keywords")
+    redact.add_argument("--reason", default="user_request")
+    redact.add_argument("--apply", action="store_true", help="With --flush, apply soft forgetting")
+    redact.set_defaults(func=_cmd_redact_queue)
 
     nightly = sub.add_parser("nightly", help="Run the six-step offline nightly cycle")
     _add_path_args(nightly, suppress=True)
