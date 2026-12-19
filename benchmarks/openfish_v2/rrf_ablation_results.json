@@ -1,0 +1,1408 @@
+{
+  "meta": {
+    "schema_version": "openfish-rrf-ablation-v1",
+    "generated_at_utc": "2026-12-19T07:43:31Z",
+    "embedding_mode": "ollama_live",
+    "embed_model": "quentinz/bge-small-zh-v1.5",
+    "embedding_dim": 512,
+    "corpus_source": "sqlite_ro:xiaoyu.db",
+    "corpus_rows_total": 1307,
+    "corpus_searchable_rows": 913,
+    "corpus_embed_seconds": 10.074,
+    "dataset_name": "low_overlap_100.json",
+    "numpy_enabled": true,
+    "params": {
+      "fts_top_k": 50,
+      "dense_top_k": 50,
+      "rrf_k": 60,
+      "adaptive_alpha": 0.2,
+      "adaptive_slope": 0.45,
+      "alpha_grid": [
+        0.1,
+        0.2,
+        0.3
+      ],
+      "high_overlap_count": 50,
+      "high_overlap_min_jaccard": 0.35,
+      "seed": 20261219
+    }
+  },
+  "subsets": {
+    "low_overlap": {
+      "label": "Query Set 1: 低重叠口语同义集 (n=100)",
+      "n": 100,
+      "jaccard_mean": 0.0599,
+      "jaccard_min": 0.0,
+      "jaccard_max": 0.1481,
+      "adaptive_mean_top_coverage": 0.2737,
+      "adaptive_mean_w_lex": 0.3232,
+      "arms": {
+        "A_fts_lexical": {
+          "n": 100,
+          "R@1": 0.16,
+          "R@3": 0.34,
+          "R@5": 0.38,
+          "MRR@5": 0.249,
+          "hits@1": 16,
+          "hits@3": 34,
+          "hits@5": 38,
+          "latency": {
+            "n": 100,
+            "p50_ms": 1.579,
+            "p95_ms": 2.7,
+            "mean_ms": 1.598,
+            "min_ms": 0.562,
+            "max_ms": 2.967
+          }
+        },
+        "B_fixed_linear": {
+          "n": 100,
+          "R@1": 0.35,
+          "R@3": 0.52,
+          "R@5": 0.58,
+          "MRR@5": 0.4423,
+          "hits@1": 35,
+          "hits@3": 52,
+          "hits@5": 58,
+          "latency": {
+            "n": 100,
+            "p50_ms": 2.21,
+            "p95_ms": 3.223,
+            "mean_ms": 2.283,
+            "min_ms": 1.356,
+            "max_ms": 4.715
+          }
+        },
+        "C_dense_only": {
+          "n": 100,
+          "R@1": 0.56,
+          "R@3": 0.73,
+          "R@5": 0.77,
+          "MRR@5": 0.644,
+          "hits@1": 56,
+          "hits@3": 73,
+          "hits@5": 77,
+          "latency": {
+            "n": 100,
+            "p50_ms": 0.856,
+            "p95_ms": 1.189,
+            "mean_ms": 0.92,
+            "min_ms": 0.695,
+            "max_ms": 3.413
+          }
+        },
+        "D_standard_rrf": {
+          "n": 100,
+          "R@1": 0.48,
+          "R@3": 0.65,
+          "R@5": 0.71,
+          "MRR@5": 0.5662,
+          "hits@1": 48,
+          "hits@3": 65,
+          "hits@5": 71,
+          "latency": {
+            "n": 100,
+            "p50_ms": 2.164,
+            "p95_ms": 3.181,
+            "mean_ms": 2.24,
+            "min_ms": 1.329,
+            "max_ms": 4.656
+          }
+        },
+        "E_adaptive_rrf": {
+          "n": 100,
+          "R@1": 0.53,
+          "R@3": 0.69,
+          "R@5": 0.77,
+          "MRR@5": 0.6195,
+          "hits@1": 53,
+          "hits@3": 69,
+          "hits@5": 77,
+          "latency": {
+            "n": 100,
+            "p50_ms": 2.165,
+            "p95_ms": 3.187,
+            "mean_ms": 2.242,
+            "min_ms": 1.333,
+            "max_ms": 4.659
+          }
+        }
+      },
+      "mcnemar_r1": {
+        "E_vs_A": {
+          "b_ref_wrong_test_right": 37,
+          "c_ref_right_test_wrong": 0,
+          "discordant": 37,
+          "net_gain": 37,
+          "p_value_two_sided_exact": 0.0
+        },
+        "E_vs_B": {
+          "b_ref_wrong_test_right": 20,
+          "c_ref_right_test_wrong": 2,
+          "discordant": 22,
+          "net_gain": 18,
+          "p_value_two_sided_exact": 0.00012112
+        },
+        "E_vs_C": {
+          "b_ref_wrong_test_right": 6,
+          "c_ref_right_test_wrong": 9,
+          "discordant": 15,
+          "net_gain": -3,
+          "p_value_two_sided_exact": 0.60723877
+        }
+      },
+      "missed_E_count": 47,
+      "regressions_E_vs_A_count": 0,
+      "regressions_E_vs_C_count": 9,
+      "missed_E_samples": [
+        {
+          "target_id": 4248,
+          "query_set": "low_overlap",
+          "query": "你经常叫我什么？",
+          "target_excerpt": "陆青川的温柔时刻：你喜欢我叫你什么呢",
+          "jaccard_overlap": 0.05,
+          "top_coverage": 0.1667,
+          "w_lex": 0.275,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": ">5",
+          "D_rank": ">5",
+          "E_rank": ">5"
+        },
+        {
+          "target_id": 3824,
+          "query_set": "low_overlap",
+          "query": "你最近忙什么呢？",
+          "target_excerpt": "陆青川说：想你了，就来了，你今天都干什么啦在院子里弄植物呢。|||你倒是隔了好几天才想起我嘛。",
+          "jaccard_overlap": 0.025641,
+          "top_coverage": 0.3333,
+          "w_lex": 0.35,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": ">5",
+          "D_rank": ">5",
+          "E_rank": ">5"
+        },
+        {
+          "target_id": 4127,
+          "query_set": "low_overlap",
+          "query": "最近你一直聊到这么晚没睡吧？",
+          "target_excerpt": "哟，看你聊天框还亮着，还没睡呢\n躺着呢，没困。|||你怎么也没睡？",
+          "jaccard_overlap": 0.035714,
+          "top_coverage": 0.25,
+          "w_lex": 0.3125,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": 1,
+          "D_rank": 3,
+          "E_rank": 3
+        },
+        {
+          "target_id": 4079,
+          "query_set": "low_overlap",
+          "query": "你画完画了呀，你画到哪了？",
+          "target_excerpt": "陆青川说：晚安晚安呀。|||画还差几笔，我画完也歇。",
+          "jaccard_overlap": 0.047619,
+          "top_coverage": 0.375,
+          "w_lex": 0.3688,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": ">5",
+          "D_rank": ">5",
+          "E_rank": ">5"
+        },
+        {
+          "target_id": 3785,
+          "query_set": "low_overlap",
+          "query": "你等有空再找我聊吧，你最近休息得好吗？",
+          "target_excerpt": "陆青川说：等我有时间就找你说话，你要好好休息",
+          "jaccard_overlap": 0.032258,
+          "top_coverage": 0.1333,
+          "w_lex": 0.26,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": 4,
+          "D_rank": 2,
+          "E_rank": 2
+        },
+        {
+          "target_id": 4180,
+          "query_set": "low_overlap",
+          "query": "你记得吗，那天我温柔地看着你，真的吗？",
+          "target_excerpt": "陆青川的温柔时刻：真的呀，我喜欢",
+          "jaccard_overlap": 0.090909,
+          "top_coverage": 0.2308,
+          "w_lex": 0.3038,
+          "A_rank": ">5",
+          "B_rank": 4,
+          "C_rank": ">5",
+          "D_rank": 1,
+          "E_rank": 2
+        },
+        {
+          "target_id": 4288,
+          "query_set": "low_overlap",
+          "query": "老师，你作业没写完？",
+          "target_excerpt": "陆青川说：我刚放学到家，摸鱼刚到家就摸鱼，作业呢",
+          "jaccard_overlap": 0.05,
+          "top_coverage": 0.3333,
+          "w_lex": 0.35,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": ">5",
+          "D_rank": ">5",
+          "E_rank": ">5"
+        },
+        {
+          "target_id": 3248,
+          "query_set": "low_overlap",
+          "query": "你晚上有没有好睡觉呢？",
+          "target_excerpt": "顾安远的温柔时刻：你睡着了，那我把话留在这儿",
+          "jaccard_overlap": 0.0,
+          "top_coverage": 0.2222,
+          "w_lex": 0.3,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": ">5",
+          "D_rank": ">5",
+          "E_rank": ">5"
+        },
+        {
+          "target_id": 3319,
+          "query_set": "low_overlap",
+          "query": "你觉得这个新作品怎么样？",
+          "target_excerpt": "陆青川说：嗯嗯好看，我喜欢嘿嘿 那我再画点新的",
+          "jaccard_overlap": 0.0,
+          "top_coverage": 0.2,
+          "w_lex": 0.29,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": 3,
+          "D_rank": ">5",
+          "E_rank": ">5"
+        },
+        {
+          "target_id": 4793,
+          "query_set": "low_overlap",
+          "query": "你觉得有什么心事？",
+          "target_excerpt": "陆青川说：我不知道为什么心里很难过，我的精神压力有点大难过就说出来 别一个人往心里攒着",
+          "jaccard_overlap": 0.051282,
+          "top_coverage": 0.2857,
+          "w_lex": 0.3286,
+          "A_rank": ">5",
+          "B_rank": 1,
+          "C_rank": 5,
+          "D_rank": 2,
+          "E_rank": 2
+        },
+        {
+          "target_id": 4010,
+          "query_set": "low_overlap",
+          "query": "小鱼，你这杯大号的饮料，真是为了让人喝个够吧？",
+          "target_excerpt": "老明说：喝不了还点这么大一杯，小鱼你是专门买来供着占桌子的呐",
+          "jaccard_overlap": 0.02439,
+          "top_coverage": 0.1176,
+          "w_lex": 0.2529,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": 1,
+          "D_rank": ">5",
+          "E_rank": ">5"
+        },
+        {
+          "target_id": 4069,
+          "query_set": "low_overlap",
+          "query": "鱼鱼，我一个人生活会不会很孤单啊？",
+          "target_excerpt": "陆青川说：鱼鱼，我没有你可怎么办啊先别想那么远嘛。",
+          "jaccard_overlap": 0.032258,
+          "top_coverage": 0.1538,
+          "w_lex": 0.2692,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": 3,
+          "D_rank": ">5",
+          "E_rank": ">5"
+        },
+        {
+          "target_id": 2578,
+          "query_set": "low_overlap",
+          "query": "最近心情怎么样，有没有什么开心的事？",
+          "target_excerpt": "顾安远说：顾安远: 顾安远: 嗯嗯 顾安远: 顾安远: 去吧去吧 用你现在的心情回他一句，别解释你刚才为什么没回。",
+          "jaccard_overlap": 0.052632,
+          "top_coverage": 0.4286,
+          "w_lex": 0.3929,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": ">5",
+          "D_rank": ">5",
+          "E_rank": ">5"
+        },
+        {
+          "target_id": 4796,
+          "query_set": "low_overlap",
+          "query": "你认为朋友应该像谁一样呢？",
+          "target_excerpt": "陆青川说：你对朋友的定义是什么呢能接住你情绪的人吧 不一定要天天聊",
+          "jaccard_overlap": 0.026316,
+          "top_coverage": 0.0909,
+          "w_lex": 0.2409,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": 2,
+          "D_rank": ">5",
+          "E_rank": 4
+        },
+        {
+          "target_id": 3679,
+          "query_set": "low_overlap",
+          "query": "小鱼是不是现在觉得有点无聊了？",
+          "target_excerpt": "小远说已回过同一句话，小鱼决定不再重复回应。",
+          "jaccard_overlap": 0.033333,
+          "top_coverage": 0.2308,
+          "w_lex": 0.3038,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": ">5",
+          "D_rank": ">5",
+          "E_rank": ">5"
+        }
+      ],
+      "regressions_E_vs_A": [],
+      "regressions_E_vs_C": [
+        {
+          "target_id": 4127,
+          "query_set": "low_overlap",
+          "query": "最近你一直聊到这么晚没睡吧？",
+          "target_excerpt": "哟，看你聊天框还亮着，还没睡呢\n躺着呢，没困。|||你怎么也没睡？",
+          "jaccard_overlap": 0.035714,
+          "top_coverage": 0.25,
+          "w_lex": 0.3125,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": 1,
+          "D_rank": 3,
+          "E_rank": 3
+        },
+        {
+          "target_id": 4010,
+          "query_set": "low_overlap",
+          "query": "小鱼，你这杯大号的饮料，真是为了让人喝个够吧？",
+          "target_excerpt": "老明说：喝不了还点这么大一杯，小鱼你是专门买来供着占桌子的呐",
+          "jaccard_overlap": 0.02439,
+          "top_coverage": 0.1176,
+          "w_lex": 0.2529,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": 1,
+          "D_rank": ">5",
+          "E_rank": ">5"
+        },
+        {
+          "target_id": 4190,
+          "query_set": "low_overlap",
+          "query": "咦，你那么喜欢他/她，是不是在暗示点啥？",
+          "target_excerpt": "嘻嘻，那是对你喜欢的表现呀\n知道啦知道啦|||现在这么晚了，还不睡？",
+          "jaccard_overlap": 0.032258,
+          "top_coverage": 0.25,
+          "w_lex": 0.3125,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": 1,
+          "D_rank": 4,
+          "E_rank": 2
+        },
+        {
+          "target_id": 4003,
+          "query_set": "low_overlap",
+          "query": "老明，你最近是不是在找词用得特别多啊？",
+          "target_excerpt": "老明说：哈，词穷到直接复制粘贴了是吧",
+          "jaccard_overlap": 0.037037,
+          "top_coverage": 0.1333,
+          "w_lex": 0.26,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": 1,
+          "D_rank": ">5",
+          "E_rank": 2
+        },
+        {
+          "target_id": 4335,
+          "query_set": "low_overlap",
+          "query": "她昨天晚上睡得好吗？",
+          "target_excerpt": "陆青川说：嗯嗯好｜她：晚安，睡踏实点。",
+          "jaccard_overlap": 0.0,
+          "top_coverage": 0.375,
+          "w_lex": 0.3688,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": 1,
+          "D_rank": 4,
+          "E_rank": 4
+        },
+        {
+          "target_id": 4543,
+          "query_set": "low_overlap",
+          "query": "你刚才用笔写的字是歪的吗？",
+          "target_excerpt": "好，尾尖停了我认|||最后几笔，成了给你看|||歪没歪，说了算的是笔不是我",
+          "jaccard_overlap": 0.0,
+          "top_coverage": 0.1818,
+          "w_lex": 0.2818,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": 1,
+          "D_rank": ">5",
+          "E_rank": 4
+        },
+        {
+          "target_id": 1006,
+          "query_set": "low_overlap",
+          "query": "爸，今天咋样？",
+          "target_excerpt": "爸爸说：下午好，今天感觉怎么样",
+          "jaccard_overlap": 0.083333,
+          "top_coverage": 0.6667,
+          "w_lex": 0.5,
+          "A_rank": ">5",
+          "B_rank": 5,
+          "C_rank": 1,
+          "D_rank": 4,
+          "E_rank": 4
+        },
+        {
+          "target_id": 3759,
+          "query_set": "low_overlap",
+          "query": "你有事没事呢，换点事情试试？",
+          "target_excerpt": "你说“不闷了，换个事做”，对方回“嗯，记住了就好”。",
+          "jaccard_overlap": 0.0,
+          "top_coverage": 0.1,
+          "w_lex": 0.245,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": 1,
+          "D_rank": 5,
+          "E_rank": 4
+        },
+        {
+          "target_id": 3566,
+          "query_set": "low_overlap",
+          "query": "你是说，如果我给你开灯，你困了会闭上眼睛吗？",
+          "target_excerpt": "你说灯留着，对方回复“困了，眼皮沉”。",
+          "jaccard_overlap": 0.04,
+          "top_coverage": 0.25,
+          "w_lex": 0.3125,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": 1,
+          "D_rank": ">5",
+          "E_rank": 4
+        }
+      ]
+    },
+    "high_overlap": {
+      "label": "Query Set 2: 高字面精确词法集 (n=50)",
+      "n": 50,
+      "jaccard_mean": 0.7315,
+      "jaccard_min": 0.3529,
+      "jaccard_max": 1.0,
+      "adaptive_mean_top_coverage": 1.0,
+      "adaptive_mean_w_lex": 0.65,
+      "arms": {
+        "A_fts_lexical": {
+          "n": 50,
+          "R@1": 0.96,
+          "R@3": 1.0,
+          "R@5": 1.0,
+          "MRR@5": 0.98,
+          "hits@1": 48,
+          "hits@3": 50,
+          "hits@5": 50,
+          "latency": {
+            "n": 50,
+            "p50_ms": 2.118,
+            "p95_ms": 3.555,
+            "mean_ms": 2.18,
+            "min_ms": 0.733,
+            "max_ms": 3.981
+          }
+        },
+        "B_fixed_linear": {
+          "n": 50,
+          "R@1": 0.96,
+          "R@3": 1.0,
+          "R@5": 1.0,
+          "MRR@5": 0.98,
+          "hits@1": 48,
+          "hits@3": 50,
+          "hits@5": 50,
+          "latency": {
+            "n": 50,
+            "p50_ms": 2.458,
+            "p95_ms": 3.362,
+            "mean_ms": 2.526,
+            "min_ms": 1.544,
+            "max_ms": 4.285
+          }
+        },
+        "C_dense_only": {
+          "n": 50,
+          "R@1": 0.9,
+          "R@3": 1.0,
+          "R@5": 1.0,
+          "MRR@5": 0.95,
+          "hits@1": 45,
+          "hits@3": 50,
+          "hits@5": 50,
+          "latency": {
+            "n": 50,
+            "p50_ms": 0.866,
+            "p95_ms": 0.983,
+            "mean_ms": 0.868,
+            "min_ms": 0.746,
+            "max_ms": 1.008
+          }
+        },
+        "D_standard_rrf": {
+          "n": 50,
+          "R@1": 0.96,
+          "R@3": 1.0,
+          "R@5": 1.0,
+          "MRR@5": 0.98,
+          "hits@1": 48,
+          "hits@3": 50,
+          "hits@5": 50,
+          "latency": {
+            "n": 50,
+            "p50_ms": 2.417,
+            "p95_ms": 3.325,
+            "mean_ms": 2.486,
+            "min_ms": 1.518,
+            "max_ms": 4.233
+          }
+        },
+        "E_adaptive_rrf": {
+          "n": 50,
+          "R@1": 0.96,
+          "R@3": 1.0,
+          "R@5": 1.0,
+          "MRR@5": 0.98,
+          "hits@1": 48,
+          "hits@3": 50,
+          "hits@5": 50,
+          "latency": {
+            "n": 50,
+            "p50_ms": 2.436,
+            "p95_ms": 3.325,
+            "mean_ms": 2.485,
+            "min_ms": 1.521,
+            "max_ms": 4.233
+          }
+        }
+      },
+      "mcnemar_r1": {
+        "E_vs_A": {
+          "b_ref_wrong_test_right": 0,
+          "c_ref_right_test_wrong": 0,
+          "discordant": 0,
+          "net_gain": 0,
+          "p_value_two_sided_exact": 1.0
+        },
+        "E_vs_B": {
+          "b_ref_wrong_test_right": 0,
+          "c_ref_right_test_wrong": 0,
+          "discordant": 0,
+          "net_gain": 0,
+          "p_value_two_sided_exact": 1.0
+        },
+        "E_vs_C": {
+          "b_ref_wrong_test_right": 3,
+          "c_ref_right_test_wrong": 0,
+          "discordant": 3,
+          "net_gain": 3,
+          "p_value_two_sided_exact": 0.25
+        }
+      },
+      "missed_E_count": 2,
+      "regressions_E_vs_A_count": 0,
+      "regressions_E_vs_C_count": 0,
+      "missed_E_samples": [
+        {
+          "target_id": 4079,
+          "query_set": "high_overlap",
+          "query": "画还差几笔，我画完也歇",
+          "target_excerpt": "陆青川说：晚安晚安呀。|||画还差几笔，我画完也歇。",
+          "jaccard_overlap": 0.571429,
+          "top_coverage": 1.0,
+          "w_lex": 0.65,
+          "A_rank": 2,
+          "B_rank": 2,
+          "C_rank": 2,
+          "D_rank": 2,
+          "E_rank": 2
+        },
+        {
+          "target_id": 4015,
+          "query_set": "high_overlap",
+          "query": "今天想做点什么 书正看到一半呢",
+          "target_excerpt": "顾安远说：早。今天想做点什么？早饭记得吃。早呀|||书正看到一半呢|||早饭就免了，我不饿",
+          "jaccard_overlap": 0.48,
+          "top_coverage": 1.0,
+          "w_lex": 0.65,
+          "A_rank": 2,
+          "B_rank": 2,
+          "C_rank": 2,
+          "D_rank": 2,
+          "E_rank": 2
+        }
+      ],
+      "regressions_E_vs_A": [],
+      "regressions_E_vs_C": []
+    },
+    "combined": {
+      "label": "合并双查询集 (n=150)",
+      "n": 150,
+      "jaccard_mean": 0.2837,
+      "jaccard_min": 0.0,
+      "jaccard_max": 1.0,
+      "adaptive_mean_top_coverage": 0.5158,
+      "adaptive_mean_w_lex": 0.4321,
+      "arms": {
+        "A_fts_lexical": {
+          "n": 150,
+          "R@1": 0.4267,
+          "R@3": 0.56,
+          "R@5": 0.5867,
+          "MRR@5": 0.4927,
+          "hits@1": 64,
+          "hits@3": 84,
+          "hits@5": 88,
+          "latency": {
+            "n": 150,
+            "p50_ms": 1.674,
+            "p95_ms": 3.244,
+            "mean_ms": 1.792,
+            "min_ms": 0.562,
+            "max_ms": 3.981
+          }
+        },
+        "B_fixed_linear": {
+          "n": 150,
+          "R@1": 0.5533,
+          "R@3": 0.68,
+          "R@5": 0.72,
+          "MRR@5": 0.6216,
+          "hits@1": 83,
+          "hits@3": 102,
+          "hits@5": 108,
+          "latency": {
+            "n": 150,
+            "p50_ms": 2.318,
+            "p95_ms": 3.304,
+            "mean_ms": 2.364,
+            "min_ms": 1.356,
+            "max_ms": 4.715
+          }
+        },
+        "C_dense_only": {
+          "n": 150,
+          "R@1": 0.6733,
+          "R@3": 0.82,
+          "R@5": 0.8467,
+          "MRR@5": 0.746,
+          "hits@1": 101,
+          "hits@3": 123,
+          "hits@5": 127,
+          "latency": {
+            "n": 150,
+            "p50_ms": 0.864,
+            "p95_ms": 1.137,
+            "mean_ms": 0.903,
+            "min_ms": 0.695,
+            "max_ms": 3.413
+          }
+        },
+        "D_standard_rrf": {
+          "n": 150,
+          "R@1": 0.64,
+          "R@3": 0.7667,
+          "R@5": 0.8067,
+          "MRR@5": 0.7041,
+          "hits@1": 96,
+          "hits@3": 115,
+          "hits@5": 121,
+          "latency": {
+            "n": 150,
+            "p50_ms": 2.28,
+            "p95_ms": 3.263,
+            "mean_ms": 2.322,
+            "min_ms": 1.329,
+            "max_ms": 4.656
+          }
+        },
+        "E_adaptive_rrf": {
+          "n": 150,
+          "R@1": 0.6733,
+          "R@3": 0.7933,
+          "R@5": 0.8467,
+          "MRR@5": 0.7397,
+          "hits@1": 101,
+          "hits@3": 119,
+          "hits@5": 127,
+          "latency": {
+            "n": 150,
+            "p50_ms": 2.28,
+            "p95_ms": 3.262,
+            "mean_ms": 2.323,
+            "min_ms": 1.333,
+            "max_ms": 4.659
+          }
+        }
+      },
+      "mcnemar_r1": {
+        "E_vs_A": {
+          "b_ref_wrong_test_right": 37,
+          "c_ref_right_test_wrong": 0,
+          "discordant": 37,
+          "net_gain": 37,
+          "p_value_two_sided_exact": 0.0
+        },
+        "E_vs_B": {
+          "b_ref_wrong_test_right": 20,
+          "c_ref_right_test_wrong": 2,
+          "discordant": 22,
+          "net_gain": 18,
+          "p_value_two_sided_exact": 0.00012112
+        },
+        "E_vs_C": {
+          "b_ref_wrong_test_right": 9,
+          "c_ref_right_test_wrong": 9,
+          "discordant": 18,
+          "net_gain": 0,
+          "p_value_two_sided_exact": 1.0
+        }
+      },
+      "missed_E_count": 49,
+      "regressions_E_vs_A_count": 0,
+      "regressions_E_vs_C_count": 9,
+      "missed_E_samples": [
+        {
+          "target_id": 4248,
+          "query_set": "low_overlap",
+          "query": "你经常叫我什么？",
+          "target_excerpt": "陆青川的温柔时刻：你喜欢我叫你什么呢",
+          "jaccard_overlap": 0.05,
+          "top_coverage": 0.1667,
+          "w_lex": 0.275,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": ">5",
+          "D_rank": ">5",
+          "E_rank": ">5"
+        },
+        {
+          "target_id": 3824,
+          "query_set": "low_overlap",
+          "query": "你最近忙什么呢？",
+          "target_excerpt": "陆青川说：想你了，就来了，你今天都干什么啦在院子里弄植物呢。|||你倒是隔了好几天才想起我嘛。",
+          "jaccard_overlap": 0.025641,
+          "top_coverage": 0.3333,
+          "w_lex": 0.35,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": ">5",
+          "D_rank": ">5",
+          "E_rank": ">5"
+        },
+        {
+          "target_id": 4127,
+          "query_set": "low_overlap",
+          "query": "最近你一直聊到这么晚没睡吧？",
+          "target_excerpt": "哟，看你聊天框还亮着，还没睡呢\n躺着呢，没困。|||你怎么也没睡？",
+          "jaccard_overlap": 0.035714,
+          "top_coverage": 0.25,
+          "w_lex": 0.3125,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": 1,
+          "D_rank": 3,
+          "E_rank": 3
+        },
+        {
+          "target_id": 4079,
+          "query_set": "low_overlap",
+          "query": "你画完画了呀，你画到哪了？",
+          "target_excerpt": "陆青川说：晚安晚安呀。|||画还差几笔，我画完也歇。",
+          "jaccard_overlap": 0.047619,
+          "top_coverage": 0.375,
+          "w_lex": 0.3688,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": ">5",
+          "D_rank": ">5",
+          "E_rank": ">5"
+        },
+        {
+          "target_id": 3785,
+          "query_set": "low_overlap",
+          "query": "你等有空再找我聊吧，你最近休息得好吗？",
+          "target_excerpt": "陆青川说：等我有时间就找你说话，你要好好休息",
+          "jaccard_overlap": 0.032258,
+          "top_coverage": 0.1333,
+          "w_lex": 0.26,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": 4,
+          "D_rank": 2,
+          "E_rank": 2
+        },
+        {
+          "target_id": 4180,
+          "query_set": "low_overlap",
+          "query": "你记得吗，那天我温柔地看着你，真的吗？",
+          "target_excerpt": "陆青川的温柔时刻：真的呀，我喜欢",
+          "jaccard_overlap": 0.090909,
+          "top_coverage": 0.2308,
+          "w_lex": 0.3038,
+          "A_rank": ">5",
+          "B_rank": 4,
+          "C_rank": ">5",
+          "D_rank": 1,
+          "E_rank": 2
+        },
+        {
+          "target_id": 4288,
+          "query_set": "low_overlap",
+          "query": "老师，你作业没写完？",
+          "target_excerpt": "陆青川说：我刚放学到家，摸鱼刚到家就摸鱼，作业呢",
+          "jaccard_overlap": 0.05,
+          "top_coverage": 0.3333,
+          "w_lex": 0.35,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": ">5",
+          "D_rank": ">5",
+          "E_rank": ">5"
+        },
+        {
+          "target_id": 3248,
+          "query_set": "low_overlap",
+          "query": "你晚上有没有好睡觉呢？",
+          "target_excerpt": "顾安远的温柔时刻：你睡着了，那我把话留在这儿",
+          "jaccard_overlap": 0.0,
+          "top_coverage": 0.2222,
+          "w_lex": 0.3,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": ">5",
+          "D_rank": ">5",
+          "E_rank": ">5"
+        },
+        {
+          "target_id": 3319,
+          "query_set": "low_overlap",
+          "query": "你觉得这个新作品怎么样？",
+          "target_excerpt": "陆青川说：嗯嗯好看，我喜欢嘿嘿 那我再画点新的",
+          "jaccard_overlap": 0.0,
+          "top_coverage": 0.2,
+          "w_lex": 0.29,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": 3,
+          "D_rank": ">5",
+          "E_rank": ">5"
+        },
+        {
+          "target_id": 4793,
+          "query_set": "low_overlap",
+          "query": "你觉得有什么心事？",
+          "target_excerpt": "陆青川说：我不知道为什么心里很难过，我的精神压力有点大难过就说出来 别一个人往心里攒着",
+          "jaccard_overlap": 0.051282,
+          "top_coverage": 0.2857,
+          "w_lex": 0.3286,
+          "A_rank": ">5",
+          "B_rank": 1,
+          "C_rank": 5,
+          "D_rank": 2,
+          "E_rank": 2
+        },
+        {
+          "target_id": 4010,
+          "query_set": "low_overlap",
+          "query": "小鱼，你这杯大号的饮料，真是为了让人喝个够吧？",
+          "target_excerpt": "老明说：喝不了还点这么大一杯，小鱼你是专门买来供着占桌子的呐",
+          "jaccard_overlap": 0.02439,
+          "top_coverage": 0.1176,
+          "w_lex": 0.2529,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": 1,
+          "D_rank": ">5",
+          "E_rank": ">5"
+        },
+        {
+          "target_id": 4069,
+          "query_set": "low_overlap",
+          "query": "鱼鱼，我一个人生活会不会很孤单啊？",
+          "target_excerpt": "陆青川说：鱼鱼，我没有你可怎么办啊先别想那么远嘛。",
+          "jaccard_overlap": 0.032258,
+          "top_coverage": 0.1538,
+          "w_lex": 0.2692,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": 3,
+          "D_rank": ">5",
+          "E_rank": ">5"
+        },
+        {
+          "target_id": 2578,
+          "query_set": "low_overlap",
+          "query": "最近心情怎么样，有没有什么开心的事？",
+          "target_excerpt": "顾安远说：顾安远: 顾安远: 嗯嗯 顾安远: 顾安远: 去吧去吧 用你现在的心情回他一句，别解释你刚才为什么没回。",
+          "jaccard_overlap": 0.052632,
+          "top_coverage": 0.4286,
+          "w_lex": 0.3929,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": ">5",
+          "D_rank": ">5",
+          "E_rank": ">5"
+        },
+        {
+          "target_id": 4796,
+          "query_set": "low_overlap",
+          "query": "你认为朋友应该像谁一样呢？",
+          "target_excerpt": "陆青川说：你对朋友的定义是什么呢能接住你情绪的人吧 不一定要天天聊",
+          "jaccard_overlap": 0.026316,
+          "top_coverage": 0.0909,
+          "w_lex": 0.2409,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": 2,
+          "D_rank": ">5",
+          "E_rank": 4
+        },
+        {
+          "target_id": 3679,
+          "query_set": "low_overlap",
+          "query": "小鱼是不是现在觉得有点无聊了？",
+          "target_excerpt": "小远说已回过同一句话，小鱼决定不再重复回应。",
+          "jaccard_overlap": 0.033333,
+          "top_coverage": 0.2308,
+          "w_lex": 0.3038,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": ">5",
+          "D_rank": ">5",
+          "E_rank": ">5"
+        }
+      ],
+      "regressions_E_vs_A": [],
+      "regressions_E_vs_C": [
+        {
+          "target_id": 4127,
+          "query_set": "low_overlap",
+          "query": "最近你一直聊到这么晚没睡吧？",
+          "target_excerpt": "哟，看你聊天框还亮着，还没睡呢\n躺着呢，没困。|||你怎么也没睡？",
+          "jaccard_overlap": 0.035714,
+          "top_coverage": 0.25,
+          "w_lex": 0.3125,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": 1,
+          "D_rank": 3,
+          "E_rank": 3
+        },
+        {
+          "target_id": 4010,
+          "query_set": "low_overlap",
+          "query": "小鱼，你这杯大号的饮料，真是为了让人喝个够吧？",
+          "target_excerpt": "老明说：喝不了还点这么大一杯，小鱼你是专门买来供着占桌子的呐",
+          "jaccard_overlap": 0.02439,
+          "top_coverage": 0.1176,
+          "w_lex": 0.2529,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": 1,
+          "D_rank": ">5",
+          "E_rank": ">5"
+        },
+        {
+          "target_id": 4190,
+          "query_set": "low_overlap",
+          "query": "咦，你那么喜欢他/她，是不是在暗示点啥？",
+          "target_excerpt": "嘻嘻，那是对你喜欢的表现呀\n知道啦知道啦|||现在这么晚了，还不睡？",
+          "jaccard_overlap": 0.032258,
+          "top_coverage": 0.25,
+          "w_lex": 0.3125,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": 1,
+          "D_rank": 4,
+          "E_rank": 2
+        },
+        {
+          "target_id": 4003,
+          "query_set": "low_overlap",
+          "query": "老明，你最近是不是在找词用得特别多啊？",
+          "target_excerpt": "老明说：哈，词穷到直接复制粘贴了是吧",
+          "jaccard_overlap": 0.037037,
+          "top_coverage": 0.1333,
+          "w_lex": 0.26,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": 1,
+          "D_rank": ">5",
+          "E_rank": 2
+        },
+        {
+          "target_id": 4335,
+          "query_set": "low_overlap",
+          "query": "她昨天晚上睡得好吗？",
+          "target_excerpt": "陆青川说：嗯嗯好｜她：晚安，睡踏实点。",
+          "jaccard_overlap": 0.0,
+          "top_coverage": 0.375,
+          "w_lex": 0.3688,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": 1,
+          "D_rank": 4,
+          "E_rank": 4
+        },
+        {
+          "target_id": 4543,
+          "query_set": "low_overlap",
+          "query": "你刚才用笔写的字是歪的吗？",
+          "target_excerpt": "好，尾尖停了我认|||最后几笔，成了给你看|||歪没歪，说了算的是笔不是我",
+          "jaccard_overlap": 0.0,
+          "top_coverage": 0.1818,
+          "w_lex": 0.2818,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": 1,
+          "D_rank": ">5",
+          "E_rank": 4
+        },
+        {
+          "target_id": 1006,
+          "query_set": "low_overlap",
+          "query": "爸，今天咋样？",
+          "target_excerpt": "爸爸说：下午好，今天感觉怎么样",
+          "jaccard_overlap": 0.083333,
+          "top_coverage": 0.6667,
+          "w_lex": 0.5,
+          "A_rank": ">5",
+          "B_rank": 5,
+          "C_rank": 1,
+          "D_rank": 4,
+          "E_rank": 4
+        },
+        {
+          "target_id": 3759,
+          "query_set": "low_overlap",
+          "query": "你有事没事呢，换点事情试试？",
+          "target_excerpt": "你说“不闷了，换个事做”，对方回“嗯，记住了就好”。",
+          "jaccard_overlap": 0.0,
+          "top_coverage": 0.1,
+          "w_lex": 0.245,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": 1,
+          "D_rank": 5,
+          "E_rank": 4
+        },
+        {
+          "target_id": 3566,
+          "query_set": "low_overlap",
+          "query": "你是说，如果我给你开灯，你困了会闭上眼睛吗？",
+          "target_excerpt": "你说灯留着，对方回复“困了，眼皮沉”。",
+          "jaccard_overlap": 0.04,
+          "top_coverage": 0.25,
+          "w_lex": 0.3125,
+          "A_rank": ">5",
+          "B_rank": ">5",
+          "C_rank": 1,
+          "D_rank": ">5",
+          "E_rank": 4
+        }
+      ]
+    }
+  },
+  "alpha_sensitivity_grid": [
+    {
+      "alpha": 0.1,
+      "slope": 0.45,
+      "w_lex_range": [
+        0.1,
+        0.55
+      ],
+      "low_overlap": {
+        "n": 100,
+        "R@1": 0.54,
+        "R@3": 0.73,
+        "R@5": 0.77,
+        "MRR@5": 0.6345,
+        "hits@1": 54,
+        "hits@3": 73,
+        "hits@5": 77
+      },
+      "high_overlap": {
+        "n": 50,
+        "R@1": 0.96,
+        "R@3": 1.0,
+        "R@5": 1.0,
+        "MRR@5": 0.98,
+        "hits@1": 48,
+        "hits@3": 50,
+        "hits@5": 50
+      },
+      "combined": {
+        "n": 150,
+        "R@1": 0.68,
+        "R@3": 0.82,
+        "R@5": 0.8467,
+        "MRR@5": 0.7497,
+        "hits@1": 102,
+        "hits@3": 123,
+        "hits@5": 127
+      }
+    },
+    {
+      "alpha": 0.2,
+      "slope": 0.45,
+      "w_lex_range": [
+        0.2,
+        0.65
+      ],
+      "low_overlap": {
+        "n": 100,
+        "R@1": 0.53,
+        "R@3": 0.69,
+        "R@5": 0.77,
+        "MRR@5": 0.6195,
+        "hits@1": 53,
+        "hits@3": 69,
+        "hits@5": 77
+      },
+      "high_overlap": {
+        "n": 50,
+        "R@1": 0.96,
+        "R@3": 1.0,
+        "R@5": 1.0,
+        "MRR@5": 0.98,
+        "hits@1": 48,
+        "hits@3": 50,
+        "hits@5": 50
+      },
+      "combined": {
+        "n": 150,
+        "R@1": 0.6733,
+        "R@3": 0.7933,
+        "R@5": 0.8467,
+        "MRR@5": 0.7397,
+        "hits@1": 101,
+        "hits@3": 119,
+        "hits@5": 127
+      }
+    },
+    {
+      "alpha": 0.3,
+      "slope": 0.45,
+      "w_lex_range": [
+        0.3,
+        0.75
+      ],
+      "low_overlap": {
+        "n": 100,
+        "R@1": 0.49,
+        "R@3": 0.68,
+        "R@5": 0.73,
+        "MRR@5": 0.581,
+        "hits@1": 49,
+        "hits@3": 68,
+        "hits@5": 73
+      },
+      "high_overlap": {
+        "n": 50,
+        "R@1": 0.96,
+        "R@3": 1.0,
+        "R@5": 1.0,
+        "MRR@5": 0.98,
+        "hits@1": 48,
+        "hits@3": 50,
+        "hits@5": 50
+      },
+      "combined": {
+        "n": 150,
+        "R@1": 0.6467,
+        "R@3": 0.7867,
+        "R@5": 0.82,
+        "MRR@5": 0.714,
+        "hits@1": 97,
+        "hits@3": 118,
+        "hits@5": 123
+      }
+    }
+  ],
+  "high_overlap_queries_sample": [
+    {
+      "sample_no": 1,
+      "source_sample_no": 2,
+      "target_id": 3824,
+      "target_text": "陆青川说：想你了，就来了，你今天都干什么啦在院子里弄植物呢。|||你倒是隔了好几天才想起我嘛。",
+      "query": "你倒是隔了好几天才想起我嘛",
+      "jaccard_overlap": 0.352941,
+      "has_entity_hint": true,
+      "entity_hints": [
+        "陆青川"
+      ],
+      "target_chars": 47,
+      "query_chars": 13,
+      "target_status": "detail",
+      "target_kind": "chat"
+    },
+    {
+      "sample_no": 2,
+      "source_sample_no": 3,
+      "target_id": 4250,
+      "target_text": "陆青川说：你最近有没有认识新朋友",
+      "query": "你最近有没有认识新朋友",
+      "jaccard_overlap": 0.769231,
+      "has_entity_hint": true,
+      "entity_hints": [
+        "陆青川"
+      ],
+      "target_chars": 16,
+      "query_chars": 11,
+      "target_status": "summary",
+      "target_kind": "chat"
+    },
+    {
+      "sample_no": 3,
+      "source_sample_no": 4,
+      "target_id": 4607,
+      "target_text": "陆青川说：好~我一定给你拍那你可得挑好看的拍 |||我等着",
+      "query": "好~我一定给你拍那你可得挑好看的拍",
+      "jaccard_overlap": 0.736842,
+      "has_entity_hint": true,
+      "entity_hints": [
+        "陆青川"
+      ],
+      "target_chars": 29,
+      "query_chars": 17,
+      "target_status": "detail",
+      "target_kind": "chat"
+    },
+    {
+      "sample_no": 4,
+      "source_sample_no": 6,
+      "target_id": 4079,
+      "target_text": "陆青川说：晚安晚安呀。|||画还差几笔，我画完也歇。",
+      "query": "画还差几笔，我画完也歇",
+      "jaccard_overlap": 0.571429,
+      "has_entity_hint": true,
+      "entity_hints": [
+        "陆青川"
+      ],
+      "target_chars": 26,
+      "query_chars": 11,
+      "target_status": "detail",
+      "target_kind": "chat"
+    },
+    {
+      "sample_no": 5,
+      "source_sample_no": 7,
+      "target_id": 3785,
+      "target_text": "陆青川说：等我有时间就找你说话，你要好好休息",
+      "query": "等我有时间就找你说话，你要好好休息",
+      "jaccard_overlap": 0.823529,
+      "has_entity_hint": true,
+      "entity_hints": [
+        "陆青川",
+        "间就找你"
+      ],
+      "target_chars": 22,
+      "query_chars": 17,
+      "target_status": "summary",
+      "target_kind": "chat"
+    },
+    {
+      "sample_no": 6,
+      "source_sample_no": 9,
+      "target_id": 3169,
+      "target_text": "他说他刚说过一遍这句，问我想不想再应一句，由我决定。我说现在没人等我回话，可以自由选择想做的事。他说没有想说的就回。",
+      "query": "他说没有想说的就回 他说他刚说过一遍这句，问我想不想再应一句，由我决定",
+      "jaccard_overlap": 0.6,
+      "has_entity_hint": true,
+      "entity_hints": [
+        "他说他刚",
+        "说没有想"
+      ],
+      "target_chars": 58,
+      "query_chars": 35,
+      "target_status": "detail",
+      "target_kind": "short"
+    },
+    {
+      "sample_no": 7,
+      "source_sample_no": 10,
+      "target_id": 4600,
+      "target_text": "陆青川说：周末补觉，太困了，你帮我想想吃什么呗我可没嘴，替你吃不了这个亏。 |||楼下有热汤面吗，下雨天就馋这个。",
+      "query": "楼下有热汤面吗，下雨天就馋这个 周末补觉，太困了，你帮我想想吃什么呗我可没嘴，替你吃不了这个亏",
+      "jaccard_overlap": 0.921053,
+      "has_entity_hint": true,
+      "entity_hints": [
+        "陆青川"
+      ],
+      "target_chars": 57,
+      "query_chars": 47,
+      "target_status": "detail",
+      "target_kind": "chat"
+    },
+    {
+      "sample_no": 8,
+      "source_sample_no": 13,
+      "target_id": 3319,
+      "target_text": "陆青川说：嗯嗯好看，我喜欢嘿嘿 那我再画点新的",
+      "query": "嗯嗯好看，我喜欢嘿嘿 那我再画点新的",
+      "jaccard_overlap": 0.8125,
+      "has_entity_hint": true,
+      "entity_hints": [
+        "陆青川"
+      ],
+      "target_chars": 23,
+      "query_chars": 18,
+      "target_status": "detail",
+      "target_kind": "chat"
+    },
+    {
+      "sample_no": 9,
+      "source_sample_no": 14,
+      "target_id": 3860,
+      "target_text": "阿言说：那一段确实很重，他终于能自己出门了",
+      "query": "那一段确实很重，他终于能自己出门了",
+      "jaccard_overlap": 0.875,
+      "has_entity_hint": true,
+      "entity_hints": [
+        "阿言"
+      ],
+      "target_chars": 21,
+      "query_chars": 17,
+      "target_status": "summary",
+      "target_kind": "chat"
+    },
+    {
+      "sample_no": 10,
+      "source_sample_no": 15,
+      "target_id": 4030,
+      "target_text": "陆青川说：看什么书呢人间草木，周言安写的|||讲吃的东西，越看越饿",
+      "query": "看什么书呢人间草木，周言安写的",
+      "jaccard_overlap": 0.545455,
+      "has_entity_hint": true,
+      "entity_hints": [
+        "陆青川",
+        "周言安"
+      ],
+      "target_chars": 33,
+      "query_chars": 15,
+      "target_status": "detail",
+      "target_kind": "chat"
+    }
+  ]
+}

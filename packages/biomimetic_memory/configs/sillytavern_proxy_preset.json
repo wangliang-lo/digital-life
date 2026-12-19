@@ -1,0 +1,25 @@
+{
+  "name": "Biomimetic Memory Proxy (Local)",
+  "api_type": "openai",
+  "custom_endpoint": "127.0.0.1:8765/v1",
+  "scheme_note": "Prefix custom_endpoint with http scheme in SillyTavern UI.",
+  "api_key_note": "Pass your upstream LLM key as Authorization Bearer token; the proxy forwards it without storing.",
+  "stream_openai": false,
+  "recommended_headers": {
+    "X-Biomimetic-User": "<YOUR_USER_ID>",
+    "X-Biomimetic-Speaker": "<YOUR_SPEAKER_NAME>",
+    "X-Biomimetic-Channel": "private",
+    "X-Biomimetic-Owner": "1"
+  },
+  "response_headers": [
+    "X-Biomimetic-Tail-Chars",
+    "X-Biomimetic-Lint-Verdict",
+    "X-Biomimetic-Latency-Ms"
+  ],
+  "kv_cache_tips": [
+    "Keep your character card and base system prompt static at the top of messages.",
+    "The proxy places static rules first and appends the <=450-char dynamic memory tail right before the latest user turn.",
+    "Avoid injecting volatile timestamps into the first system message so upstream KV prefix caching stays warm.",
+    "Trigger POST /v1/biomimetic/sleep on the local proxy port nightly to consolidate offline memory."
+  ]
+}

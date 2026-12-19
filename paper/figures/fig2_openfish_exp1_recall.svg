@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="520" viewBox="0 0 980 520" role="img">
+  <title>OpenFish Experiment 1: Low-Overlap Retrieval Recall</title>
+  <desc>Grouped bar chart comparing Pure FTS5, Fixed Hybrid, and Dense-Only Ablation across R@1, R@3, R@5, and MRR@5 on n=100 low-overlap queries.</desc>
+  <defs>
+    <marker id="arr-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#D55E00" />
+    </marker>
+    <marker id="arr-teal2" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7.0" markerHeight="7.0" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#009E73" />
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="980" height="520" fill="#FFFFFF" />
+  <text x="44.00" y="38.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="18.5" font-weight="700" fill="#0F172A" text-anchor="start">Figure 2  OpenFish mem_item Experiment 1: Low-Overlap Recall</text>
+  <text x="44.00" y="60.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#64748B" text-anchor="start">n = 100 queries (mean Jaccard = 0.0599, all &lt; 0.15)  ·  Searchable corpus = 905 active rows</text>
+  <line x1="80.00" y1="430.00" x2="925.00" y2="430.00" stroke="#E2E8F0" stroke-width="1.00" />
+  <text x="70.00" y="434.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="11.0" font-weight="400" fill="#64748B" text-anchor="end">0.0</text>
+  <line x1="80.00" y1="367.60" x2="925.00" y2="367.60" stroke="#E2E8F0" stroke-width="1.00" stroke-dasharray="4 4" />
+  <text x="70.00" y="371.60" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="11.0" font-weight="400" fill="#64748B" text-anchor="end">0.2</text>
+  <line x1="80.00" y1="305.20" x2="925.00" y2="305.20" stroke="#E2E8F0" stroke-width="1.00" stroke-dasharray="4 4" />
+  <text x="70.00" y="309.20" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="11.0" font-weight="400" fill="#64748B" text-anchor="end">0.4</text>
+  <line x1="80.00" y1="242.80" x2="925.00" y2="242.80" stroke="#E2E8F0" stroke-width="1.00" stroke-dasharray="4 4" />
+  <text x="70.00" y="246.80" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="11.0" font-weight="400" fill="#64748B" text-anchor="end">0.6</text>
+  <line x1="80.00" y1="180.40" x2="925.00" y2="180.40" stroke="#E2E8F0" stroke-width="1.00" stroke-dasharray="4 4" />
+  <text x="70.00" y="184.40" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="11.0" font-weight="400" fill="#64748B" text-anchor="end">0.8</text>
+  <line x1="80.00" y1="118.00" x2="925.00" y2="118.00" stroke="#E2E8F0" stroke-width="1.00" stroke-dasharray="4 4" />
+  <text x="70.00" y="122.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="11.0" font-weight="400" fill="#64748B" text-anchor="end">1.0</text>
+  <line x1="80.00" y1="118.00" x2="80.00" y2="430.00" stroke="#475569" stroke-width="1.30" />
+  <line x1="80.00" y1="430.00" x2="925.00" y2="430.00" stroke="#475569" stroke-width="1.30" />
+  <text x="28.00" y="274.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="12.0" font-weight="600" fill="#334155" text-anchor="middle" transform="rotate(-90.0 28.00 274.00)">Score (0.0 – 1.0)</text>
+  <rect x="80.00" y="72.00" width="14.00" height="12.00" fill="#56B4E9" rx="2.00" />
+  <text x="100.00" y="82.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.8" font-weight="500" fill="#334155" text-anchor="start">Arm A: Pure FTS5 (2-gram)</text>
+  <rect x="278.50" y="72.00" width="14.00" height="12.00" fill="#E69F00" rx="2.00" />
+  <text x="298.50" y="82.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.8" font-weight="500" fill="#334155" text-anchor="start">Arm B: Fixed Hybrid (0.55/0.45)</text>
+  <rect x="516.00" y="72.00" width="14.00" height="12.00" fill="#0072B2" rx="2.00" />
+  <text x="536.00" y="82.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.8" font-weight="500" fill="#334155" text-anchor="start">Dense-Only Ablation (bge-small-zh)</text>
+  <rect x="773.00" y="72.00" width="14.00" height="12.00" fill="#009E73" rx="2.00" />
+  <text x="793.00" y="82.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.8" font-weight="500" fill="#334155" text-anchor="start">Arm C: Adaptive RRF</text>
+  <rect x="107.12" y="380.08" width="34.00" height="49.92" fill="#56B4E9" rx="3.00" />
+  <text x="124.12" y="374.08" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#0F172A" text-anchor="middle">0.16</text>
+  <rect x="148.12" y="320.80" width="34.00" height="109.20" fill="#E69F00" rx="3.00" />
+  <text x="165.12" y="314.80" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#0F172A" text-anchor="middle">0.35</text>
+  <rect x="189.12" y="255.28" width="34.00" height="174.72" fill="#0072B2" rx="3.00" />
+  <text x="206.12" y="249.28" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#0F172A" text-anchor="middle">0.56</text>
+  <rect x="230.12" y="264.64" width="34.00" height="165.36" fill="#009E73" rx="3.00" />
+  <text x="247.12" y="258.64" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#0F172A" text-anchor="middle">0.53</text>
+  <text x="185.62" y="454.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0F172A" text-anchor="middle">R@1</text>
+  <rect x="318.38" y="323.92" width="34.00" height="106.08" fill="#56B4E9" rx="3.00" />
+  <text x="335.38" y="317.92" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#0F172A" text-anchor="middle">0.34</text>
+  <rect x="359.38" y="267.76" width="34.00" height="162.24" fill="#E69F00" rx="3.00" />
+  <text x="376.38" y="261.76" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#0F172A" text-anchor="middle">0.52</text>
+  <rect x="400.38" y="202.24" width="34.00" height="227.76" fill="#0072B2" rx="3.00" />
+  <text x="417.38" y="196.24" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#0F172A" text-anchor="middle">0.73</text>
+  <rect x="441.38" y="214.72" width="34.00" height="215.28" fill="#009E73" rx="3.00" />
+  <text x="458.38" y="208.72" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#0F172A" text-anchor="middle">0.69</text>
+  <text x="396.88" y="454.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0F172A" text-anchor="middle">R@3</text>
+  <rect x="529.62" y="311.44" width="34.00" height="118.56" fill="#56B4E9" rx="3.00" />
+  <text x="546.62" y="305.44" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#0F172A" text-anchor="middle">0.38</text>
+  <rect x="570.62" y="249.04" width="34.00" height="180.96" fill="#E69F00" rx="3.00" />
+  <text x="587.62" y="243.04" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#0F172A" text-anchor="middle">0.58</text>
+  <rect x="611.62" y="189.76" width="34.00" height="240.24" fill="#0072B2" rx="3.00" />
+  <text x="628.62" y="183.76" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#0F172A" text-anchor="middle">0.77</text>
+  <rect x="652.62" y="189.76" width="34.00" height="240.24" fill="#009E73" rx="3.00" />
+  <text x="669.62" y="183.76" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#0F172A" text-anchor="middle">0.77</text>
+  <text x="608.12" y="454.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0F172A" text-anchor="middle">R@5</text>
+  <rect x="740.88" y="352.31" width="34.00" height="77.69" fill="#56B4E9" rx="3.00" />
+  <text x="757.88" y="346.31" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#0F172A" text-anchor="middle">0.249</text>
+  <rect x="781.88" y="292.50" width="34.00" height="137.50" fill="#E69F00" rx="3.00" />
+  <text x="798.88" y="286.50" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#0F172A" text-anchor="middle">0.441</text>
+  <rect x="822.88" y="229.07" width="34.00" height="200.93" fill="#0072B2" rx="3.00" />
+  <text x="839.88" y="223.07" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#0F172A" text-anchor="middle">0.644</text>
+  <rect x="863.88" y="236.72" width="34.00" height="193.28" fill="#009E73" rx="3.00" />
+  <text x="880.88" y="230.72" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#0F172A" text-anchor="middle">0.620</text>
+  <text x="819.38" y="454.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0F172A" text-anchor="middle">MRR@5</text>
+  <path d="M 124.12 360.08 L 124.12 286.80 L 165.12 286.80 L 165.12 300.80" fill="none" stroke="#334155" stroke-width="1.20" stroke-linejoin="round" stroke-linecap="round" />
+  <rect x="100.12" y="252.80" width="146.00" height="29.00" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.00" rx="5.00" />
+  <text x="173.12" y="265.80" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#0F172A" text-anchor="middle">McNemar p = 3.81×10⁻⁶</text>
+  <text x="173.12" y="277.80" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="8.9" font-weight="400" fill="#64748B" text-anchor="middle">(+19 wins / −0 losses)</text>
+  <rect x="545.00" y="134.00" width="358.00" height="44.00" fill="#FDEEE7" stroke="#D55E00" stroke-width="1.20" rx="6.00" />
+  <text x="557.00" y="152.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.9" font-weight="700" fill="#D55E00" text-anchor="start">Negative Ablation Finding (R@1: 0.35 vs 0.56, −0.21):</text>
+  <text x="557.00" y="168.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">Fixed linear weight drags down dense hits → motivates Adaptive RRF</text>
+  <path d="M 628.62 167.76 C 628.62 192.00, 655.00 192.00, 655.00 179.00" fill="none" stroke="#D55E00" stroke-width="1.40" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arr-red)" />
+  <text x="44.00" y="490.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#64748B" text-anchor="start">Source: exp12_results.json (read-only DB verified)  ·  Optional --rrf-json provided: Adaptive RRF bars plotted from measured file.</text>
+</svg>

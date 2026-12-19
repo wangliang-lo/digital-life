@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "biomimetic-memory"
+version = "0.1.0"
+description = "Zero-dependency pluggable biomimetic memory engine for AI agents, SillyTavern, MCP, and LangGraph."
+readme = "biomimetic_memory/README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [
+    { name = "biomimetic-memory contributors" }
+]
+keywords = ["memory", "agent", "mcp", "langgraph", "sillytavern", "sqlite", "kv-cache"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = []
+
+[project.optional-dependencies]
+fast = ["numpy>=1.24"]
+
+[project.scripts]
+biomimetic-mcp = "biomimetic_memory.cli:run_mcp"
+biomimetic-proxy = "biomimetic_memory.cli:run_proxy"
+biomimetic-doctor = "biomimetic_memory.cli:run_doctor"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["biomimetic_memory*"]

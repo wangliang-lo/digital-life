@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "biomimetic-memory": {
+      "command": "biomimetic-mcp",
+      "args": [
+        "--data-dir",
+        "<YOUR_DATA_DIR>",
+        "--max-budget-chars",
+        "450"
+      ],
+      "env": {
+        "PYTHONUNBUFFERED": "1"
+      }
+    }
+  }
+}

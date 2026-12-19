@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="620" viewBox="0 0 1120 620" role="img">
+  <title>Dual-Path Memory Architecture with Static Prefix KV Cache Lock</title>
+  <desc>Hot Path (&lt;5ms, 0-API) with 2,294-char Static Prefix Lock, &lt;=450-char Dynamic Tail, is_grounded 1-2 char guard, Cold Path 7-step Nightly Consolidation, and 4 pluggable interfaces.</desc>
+  <defs>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#0072B2" />
+    </marker>
+    <marker id="arr-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#009E73" />
+    </marker>
+    <marker id="arr-orange" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#E69F00" />
+    </marker>
+    <marker id="arr-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7.0" markerHeight="7.0" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#475569" />
+    </marker>
+    <marker id="arr-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#CC79A7" />
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1120" height="620" fill="#FFFFFF" />
+  <text x="36.00" y="40.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="19.0" font-weight="700" fill="#0F172A" text-anchor="start">Figure 1  Dual-Path Memory Architecture &amp; Static Prefix KV Cache Protection</text>
+  <text x="36.00" y="62.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="12.0" font-weight="400" fill="#64748B" text-anchor="start">Online Hot Path (&lt;5 ms, 0 LLM API calls) strictly decoupled from offline Cold Path (7-step Nightly Consolidation)</text>
+  <rect x="36.00" y="86.00" width="1048.00" height="198.00" fill="#EBF5FB" stroke="#0072B2" stroke-width="1.40" rx="12.00" stroke-dasharray="6 4" />
+  <rect x="52.00" y="75.00" width="244.00" height="24.00" fill="#0072B2" stroke="#0072B2" stroke-width="1.00" rx="12.00" />
+  <text x="174.00" y="90.78" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.8" font-weight="600" fill="#FFFFFF" text-anchor="middle">HOT PATH  ·  &lt;5 ms  ·  0 API Calls</text>
+  <rect x="56.00" y="118.00" width="142.00" height="120.00" fill="#FFFFFF" stroke="#475569" stroke-width="1.50" rx="8.00" />
+  <rect x="57.00" y="119.00" width="140.00" height="5.00" fill="#475569" rx="3.00" />
+  <text x="70.00" y="144.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0F172A" text-anchor="start">User Turn</text>
+  <rect x="142.00" y="130.00" width="46.00" height="19.00" fill="#FFFFFF" stroke="#475569" stroke-width="1.00" rx="9.50" />
+  <text x="165.00" y="142.82" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.5" font-weight="600" fill="#475569" text-anchor="middle">IN</text>
+  <text x="70.00" y="164.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#334155" text-anchor="start">Live utterance</text>
+  <text x="70.00" y="180.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#334155" text-anchor="start">Role / speaker ID</text>
+  <text x="70.00" y="196.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#334155" text-anchor="start">Session timestamp</text>
+  <text x="70.00" y="212.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#334155" text-anchor="start">Zero write-blocking</text>
+  <rect x="232.00" y="118.00" width="228.00" height="120.00" fill="#FFFFFF" stroke="#0072B2" stroke-width="1.50" rx="8.00" />
+  <rect x="233.00" y="119.00" width="226.00" height="5.00" fill="#0072B2" rx="3.00" />
+  <text x="246.00" y="144.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0F172A" text-anchor="start">Static Prefix Lock</text>
+  <rect x="391.20" y="130.00" width="58.80" height="19.00" fill="#FFFFFF" stroke="#0072B2" stroke-width="1.00" rx="9.50" />
+  <text x="420.60" y="142.82" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.5" font-weight="600" fill="#0072B2" text-anchor="middle">KV-LOCK</text>
+  <text x="246.00" y="164.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#334155" text-anchor="start">Exact 2,294-char persona core</text>
+  <text x="246.00" y="180.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#334155" text-anchor="start">Byte-immutable across turns</text>
+  <text x="246.00" y="196.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#334155" text-anchor="start">Preserves KV-Cache hit rate</text>
+  <text x="246.00" y="212.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#334155" text-anchor="start">No dynamic timestamps/facts</text>
+  <rect x="494.00" y="118.00" width="248.00" height="120.00" fill="#FFFFFF" stroke="#009E73" stroke-width="1.50" rx="8.00" />
+  <rect x="495.00" y="119.00" width="246.00" height="5.00" fill="#009E73" rx="3.00" />
+  <text x="508.00" y="144.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0F172A" text-anchor="start">Dynamic Tail Injector</text>
+  <rect x="673.20" y="130.00" width="58.80" height="19.00" fill="#FFFFFF" stroke="#009E73" stroke-width="1.00" rx="9.50" />
+  <text x="702.60" y="142.82" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.5" font-weight="600" fill="#009E73" text-anchor="middle">≤450 ch</text>
+  <text x="508.00" y="164.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#334155" text-anchor="start">Strict budget: ≤450 chars</text>
+  <text x="508.00" y="180.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#334155" text-anchor="start">P1 Bi-temporal active facts</text>
+  <text x="508.00" y="196.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#334155" text-anchor="start">P4 Social impression cues</text>
+  <text x="508.00" y="212.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#334155" text-anchor="start">P5 Weekly milestone digest</text>
+  <rect x="776.00" y="118.00" width="162.00" height="120.00" fill="#FDEEE7" stroke="#D55E00" stroke-width="1.50" rx="8.00" />
+  <rect x="777.00" y="119.00" width="160.00" height="5.00" fill="#D55E00" rx="3.00" />
+  <text x="790.00" y="144.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0F172A" text-anchor="start">is_grounded</text>
+  <rect x="882.00" y="130.00" width="46.00" height="19.00" fill="#FFFFFF" stroke="#D55E00" stroke-width="1.00" rx="9.50" />
+  <text x="905.00" y="142.82" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.5" font-weight="600" fill="#D55E00" text-anchor="middle">GUARD</text>
+  <text x="790.00" y="164.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#334155" text-anchor="start">1–2 char entity guard</text>
+  <text x="790.00" y="180.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#334155" text-anchor="start">Blocks false short hits</text>
+  <text x="790.00" y="196.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#334155" text-anchor="start">Cooldown gate check</text>
+  <text x="790.00" y="212.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#334155" text-anchor="start">Suppresses zombies</text>
+  <rect x="964.00" y="118.00" width="104.00" height="120.00" fill="#FFFFFF" stroke="#0072B2" stroke-width="1.50" rx="8.00" />
+  <rect x="965.00" y="119.00" width="102.00" height="5.00" fill="#0072B2" rx="3.00" />
+  <text x="978.00" y="144.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0F172A" text-anchor="start">LLM</text>
+  <rect x="1012.00" y="130.00" width="46.00" height="19.00" fill="#FFFFFF" stroke="#0072B2" stroke-width="1.00" rx="9.50" />
+  <text x="1035.00" y="142.82" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.5" font-weight="600" fill="#0072B2" text-anchor="middle">OUT</text>
+  <text x="978.00" y="164.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#334155" text-anchor="start">Cached</text>
+  <text x="978.00" y="180.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#334155" text-anchor="start">prefix +</text>
+  <text x="978.00" y="196.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#334155" text-anchor="start">grounded</text>
+  <text x="978.00" y="212.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#334155" text-anchor="start">tail</text>
+  <line x1="198.00" y1="178.00" x2="229.00" y2="178.00" stroke="#0072B2" stroke-width="2.00" marker-end="url(#arr-blue)" />
+  <line x1="460.00" y1="178.00" x2="491.00" y2="178.00" stroke="#009E73" stroke-width="2.00" marker-end="url(#arr-teal)" />
+  <line x1="742.00" y1="178.00" x2="773.00" y2="178.00" stroke="#E69F00" stroke-width="2.00" marker-end="url(#arr-orange)" />
+  <line x1="938.00" y1="178.00" x2="961.00" y2="178.00" stroke="#0072B2" stroke-width="2.00" marker-end="url(#arr-blue)" />
+  <text x="560.00" y="266.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#0072B2" text-anchor="middle">Prompt = [ Static Prefix (2,294 chars, frozen) ]  ⊕  [ Dynamic Tail (≤450 chars, guarded) ]  →  Constant online overhead, zero KV thrashing</text>
+  <line x1="127.00" y1="284.00" x2="127.00" y2="324.00" stroke="#475569" stroke-width="1.60" stroke-dasharray="4 3" marker-end="url(#arr-slate)" />
+  <text x="136.00" y="309.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#64748B" text-anchor="start">Append raw log</text>
+  <line x1="618.00" y1="326.00" x2="618.00" y2="287.00" stroke="#009E73" stroke-width="1.80" marker-end="url(#arr-teal)" />
+  <text x="628.00" y="309.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.8" font-weight="600" fill="#009E73" text-anchor="start">Consolidated SQLite / JSONL stores (read-only on Hot Path)</text>
+  <rect x="36.00" y="328.00" width="1048.00" height="166.00" fill="#FEF6E6" stroke="#E69F00" stroke-width="1.40" rx="12.00" stroke-dasharray="6 4" />
+  <rect x="52.00" y="317.00" width="286.00" height="24.00" fill="#E69F00" stroke="#E69F00" stroke-width="1.00" rx="12.00" />
+  <text x="195.00" y="332.78" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.8" font-weight="600" fill="#FFFFFF" text-anchor="middle">COLD PATH  ·  7-Step Nightly Consolidation</text>
+  <rect x="56.00" y="358.00" width="132.00" height="96.00" fill="#FFFFFF" stroke="#E69F00" stroke-width="1.30" rx="7.00" />
+  <circle cx="74.00" cy="378.00" r="10.50" fill="#E69F00" stroke="#FFFFFF" stroke-width="1.00" />
+  <text x="74.00" y="382.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">1</text>
+  <text x="90.00" y="382.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="11.0" font-weight="700" fill="#0F172A" text-anchor="start">Fact Extractor</text>
+  <text x="67.00" y="410.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">Precision-hardened</text>
+  <text x="67.00" y="426.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#64748B" text-anchor="start">pattern &amp; slot audit</text>
+  <line x1="188.00" y1="406.00" x2="199.50" y2="406.00" stroke="#E69F00" stroke-width="1.60" marker-end="url(#arr-orange)" />
+  <rect x="201.50" y="358.00" width="132.00" height="96.00" fill="#FFFFFF" stroke="#E69F00" stroke-width="1.30" rx="7.00" />
+  <circle cx="219.50" cy="378.00" r="10.50" fill="#E69F00" stroke="#FFFFFF" stroke-width="1.00" />
+  <text x="219.50" y="382.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">2</text>
+  <text x="235.50" y="382.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="11.0" font-weight="700" fill="#0F172A" text-anchor="start">Bi-Temporal Sync</text>
+  <text x="212.50" y="410.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">Supersede old states</text>
+  <text x="212.50" y="426.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#64748B" text-anchor="start">without deleting</text>
+  <line x1="333.50" y1="406.00" x2="345.00" y2="406.00" stroke="#E69F00" stroke-width="1.60" marker-end="url(#arr-orange)" />
+  <rect x="347.00" y="358.00" width="132.00" height="96.00" fill="#FFFFFF" stroke="#E69F00" stroke-width="1.30" rx="7.00" />
+  <circle cx="365.00" cy="378.00" r="10.50" fill="#E69F00" stroke="#FFFFFF" stroke-width="1.00" />
+  <text x="365.00" y="382.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">3</text>
+  <text x="381.00" y="382.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="11.0" font-weight="700" fill="#0F172A" text-anchor="start">FTS5 + 1-Hop</text>
+  <text x="358.00" y="410.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">Dedup &amp; neighbor</text>
+  <text x="358.00" y="426.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#64748B" text-anchor="start">index maintenance</text>
+  <line x1="479.00" y1="406.00" x2="490.50" y2="406.00" stroke="#E69F00" stroke-width="1.60" marker-end="url(#arr-orange)" />
+  <rect x="492.50" y="358.00" width="132.00" height="96.00" fill="#FFFFFF" stroke="#E69F00" stroke-width="1.30" rx="7.00" />
+  <circle cx="510.50" cy="378.00" r="10.50" fill="#E69F00" stroke="#FFFFFF" stroke-width="1.00" />
+  <text x="510.50" y="382.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">4</text>
+  <text x="526.50" y="382.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="11.0" font-weight="700" fill="#0F172A" text-anchor="start">Hippocampus</text>
+  <text x="503.50" y="410.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">Ebbinghaus decay</text>
+  <text x="503.50" y="426.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#64748B" text-anchor="start">&amp; vivid tiering</text>
+  <line x1="624.50" y1="406.00" x2="636.00" y2="406.00" stroke="#E69F00" stroke-width="1.60" marker-end="url(#arr-orange)" />
+  <rect x="638.00" y="358.00" width="132.00" height="96.00" fill="#FFFFFF" stroke="#E69F00" stroke-width="1.30" rx="7.00" />
+  <circle cx="656.00" cy="378.00" r="10.50" fill="#E69F00" stroke="#FFFFFF" stroke-width="1.00" />
+  <text x="656.00" y="382.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">5</text>
+  <text x="672.00" y="382.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="11.0" font-weight="700" fill="#0F172A" text-anchor="start">Soft-Forget</text>
+  <text x="649.00" y="410.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">Filter suppressed</text>
+  <text x="649.00" y="426.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#64748B" text-anchor="start">dream/log zombies</text>
+  <line x1="770.00" y1="406.00" x2="781.50" y2="406.00" stroke="#E69F00" stroke-width="1.60" marker-end="url(#arr-orange)" />
+  <rect x="783.50" y="358.00" width="132.00" height="96.00" fill="#FFFFFF" stroke="#E69F00" stroke-width="1.30" rx="7.00" />
+  <circle cx="801.50" cy="378.00" r="10.50" fill="#E69F00" stroke="#FFFFFF" stroke-width="1.00" />
+  <text x="801.50" y="382.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">6</text>
+  <text x="817.50" y="382.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="11.0" font-weight="700" fill="#0F172A" text-anchor="start">Weekly Rollup</text>
+  <text x="794.50" y="410.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">Sparse-week safe</text>
+  <text x="794.50" y="426.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#64748B" text-anchor="start">milestone digest</text>
+  <line x1="915.50" y1="406.00" x2="927.00" y2="406.00" stroke="#E69F00" stroke-width="1.60" marker-end="url(#arr-orange)" />
+  <rect x="929.00" y="358.00" width="132.00" height="96.00" fill="#FFFFFF" stroke="#E69F00" stroke-width="1.30" rx="7.00" />
+  <circle cx="947.00" cy="378.00" r="10.50" fill="#E69F00" stroke="#FFFFFF" stroke-width="1.00" />
+  <text x="947.00" y="382.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">7</text>
+  <text x="963.00" y="382.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="11.0" font-weight="700" fill="#0F172A" text-anchor="start">Health &amp; Lint</text>
+  <text x="940.00" y="410.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">Drift pairing &amp; FP</text>
+  <text x="940.00" y="426.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#64748B" text-anchor="start">regression report</text>
+  <text x="560.00" y="477.00" font-family="&#x27;JetBrains Mono&#x27;, &#x27;Cascadia Code&#x27;, Consolas, monospace" font-size="10.2" font-weight="400" fill="#334155" text-anchor="middle">Local Storage Layer:  SQLite (WAL + FTS5 2-gram)  ·  Bi-Temporal Facts DB  ·  Hippocampus Retention JSON  ·  Opinion Drift JSONL  ·  Weekly Milestones</text>
+  <line x1="560.00" y1="494.00" x2="560.00" y2="519.00" stroke="#CC79A7" stroke-width="1.80" marker-end="url(#arr-purple)" />
+  <text x="36.00" y="535.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="12.0" font-weight="700" fill="#CC79A7" text-anchor="start">Pluggable Integration Surface (4 Drop-in Exits)</text>
+  <rect x="36.00" y="546.00" width="247.00" height="52.00" fill="#FBF0F6" stroke="#CC79A7" stroke-width="1.40" rx="7.00" />
+  <text x="50.00" y="567.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="11.8" font-weight="700" fill="#0F172A" text-anchor="start">Python SDK</text>
+  <text x="50.00" y="585.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#334155" text-anchor="start">Direct in-process import · compose() / remember()</text>
+  <rect x="303.00" y="546.00" width="247.00" height="52.00" fill="#FBF0F6" stroke="#CC79A7" stroke-width="1.40" rx="7.00" />
+  <text x="317.00" y="567.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="11.8" font-weight="700" fill="#0F172A" text-anchor="start">MCP Server</text>
+  <text x="317.00" y="585.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#334155" text-anchor="start">Tool-calling protocol for desktop &amp; IDE agents</text>
+  <rect x="570.00" y="546.00" width="247.00" height="52.00" fill="#FBF0F6" stroke="#CC79A7" stroke-width="1.40" rx="7.00" />
+  <text x="584.00" y="567.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="11.8" font-weight="700" fill="#0F172A" text-anchor="start">OpenAI Proxy</text>
+  <text x="584.00" y="585.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#334155" text-anchor="start">Drop-in /v1/chat/completions middleware</text>
+  <rect x="837.00" y="546.00" width="247.00" height="52.00" fill="#FBF0F6" stroke="#CC79A7" stroke-width="1.40" rx="7.00" />
+  <text x="851.00" y="567.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="11.8" font-weight="700" fill="#0F172A" text-anchor="start">LangGraph Node</text>
+  <text x="851.00" y="585.00" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#334155" text-anchor="start">Stateful graph memory read/write adapter</text>
+</svg>

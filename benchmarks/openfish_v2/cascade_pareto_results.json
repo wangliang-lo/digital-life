@@ -1,0 +1,483 @@
+{
+  "mode": "dry-run-mock",
+  "gold_path": "cascade_gold_120.json",
+  "pricing_ref": {
+    "currency": "RMB",
+    "deepseek_input_per_1m": 2.0,
+    "deepseek_output_per_1m": 8.0
+  },
+  "results": [
+    {
+      "name": "S0_all_cloud_llm",
+      "family": "S0_all_cloud_llm",
+      "profile": "all",
+      "total_items": 120,
+      "llm_calls": 120,
+      "llm_call_reduction_pct": 0.0,
+      "prompt_tokens": 14377,
+      "completion_tokens": 3314,
+      "total_tokens": 17691,
+      "token_savings_pct": 0.0,
+      "est_cost_rmb": 0.055266,
+      "cost_savings_pct": 0.0,
+      "tp": 43,
+      "fp": 0,
+      "fn": 2,
+      "tn": 75,
+      "precision": 1.0,
+      "recall": 0.9556,
+      "f1": 0.9773,
+      "trap_total": 15,
+      "trap_fp": 0,
+      "trap_fp_rate_pct": 0.0,
+      "stage0_filtered": 0,
+      "stage1_rule_hits": 0,
+      "stage2_escalations": 120,
+      "avg_latency_ms": 420.0,
+      "budget_tripped": false,
+      "category_breakdown": {
+        "chitchat": {
+          "total": 60,
+          "pred_write": 0,
+          "expected_write": 0,
+          "correct": 60,
+          "llm_calls": 60
+        },
+        "explicit_rule": {
+          "total": 20,
+          "pred_write": 20,
+          "expected_write": 20,
+          "correct": 20,
+          "llm_calls": 20
+        },
+        "subtle_llm": {
+          "total": 25,
+          "pred_write": 23,
+          "expected_write": 25,
+          "correct": 23,
+          "llm_calls": 25
+        },
+        "trap_negative": {
+          "total": 15,
+          "pred_write": 0,
+          "expected_write": 0,
+          "correct": 15,
+          "llm_calls": 15
+        }
+      }
+    },
+    {
+      "name": "S1_pure_rules_only",
+      "family": "S1_pure_rules_only",
+      "profile": "rules",
+      "total_items": 120,
+      "llm_calls": 0,
+      "llm_call_reduction_pct": 100.0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "total_tokens": 0,
+      "token_savings_pct": 100.0,
+      "est_cost_rmb": 0.0,
+      "cost_savings_pct": 100.0,
+      "tp": 20,
+      "fp": 0,
+      "fn": 25,
+      "tn": 75,
+      "precision": 1.0,
+      "recall": 0.4444,
+      "f1": 0.6154,
+      "trap_total": 15,
+      "trap_fp": 0,
+      "trap_fp_rate_pct": 0.0,
+      "stage0_filtered": 0,
+      "stage1_rule_hits": 20,
+      "stage2_escalations": 0,
+      "avg_latency_ms": 0.0,
+      "budget_tripped": false,
+      "category_breakdown": {
+        "chitchat": {
+          "total": 60,
+          "pred_write": 0,
+          "expected_write": 0,
+          "correct": 60,
+          "llm_calls": 0
+        },
+        "explicit_rule": {
+          "total": 20,
+          "pred_write": 20,
+          "expected_write": 20,
+          "correct": 20,
+          "llm_calls": 0
+        },
+        "subtle_llm": {
+          "total": 25,
+          "pred_write": 0,
+          "expected_write": 25,
+          "correct": 0,
+          "llm_calls": 0
+        },
+        "trap_negative": {
+          "total": 15,
+          "pred_write": 0,
+          "expected_write": 0,
+          "correct": 15,
+          "llm_calls": 0
+        }
+      }
+    },
+    {
+      "name": "S2_cascade_ultra_strict",
+      "family": "S2_tiered_cascade",
+      "profile": "ultra_strict",
+      "total_items": 120,
+      "llm_calls": 9,
+      "llm_call_reduction_pct": 92.5,
+      "prompt_tokens": 1186,
+      "completion_tokens": 372,
+      "total_tokens": 1558,
+      "token_savings_pct": 91.19,
+      "est_cost_rmb": 0.005348,
+      "cost_savings_pct": 90.32,
+      "tp": 20,
+      "fp": 0,
+      "fn": 25,
+      "tn": 75,
+      "precision": 1.0,
+      "recall": 0.4444,
+      "f1": 0.6154,
+      "trap_total": 15,
+      "trap_fp": 0,
+      "trap_fp_rate_pct": 0.0,
+      "stage0_filtered": 99,
+      "stage1_rule_hits": 12,
+      "stage2_escalations": 9,
+      "avg_latency_ms": 31.5,
+      "budget_tripped": false,
+      "category_breakdown": {
+        "chitchat": {
+          "total": 60,
+          "pred_write": 0,
+          "expected_write": 0,
+          "correct": 60,
+          "llm_calls": 0
+        },
+        "explicit_rule": {
+          "total": 20,
+          "pred_write": 12,
+          "expected_write": 20,
+          "correct": 12,
+          "llm_calls": 0
+        },
+        "subtle_llm": {
+          "total": 25,
+          "pred_write": 8,
+          "expected_write": 25,
+          "correct": 8,
+          "llm_calls": 9
+        },
+        "trap_negative": {
+          "total": 15,
+          "pred_write": 0,
+          "expected_write": 0,
+          "correct": 15,
+          "llm_calls": 0
+        }
+      }
+    },
+    {
+      "name": "S2_cascade_strict",
+      "family": "S2_tiered_cascade",
+      "profile": "strict",
+      "total_items": 120,
+      "llm_calls": 9,
+      "llm_call_reduction_pct": 92.5,
+      "prompt_tokens": 1186,
+      "completion_tokens": 372,
+      "total_tokens": 1558,
+      "token_savings_pct": 91.19,
+      "est_cost_rmb": 0.005348,
+      "cost_savings_pct": 90.32,
+      "tp": 28,
+      "fp": 0,
+      "fn": 17,
+      "tn": 75,
+      "precision": 1.0,
+      "recall": 0.6222,
+      "f1": 0.7671,
+      "trap_total": 15,
+      "trap_fp": 0,
+      "trap_fp_rate_pct": 0.0,
+      "stage0_filtered": 91,
+      "stage1_rule_hits": 20,
+      "stage2_escalations": 9,
+      "avg_latency_ms": 31.5,
+      "budget_tripped": false,
+      "category_breakdown": {
+        "chitchat": {
+          "total": 60,
+          "pred_write": 0,
+          "expected_write": 0,
+          "correct": 60,
+          "llm_calls": 0
+        },
+        "explicit_rule": {
+          "total": 20,
+          "pred_write": 20,
+          "expected_write": 20,
+          "correct": 20,
+          "llm_calls": 0
+        },
+        "subtle_llm": {
+          "total": 25,
+          "pred_write": 8,
+          "expected_write": 25,
+          "correct": 8,
+          "llm_calls": 9
+        },
+        "trap_negative": {
+          "total": 15,
+          "pred_write": 0,
+          "expected_write": 0,
+          "correct": 15,
+          "llm_calls": 0
+        }
+      }
+    },
+    {
+      "name": "S2_cascade_balanced",
+      "family": "S2_tiered_cascade",
+      "profile": "balanced",
+      "total_items": 120,
+      "llm_calls": 25,
+      "llm_call_reduction_pct": 79.17,
+      "prompt_tokens": 3273,
+      "completion_tokens": 1058,
+      "total_tokens": 4331,
+      "token_savings_pct": 75.52,
+      "est_cost_rmb": 0.01501,
+      "cost_savings_pct": 72.84,
+      "tp": 43,
+      "fp": 0,
+      "fn": 2,
+      "tn": 75,
+      "precision": 1.0,
+      "recall": 0.9556,
+      "f1": 0.9773,
+      "trap_total": 15,
+      "trap_fp": 0,
+      "trap_fp_rate_pct": 0.0,
+      "stage0_filtered": 75,
+      "stage1_rule_hits": 20,
+      "stage2_escalations": 25,
+      "avg_latency_ms": 87.5,
+      "budget_tripped": false,
+      "category_breakdown": {
+        "chitchat": {
+          "total": 60,
+          "pred_write": 0,
+          "expected_write": 0,
+          "correct": 60,
+          "llm_calls": 0
+        },
+        "explicit_rule": {
+          "total": 20,
+          "pred_write": 20,
+          "expected_write": 20,
+          "correct": 20,
+          "llm_calls": 0
+        },
+        "subtle_llm": {
+          "total": 25,
+          "pred_write": 23,
+          "expected_write": 25,
+          "correct": 23,
+          "llm_calls": 25
+        },
+        "trap_negative": {
+          "total": 15,
+          "pred_write": 0,
+          "expected_write": 0,
+          "correct": 15,
+          "llm_calls": 0
+        }
+      }
+    },
+    {
+      "name": "S2_cascade_recall",
+      "family": "S2_tiered_cascade",
+      "profile": "recall",
+      "total_items": 120,
+      "llm_calls": 34,
+      "llm_call_reduction_pct": 71.67,
+      "prompt_tokens": 4327,
+      "completion_tokens": 1229,
+      "total_tokens": 5556,
+      "token_savings_pct": 68.59,
+      "est_cost_rmb": 0.018486,
+      "cost_savings_pct": 66.55,
+      "tp": 43,
+      "fp": 0,
+      "fn": 2,
+      "tn": 75,
+      "precision": 1.0,
+      "recall": 0.9556,
+      "f1": 0.9773,
+      "trap_total": 15,
+      "trap_fp": 0,
+      "trap_fp_rate_pct": 0.0,
+      "stage0_filtered": 66,
+      "stage1_rule_hits": 20,
+      "stage2_escalations": 34,
+      "avg_latency_ms": 119.0,
+      "budget_tripped": false,
+      "category_breakdown": {
+        "chitchat": {
+          "total": 60,
+          "pred_write": 0,
+          "expected_write": 0,
+          "correct": 60,
+          "llm_calls": 8
+        },
+        "explicit_rule": {
+          "total": 20,
+          "pred_write": 20,
+          "expected_write": 20,
+          "correct": 20,
+          "llm_calls": 0
+        },
+        "subtle_llm": {
+          "total": 25,
+          "pred_write": 23,
+          "expected_write": 25,
+          "correct": 23,
+          "llm_calls": 25
+        },
+        "trap_negative": {
+          "total": 15,
+          "pred_write": 0,
+          "expected_write": 0,
+          "correct": 15,
+          "llm_calls": 1
+        }
+      }
+    },
+    {
+      "name": "S2_cascade_wide",
+      "family": "S2_tiered_cascade",
+      "profile": "wide",
+      "total_items": 120,
+      "llm_calls": 72,
+      "llm_call_reduction_pct": 40.0,
+      "prompt_tokens": 8749,
+      "completion_tokens": 1951,
+      "total_tokens": 10700,
+      "token_savings_pct": 39.52,
+      "est_cost_rmb": 0.033106,
+      "cost_savings_pct": 40.1,
+      "tp": 43,
+      "fp": 0,
+      "fn": 2,
+      "tn": 75,
+      "precision": 1.0,
+      "recall": 0.9556,
+      "f1": 0.9773,
+      "trap_total": 15,
+      "trap_fp": 0,
+      "trap_fp_rate_pct": 0.0,
+      "stage0_filtered": 28,
+      "stage1_rule_hits": 20,
+      "stage2_escalations": 72,
+      "avg_latency_ms": 252.0,
+      "budget_tripped": false,
+      "category_breakdown": {
+        "chitchat": {
+          "total": 60,
+          "pred_write": 0,
+          "expected_write": 0,
+          "correct": 60,
+          "llm_calls": 43
+        },
+        "explicit_rule": {
+          "total": 20,
+          "pred_write": 20,
+          "expected_write": 20,
+          "correct": 20,
+          "llm_calls": 0
+        },
+        "subtle_llm": {
+          "total": 25,
+          "pred_write": 23,
+          "expected_write": 25,
+          "correct": 23,
+          "llm_calls": 25
+        },
+        "trap_negative": {
+          "total": 15,
+          "pred_write": 0,
+          "expected_write": 0,
+          "correct": 15,
+          "llm_calls": 4
+        }
+      }
+    },
+    {
+      "name": "S3_local_ollama_only",
+      "family": "S3_local_ollama_only",
+      "profile": "balanced",
+      "total_items": 120,
+      "llm_calls": 47,
+      "llm_call_reduction_pct": 60.83,
+      "prompt_tokens": 5878,
+      "completion_tokens": 1781,
+      "total_tokens": 7659,
+      "token_savings_pct": 56.71,
+      "est_cost_rmb": 0.0,
+      "cost_savings_pct": 100.0,
+      "tp": 37,
+      "fp": 0,
+      "fn": 8,
+      "tn": 75,
+      "precision": 1.0,
+      "recall": 0.8222,
+      "f1": 0.9024,
+      "trap_total": 15,
+      "trap_fp": 0,
+      "trap_fp_rate_pct": 0.0,
+      "stage0_filtered": 73,
+      "stage1_rule_hits": 0,
+      "stage2_escalations": 47,
+      "avg_latency_ms": 25.46,
+      "budget_tripped": false,
+      "category_breakdown": {
+        "chitchat": {
+          "total": 60,
+          "pred_write": 0,
+          "expected_write": 0,
+          "correct": 60,
+          "llm_calls": 1
+        },
+        "explicit_rule": {
+          "total": 20,
+          "pred_write": 20,
+          "expected_write": 20,
+          "correct": 20,
+          "llm_calls": 20
+        },
+        "subtle_llm": {
+          "total": 25,
+          "pred_write": 17,
+          "expected_write": 25,
+          "correct": 17,
+          "llm_calls": 25
+        },
+        "trap_negative": {
+          "total": 15,
+          "pred_write": 0,
+          "expected_write": 0,
+          "correct": 15,
+          "llm_calls": 1
+        }
+      }
+    }
+  ]
+}

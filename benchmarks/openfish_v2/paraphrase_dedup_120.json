@@ -1,0 +1,1082 @@
+[
+  {
+    "pair_id": "P-LOW-01",
+    "label": "merge_duplicate",
+    "subtype": "low_overlap",
+    "mem_a": "最近老失眠半夜两三点才合眼",
+    "mem_b": "这阵子熬夜睡不着，凌晨两三点还醒着",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.08
+  },
+  {
+    "pair_id": "P-LOW-02",
+    "label": "merge_duplicate",
+    "subtype": "low_overlap",
+    "mem_a": "周末打算去海边吹吹风放松一下",
+    "mem_b": "礼拜天准备去沙滩边散心透透气",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.0
+  },
+  {
+    "pair_id": "P-LOW-03",
+    "label": "merge_duplicate",
+    "subtype": "low_overlap",
+    "mem_a": "每天早上不喝咖啡根本提不起神",
+    "mem_b": "清晨必须靠来杯美式才能清醒开工",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.0
+  },
+  {
+    "pair_id": "P-LOW-04",
+    "label": "merge_duplicate",
+    "subtype": "low_overlap",
+    "mem_a": "这台旧笔记本风扇转起来像拖拉机",
+    "mem_b": "手里的老电脑散热噪音特别大",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.0
+  },
+  {
+    "pair_id": "P-LOW-05",
+    "label": "merge_duplicate",
+    "subtype": "low_overlap",
+    "mem_a": "晚饭少吃碳水体重慢慢降下来了",
+    "mem_b": "最近晚餐控糖后秤上的数字在往下走",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.0
+  },
+  {
+    "pair_id": "P-LOW-06",
+    "label": "merge_duplicate",
+    "subtype": "low_overlap",
+    "mem_a": "地铁早高峰挤得连转身都困难",
+    "mem_b": "上班高峰期坐轨道交通人多得没法动弹",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.037
+  },
+  {
+    "pair_id": "P-LOW-07",
+    "label": "merge_duplicate",
+    "subtype": "low_overlap",
+    "mem_a": "阳台上种的绿萝又冒出新芽了",
+    "mem_b": "窗边那盆藤蔓植物新长了好几片嫩叶",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.0
+  },
+  {
+    "pair_id": "P-LOW-08",
+    "label": "merge_duplicate",
+    "subtype": "low_overlap",
+    "mem_a": "雨下个不停晾在屋外的衣服全潮了",
+    "mem_b": "连续阴雨导致阳台上的衣物根本没法干",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.0345
+  },
+  {
+    "pair_id": "P-LOW-09",
+    "label": "merge_duplicate",
+    "subtype": "low_overlap",
+    "mem_a": "刚办了健身卡打算每周去游三次泳",
+    "mem_b": "最近开了游泳馆年卡，计划一周游三回",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.0357
+  },
+  {
+    "pair_id": "P-LOW-10",
+    "label": "merge_duplicate",
+    "subtype": "low_overlap",
+    "mem_a": "手机电池掉电太快下午就得插充电宝",
+    "mem_b": "便携设备续航拉胯，刚过中午就要补电",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.0345
+  },
+  {
+    "pair_id": "P-LOW-11",
+    "label": "merge_duplicate",
+    "subtype": "low_overlap",
+    "mem_a": "熬通宵赶方案第二天头痛欲裂",
+    "mem_b": "整夜没睡写策划案，次日脑袋疼得厉害",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.0
+  },
+  {
+    "pair_id": "P-LOW-12",
+    "label": "merge_duplicate",
+    "subtype": "low_overlap",
+    "mem_a": "家门口那家拉面馆汤底熬得很鲜",
+    "mem_b": "楼下新开的日式面店高汤味道真不错",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.0
+  },
+  {
+    "pair_id": "P-LOW-13",
+    "label": "merge_duplicate",
+    "subtype": "low_overlap",
+    "mem_a": "学会了用快捷键效率高了一大截",
+    "mem_b": "掌握组合键操作后处理文档省下不少时间",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.0
+  },
+  {
+    "pair_id": "P-LOW-14",
+    "label": "merge_duplicate",
+    "subtype": "low_overlap",
+    "mem_a": "冬天手脚冰凉晚上得灌热水袋",
+    "mem_b": "天冷末梢循环差，睡觉前必须放暖水囊",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.0
+  },
+  {
+    "pair_id": "P-LOW-15",
+    "label": "merge_duplicate",
+    "subtype": "low_overlap",
+    "mem_a": "看完这场悬疑电影后劲特别大",
+    "mem_b": "刚刷完这部烧脑影片心里一直回味不停",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.037
+  },
+  {
+    "pair_id": "P-LOW-16",
+    "label": "merge_duplicate",
+    "subtype": "low_overlap",
+    "mem_a": "把桌面文件分类整理后清爽多了",
+    "mem_b": "电脑主屏幕重新归档完毕看着特别舒服",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.0
+  },
+  {
+    "pair_id": "P-LOW-17",
+    "label": "merge_duplicate",
+    "subtype": "low_overlap",
+    "mem_a": "跑步前充分热身膝盖确实不怎么疼",
+    "mem_b": "慢跑之前做好拉伸，关节酸痛感明显减轻",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.0
+  },
+  {
+    "pair_id": "P-LOW-18",
+    "label": "merge_duplicate",
+    "subtype": "low_overlap",
+    "mem_a": "买了个降噪耳机通勤路上安静许多",
+    "mem_b": "戴上主动消噪耳麦后坐公交几乎听不见杂音",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.0323
+  },
+  {
+    "pair_id": "P-LOW-19",
+    "label": "merge_duplicate",
+    "subtype": "low_overlap",
+    "mem_a": "最近偏爱清淡口味菜里少放辣",
+    "mem_b": "近来饮食倾向少油少盐基本不吃辛辣食物",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.0
+  },
+  {
+    "pair_id": "P-LOW-20",
+    "label": "merge_duplicate",
+    "subtype": "low_overlap",
+    "mem_a": "提前半小时出门居然没遇上堵车",
+    "mem_b": "早出发三十分钟路上异常顺畅完全不拥堵",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.0
+  },
+  {
+    "pair_id": "P-LOW-21",
+    "label": "merge_duplicate",
+    "subtype": "low_overlap",
+    "mem_a": "用番茄钟工作法专注力提升了不少",
+    "mem_b": "按二十五分钟专注五分钟休息来干活更投入",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.0345
+  },
+  {
+    "pair_id": "P-LOW-22",
+    "label": "merge_duplicate",
+    "subtype": "low_overlap",
+    "mem_a": "周末在家自己包了三鲜饺子真香",
+    "mem_b": "休假时亲自擀皮剁馅做了顿鲜虾水饺特别好吃",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.0
+  },
+  {
+    "pair_id": "P-LOW-23",
+    "label": "merge_duplicate",
+    "subtype": "low_overlap",
+    "mem_a": "睡前放下手机确实更容易进入梦乡",
+    "mem_b": "熄灯后不刷短视频入睡速度变快了",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.0
+  },
+  {
+    "pair_id": "P-LOW-24",
+    "label": "merge_duplicate",
+    "subtype": "low_overlap",
+    "mem_a": "书架塞满了准备挑几本二手出掉",
+    "mem_b": "藏书柜已经爆满，打算清理一批旧书转卖",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.0
+  },
+  {
+    "pair_id": "P-LOW-25",
+    "label": "merge_duplicate",
+    "subtype": "low_overlap",
+    "mem_a": "猫主子每天清晨准时踩脸叫我起床",
+    "mem_b": "家里的小猫咪天刚亮就会扒拉我催饭",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.0
+  },
+  {
+    "pair_id": "P-LOW-26",
+    "label": "merge_duplicate",
+    "subtype": "low_overlap",
+    "mem_a": "下周要去邻市出差三天得提前订票",
+    "mem_b": "过几天去隔壁城市公干三日，需要早点买车票",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.0
+  },
+  {
+    "pair_id": "P-LOW-27",
+    "label": "merge_duplicate",
+    "subtype": "low_overlap",
+    "mem_a": "喝完浓茶晚上翻来覆去怎么也睡不着",
+    "mem_b": "饮用高浓度茶叶水导致夜间兴奋难以入眠",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.0
+  },
+  {
+    "pair_id": "P-LOW-28",
+    "label": "merge_duplicate",
+    "subtype": "low_overlap",
+    "mem_a": "新买的机械键盘打字手感特别清脆",
+    "mem_b": "刚入手的青轴外设敲击反馈非常利落",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.0
+  },
+  {
+    "pair_id": "P-LOW-29",
+    "label": "merge_duplicate",
+    "subtype": "low_overlap",
+    "mem_a": "坚持每天背五十个单词感觉阅读顺多了",
+    "mem_b": "每日累积记忆半百生词，看外文材料更流畅",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.0
+  },
+  {
+    "pair_id": "P-LOW-30",
+    "label": "merge_duplicate",
+    "subtype": "low_overlap",
+    "mem_a": "昨晚降温忘关窗户今早起来打喷嚏",
+    "mem_b": "昨夜寒潮漏风没锁窗，早晨起床就着凉了",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.0
+  },
+  {
+    "pair_id": "P-MID-01",
+    "label": "merge_duplicate",
+    "subtype": "mid_overlap",
+    "mem_a": "每周三晚上固定去学校操场跑五公里",
+    "mem_b": "周三晚上我一般都会去操场跑五公里",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.3636
+  },
+  {
+    "pair_id": "P-MID-02",
+    "label": "merge_duplicate",
+    "subtype": "mid_overlap",
+    "mem_a": "最近学做手冲咖啡水温和研磨度很关键",
+    "mem_b": "这阵子玩手冲咖啡，发现水温和研磨度特别重要",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.2963
+  },
+  {
+    "pair_id": "P-MID-03",
+    "label": "merge_duplicate",
+    "subtype": "mid_overlap",
+    "mem_a": "开会之前最好把演示文稿再过一遍",
+    "mem_b": "开会前我习惯把演示文稿重新过一遍",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.3182
+  },
+  {
+    "pair_id": "P-MID-04",
+    "label": "merge_duplicate",
+    "subtype": "mid_overlap",
+    "mem_a": "夏天太热空调一般开到二十六度最舒服",
+    "mem_b": "夏天屋里热，空调开到二十六度就最舒服",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.4545
+  },
+  {
+    "pair_id": "P-MID-05",
+    "label": "merge_duplicate",
+    "subtype": "mid_overlap",
+    "mem_a": "写代码的时候喜欢听纯音乐不容易分心",
+    "mem_b": "我写代码时常放纯音乐，这样不容易分心",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.3333
+  },
+  {
+    "pair_id": "P-MID-06",
+    "label": "merge_duplicate",
+    "subtype": "mid_overlap",
+    "mem_a": "周末喜欢去图书馆靠窗的位置看书",
+    "mem_b": "周末我通常去图书馆靠窗的位置看会儿书",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.4762
+  },
+  {
+    "pair_id": "P-MID-07",
+    "label": "merge_duplicate",
+    "subtype": "mid_overlap",
+    "mem_a": "晚上九点以后尽量不喝冰饮料保护胃",
+    "mem_b": "过了晚上九点我就不怎么喝冰饮料了",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.25
+  },
+  {
+    "pair_id": "P-MID-08",
+    "label": "merge_duplicate",
+    "subtype": "mid_overlap",
+    "mem_a": "给笔记本电脑换了固态硬盘开机快多了",
+    "mem_b": "给电脑加装了固态硬盘之后开机快多了",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.3913
+  },
+  {
+    "pair_id": "P-MID-09",
+    "label": "merge_duplicate",
+    "subtype": "mid_overlap",
+    "mem_a": "出门旅游习惯提前做好详细的行程表",
+    "mem_b": "去外面旅游前我都会做好详细的行程表",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.3478
+  },
+  {
+    "pair_id": "P-MID-10",
+    "label": "merge_duplicate",
+    "subtype": "mid_overlap",
+    "mem_a": "早上起床先喝一大杯温水对身体好",
+    "mem_b": "每天起床先喝一杯温水觉得很舒服",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.2727
+  },
+  {
+    "pair_id": "P-MID-11",
+    "label": "merge_duplicate",
+    "subtype": "mid_overlap",
+    "mem_a": "最近在追一部科幻剧特效做得真不错",
+    "mem_b": "最近在看那部科幻剧，特效做得确实不错",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.4762
+  },
+  {
+    "pair_id": "P-MID-12",
+    "label": "merge_duplicate",
+    "subtype": "mid_overlap",
+    "mem_a": "家里买了台空气炸锅周末用来烤鸡翅",
+    "mem_b": "新买了台空气炸锅，拿来烤鸡翅很方便",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.4286
+  },
+  {
+    "pair_id": "P-MID-13",
+    "label": "merge_duplicate",
+    "subtype": "mid_overlap",
+    "mem_a": "下班后顺路去菜市场买点新鲜蔬菜",
+    "mem_b": "下班顺路去菜市场挑了些新鲜蔬菜",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.4737
+  },
+  {
+    "pair_id": "P-MID-14",
+    "label": "merge_duplicate",
+    "subtype": "mid_overlap",
+    "mem_a": "学吉他按弦手指头疼得厉害，要慢慢练",
+    "mem_b": "学吉他按弦的时候手指头疼得挺厉害",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.4286
+  },
+  {
+    "pair_id": "P-MID-15",
+    "label": "merge_duplicate",
+    "subtype": "mid_overlap",
+    "mem_a": "做完实验记得把原始数据备份到云盘里",
+    "mem_b": "每次做完实验都要把原始数据存到云盘",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.3913
+  },
+  {
+    "pair_id": "P-MID-16",
+    "label": "merge_duplicate",
+    "subtype": "mid_overlap",
+    "mem_a": "秋天早晚温差大，出门记得带件薄外套防凉",
+    "mem_b": "入秋后早晚温差偏大，出门常带一件薄外套",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.3077
+  },
+  {
+    "pair_id": "P-MID-17",
+    "label": "merge_duplicate",
+    "subtype": "mid_overlap",
+    "mem_a": "最近在研究怎么用表格公式自动汇总",
+    "mem_b": "这几天在研究怎么用表格公式做汇总",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.5
+  },
+  {
+    "pair_id": "P-MID-18",
+    "label": "merge_duplicate",
+    "subtype": "mid_overlap",
+    "mem_a": "搬新家以后通勤时间缩短了二十分钟",
+    "mem_b": "搬到新家后每天通勤时间缩短了二十分钟",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.5238
+  },
+  {
+    "pair_id": "P-MID-19",
+    "label": "merge_duplicate",
+    "subtype": "mid_overlap",
+    "mem_a": "买水果尽量挑应季的口感更甜也便宜",
+    "mem_b": "挑水果还是选应季的，口感更甜又便宜",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.3636
+  },
+  {
+    "pair_id": "P-MID-20",
+    "label": "merge_duplicate",
+    "subtype": "mid_overlap",
+    "mem_a": "睡前习惯用手机记下第二天的待办清单",
+    "mem_b": "每晚睡前会把第二天的待办清单记下来",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.3913
+  },
+  {
+    "pair_id": "P-MID-21",
+    "label": "merge_duplicate",
+    "subtype": "mid_overlap",
+    "mem_a": "冬天洗完热水澡擦干身体赶紧钻被窝",
+    "mem_b": "冬天洗完热水澡马上就想钻被窝",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.4
+  },
+  {
+    "pair_id": "P-MID-22",
+    "label": "merge_duplicate",
+    "subtype": "mid_overlap",
+    "mem_a": "摄影入门先练好构图和光线比换器材强",
+    "mem_b": "学摄影入门先把构图和光线练好最重要",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.3913
+  },
+  {
+    "pair_id": "P-MID-23",
+    "label": "merge_duplicate",
+    "subtype": "mid_overlap",
+    "mem_a": "每天午休二十分钟下午干活精神会好很多",
+    "mem_b": "中午午休二十分钟，一下午精神都好很多",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.375
+  },
+  {
+    "pair_id": "P-MID-24",
+    "label": "merge_duplicate",
+    "subtype": "mid_overlap",
+    "mem_a": "朋友聚餐经常选那家川菜馆口味正宗",
+    "mem_b": "和朋友聚餐老去那家川菜馆，味道很正宗",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.3478
+  },
+  {
+    "pair_id": "P-MID-25",
+    "label": "merge_duplicate",
+    "subtype": "mid_overlap",
+    "mem_a": "剪视频渲染太慢打算把内存升级一下",
+    "mem_b": "剪视频渲染有点慢，考虑把内存升级一下",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.4762
+  },
+  {
+    "pair_id": "P-MID-26",
+    "label": "merge_duplicate",
+    "subtype": "mid_overlap",
+    "mem_a": "下雨天坐在咖啡馆窗边发呆特别解压",
+    "mem_b": "下雨天坐在咖啡馆窗边看看雨很解压",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.5
+  },
+  {
+    "pair_id": "P-MID-27",
+    "label": "merge_duplicate",
+    "subtype": "mid_overlap",
+    "mem_a": "习惯把常用工具放在桌面的固定位置",
+    "mem_b": "我都会把常用工具固定放在桌面同一个位置",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.375
+  },
+  {
+    "pair_id": "P-MID-28",
+    "label": "merge_duplicate",
+    "subtype": "mid_overlap",
+    "mem_a": "今年打算利用年假去一趟西北看星空",
+    "mem_b": "准备今年用年假去西北看一次星空",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.3182
+  },
+  {
+    "pair_id": "P-MID-29",
+    "label": "merge_duplicate",
+    "subtype": "mid_overlap",
+    "mem_a": "给手机贴了磨砂膜打游戏手感更顺滑",
+    "mem_b": "手机换了磨砂膜以后打游戏确实顺滑",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.3043
+  },
+  {
+    "pair_id": "P-MID-30",
+    "label": "merge_duplicate",
+    "subtype": "mid_overlap",
+    "mem_a": "读书时喜欢在书页空白处写几句批注",
+    "mem_b": "我读书时爱在书页空白处记几句批注",
+    "expected_action": "merge_duplicate",
+    "jaccard_2gram": 0.5
+  },
+  {
+    "pair_id": "P-CNF-01",
+    "label": "conflict_supersede",
+    "subtype": "polarity_flip",
+    "mem_a": "早起必须喝一杯冰美式才能醒神",
+    "mem_b": "胃反酸早就戒掉冰美式改喝热大麦茶了",
+    "expected_action": "conflict_supersede",
+    "jaccard_2gram": 0.0741
+  },
+  {
+    "pair_id": "P-CNF-02",
+    "label": "conflict_supersede",
+    "subtype": "polarity_flip",
+    "mem_a": "阳台上种的薄荷长得可旺了",
+    "mem_b": "阳台上种的薄荷昨晚冻枯死全倒掉了",
+    "expected_action": "conflict_supersede",
+    "jaccard_2gram": 0.3
+  },
+  {
+    "pair_id": "P-CNF-03",
+    "label": "conflict_supersede",
+    "subtype": "polarity_flip",
+    "mem_a": "目前在南山科技园做前端开发",
+    "mem_b": "已经离开南山去张江做全栈开发了",
+    "expected_action": "conflict_supersede",
+    "jaccard_2gram": 0.0833
+  },
+  {
+    "pair_id": "P-CNF-04",
+    "label": "conflict_supersede",
+    "subtype": "polarity_flip",
+    "mem_a": "每天晚上十一点前一定会准时睡觉",
+    "mem_b": "最近赶项目天天熬夜到凌晨两点才睡",
+    "expected_action": "conflict_supersede",
+    "jaccard_2gram": 0.0
+  },
+  {
+    "pair_id": "P-CNF-05",
+    "label": "conflict_supersede",
+    "subtype": "polarity_flip",
+    "mem_a": "我一直非常喜欢吃香菜每碗面都要加",
+    "mem_b": "现在完全不吃香菜了一闻到味道就反胃",
+    "expected_action": "conflict_supersede",
+    "jaccard_2gram": 0.069
+  },
+  {
+    "pair_id": "P-CNF-06",
+    "label": "conflict_supersede",
+    "subtype": "polarity_flip",
+    "mem_a": "这学期打算选修深度学习作为主方向",
+    "mem_b": "这学期已经放弃深度学习转投数据库系统了",
+    "expected_action": "conflict_supersede",
+    "jaccard_2gram": 0.1786
+  },
+  {
+    "pair_id": "P-CNF-07",
+    "label": "conflict_supersede",
+    "subtype": "polarity_flip",
+    "mem_a": "周末总是雷打不动去健身房举铁",
+    "mem_b": "办的健身房卡已经退掉现在只在家拉伸",
+    "expected_action": "conflict_supersede",
+    "jaccard_2gram": 0.0741
+  },
+  {
+    "pair_id": "P-CNF-08",
+    "label": "conflict_supersede",
+    "subtype": "polarity_flip",
+    "mem_a": "最近每天坚持记录手写纸质日记",
+    "mem_b": "已经不再写纸质日记改为手机语音备忘录",
+    "expected_action": "conflict_supersede",
+    "jaccard_2gram": 0.1538
+  },
+  {
+    "pair_id": "P-CNF-09",
+    "label": "conflict_supersede",
+    "subtype": "polarity_flip",
+    "mem_a": "平时出门首选骑共享单车低碳又省钱",
+    "mem_b": "下雨滑倒后不再骑共享单车改为坐地铁",
+    "expected_action": "conflict_supersede",
+    "jaccard_2gram": 0.1481
+  },
+  {
+    "pair_id": "P-CNF-10",
+    "label": "conflict_supersede",
+    "subtype": "polarity_flip",
+    "mem_a": "家里养了两只英短猫咪非常粘人",
+    "mem_b": "工作调动把两只英短猫咪送给父母寄养了",
+    "expected_action": "conflict_supersede",
+    "jaccard_2gram": 0.25
+  },
+  {
+    "pair_id": "P-CNF-11",
+    "label": "conflict_supersede",
+    "subtype": "polarity_flip",
+    "mem_a": "目前使用的主力机是旧款安卓手机",
+    "mem_b": "昨天刚把主力机换成新款折叠屏手机了",
+    "expected_action": "conflict_supersede",
+    "jaccard_2gram": 0.1111
+  },
+  {
+    "pair_id": "P-CNF-12",
+    "label": "conflict_supersede",
+    "subtype": "polarity_flip",
+    "mem_a": "晚餐尽量不吃主食只啃水煮菜",
+    "mem_b": "低血糖晕倒后晚餐恢复正常吃主食了",
+    "expected_action": "conflict_supersede",
+    "jaccard_2gram": 0.125
+  },
+  {
+    "pair_id": "P-CNF-13",
+    "label": "conflict_supersede",
+    "subtype": "polarity_flip",
+    "mem_a": "这个月预算控制在三千元以内",
+    "mem_b": "临时修电脑这个月预算已经超支到五千元",
+    "expected_action": "conflict_supersede",
+    "jaccard_2gram": 0.2083
+  },
+  {
+    "pair_id": "P-CNF-14",
+    "label": "conflict_supersede",
+    "subtype": "polarity_flip",
+    "mem_a": "习惯用深色模式写文档保护眼睛",
+    "mem_b": "换了新显示器后不再用深色模式改为浅色模式",
+    "expected_action": "conflict_supersede",
+    "jaccard_2gram": 0.1538
+  },
+  {
+    "pair_id": "P-CNF-15",
+    "label": "conflict_supersede",
+    "subtype": "polarity_flip",
+    "mem_a": "每周都会去城东那家游泳馆打卡",
+    "mem_b": "城东那家游泳馆永久停业再也不去了",
+    "expected_action": "conflict_supersede",
+    "jaccard_2gram": 0.2727
+  },
+  {
+    "pair_id": "P-CNF-16",
+    "label": "conflict_supersede",
+    "subtype": "polarity_flip",
+    "mem_a": "对辣味完全接受不了稍微辣点就呛",
+    "mem_b": "待了一年四川现在无辣不欢非常能吃辣",
+    "expected_action": "conflict_supersede",
+    "jaccard_2gram": 0.0
+  },
+  {
+    "pair_id": "P-CNF-17",
+    "label": "conflict_supersede",
+    "subtype": "polarity_flip",
+    "mem_a": "会议定在每周二上午十点准时召开",
+    "mem_b": "会议已经改期到每周四下午三点召开",
+    "expected_action": "conflict_supersede",
+    "jaccard_2gram": 0.1154
+  },
+  {
+    "pair_id": "P-CNF-18",
+    "label": "conflict_supersede",
+    "subtype": "polarity_flip",
+    "mem_a": "准备把旧自行车挂在二手平台卖掉",
+    "mem_b": "决定不卖旧自行车了留着周末骑行用",
+    "expected_action": "conflict_supersede",
+    "jaccard_2gram": 0.1154
+  },
+  {
+    "pair_id": "P-CNF-19",
+    "label": "conflict_supersede",
+    "subtype": "polarity_flip",
+    "mem_a": "最近非常偏爱听摇滚乐提振情绪",
+    "mem_b": "最近不再听摇滚乐改听舒缓的古典钢琴曲",
+    "expected_action": "conflict_supersede",
+    "jaccard_2gram": 0.1538
+  },
+  {
+    "pair_id": "P-CNF-20",
+    "label": "conflict_supersede",
+    "subtype": "polarity_flip",
+    "mem_a": "已经开通了某视频平台的年度自动续费",
+    "mem_b": "刚取消了某视频平台的年度自动续费",
+    "expected_action": "conflict_supersede",
+    "jaccard_2gram": 0.6316
+  },
+  {
+    "pair_id": "P-CNF-21",
+    "label": "conflict_supersede",
+    "subtype": "polarity_flip",
+    "mem_a": "公司规定目前可以每周居家办公两天",
+    "mem_b": "公司通知取消居家办公改为全员五天到岗",
+    "expected_action": "conflict_supersede",
+    "jaccard_2gram": 0.1429
+  },
+  {
+    "pair_id": "P-CNF-22",
+    "label": "conflict_supersede",
+    "subtype": "polarity_flip",
+    "mem_a": "一直坚持早睡早起六点准时出门晨跑",
+    "mem_b": "脚踝扭伤后暂停晨跑改为早上七点起床静坐",
+    "expected_action": "conflict_supersede",
+    "jaccard_2gram": 0.0312
+  },
+  {
+    "pair_id": "P-CNF-23",
+    "label": "conflict_supersede",
+    "subtype": "polarity_flip",
+    "mem_a": "平时写笔记主要用云端同步软件",
+    "mem_b": "出于隐私考虑弃用云端同步软件改为本地文件",
+    "expected_action": "conflict_supersede",
+    "jaccard_2gram": 0.2308
+  },
+  {
+    "pair_id": "P-CNF-24",
+    "label": "conflict_supersede",
+    "subtype": "polarity_flip",
+    "mem_a": "喜欢喝全糖珍珠奶茶感觉特别治愈",
+    "mem_b": "体检后戒掉全糖奶茶只喝无糖纯茶了",
+    "expected_action": "conflict_supersede",
+    "jaccard_2gram": 0.0741
+  },
+  {
+    "pair_id": "P-CNF-25",
+    "label": "conflict_supersede",
+    "subtype": "polarity_flip",
+    "mem_a": "计划暑假和室友一起自驾去海南",
+    "mem_b": "计划取消了暑假不去海南改在家实习",
+    "expected_action": "conflict_supersede",
+    "jaccard_2gram": 0.1667
+  },
+  {
+    "pair_id": "P-CNF-26",
+    "label": "conflict_supersede",
+    "subtype": "polarity_flip",
+    "mem_a": "阳台那盆仙人掌一直放在室内背阴处",
+    "mem_b": "仙人掌徒长后已经搬到阳台向阳处晒太阳",
+    "expected_action": "conflict_supersede",
+    "jaccard_2gram": 0.1034
+  },
+  {
+    "pair_id": "P-CNF-27",
+    "label": "conflict_supersede",
+    "subtype": "polarity_flip",
+    "mem_a": "今年没有打算报考任何职业资格证书",
+    "mem_b": "临时改变主意今年决定报考一项资格证书",
+    "expected_action": "conflict_supersede",
+    "jaccard_2gram": 0.1852
+  },
+  {
+    "pair_id": "P-CNF-28",
+    "label": "conflict_supersede",
+    "subtype": "polarity_flip",
+    "mem_a": "以前很讨厌喝黑咖啡觉得太苦了",
+    "mem_b": "现在每天都爱喝无糖黑咖啡觉得很香",
+    "expected_action": "conflict_supersede",
+    "jaccard_2gram": 0.1667
+  },
+  {
+    "pair_id": "P-CNF-29",
+    "label": "conflict_supersede",
+    "subtype": "polarity_flip",
+    "mem_a": "一直留着齐肩长发觉得比较温柔",
+    "mem_b": "上周刚剪成利落短发再也不用吹很久了",
+    "expected_action": "conflict_supersede",
+    "jaccard_2gram": 0.0
+  },
+  {
+    "pair_id": "P-CNF-30",
+    "label": "conflict_supersede",
+    "subtype": "polarity_flip",
+    "mem_a": "把重要资料全部存放在移动硬盘里",
+    "mem_b": "移动硬盘坏道后改存到双备份网络存储里",
+    "expected_action": "conflict_supersede",
+    "jaccard_2gram": 0.1071
+  },
+  {
+    "pair_id": "P-DST-01",
+    "label": "distinct_keep_both",
+    "subtype": "same_topic_distinct",
+    "mem_a": "昨天看完了《俗世奇人》第30章",
+    "mem_b": "今天开始读《小王子》第1章",
+    "expected_action": "distinct_keep_both",
+    "jaccard_2gram": 0.0
+  },
+  {
+    "pair_id": "P-DST-02",
+    "label": "distinct_keep_both",
+    "subtype": "same_topic_distinct",
+    "mem_a": "上周五在城南吃了顿广式早茶",
+    "mem_b": "这周日约了朋友去城北吃云南菜",
+    "expected_action": "distinct_keep_both",
+    "jaccard_2gram": 0.0
+  },
+  {
+    "pair_id": "P-DST-03",
+    "label": "distinct_keep_both",
+    "subtype": "same_topic_distinct",
+    "mem_a": "买了一本蓝色封面的方格笔记本",
+    "mem_b": "桌子上放着一支红色的中性签字笔",
+    "expected_action": "distinct_keep_both",
+    "jaccard_2gram": 0.0
+  },
+  {
+    "pair_id": "P-DST-04",
+    "label": "distinct_keep_both",
+    "subtype": "same_topic_distinct",
+    "mem_a": "春天想去杭州西湖边看桃花",
+    "mem_b": "秋天打算去北京香山看漫山红叶",
+    "expected_action": "distinct_keep_both",
+    "jaccard_2gram": 0.0
+  },
+  {
+    "pair_id": "P-DST-05",
+    "label": "distinct_keep_both",
+    "subtype": "same_topic_distinct",
+    "mem_a": "家里客厅安装了一盏暖黄色吸顶灯",
+    "mem_b": "卧室床头摆放了一台白色小夜灯",
+    "expected_action": "distinct_keep_both",
+    "jaccard_2gram": 0.0385
+  },
+  {
+    "pair_id": "P-DST-06",
+    "label": "distinct_keep_both",
+    "subtype": "same_topic_distinct",
+    "mem_a": "周一上午整理完了第三季度的报销单",
+    "mem_b": "周三下午撰写了第四季度的项目计划",
+    "expected_action": "distinct_keep_both",
+    "jaccard_2gram": 0.1111
+  },
+  {
+    "pair_id": "P-DST-07",
+    "label": "distinct_keep_both",
+    "subtype": "same_topic_distinct",
+    "mem_a": "学习Python时重点练了字典推导式",
+    "mem_b": "复习SQL时主要刷了多表连接查询",
+    "expected_action": "distinct_keep_both",
+    "jaccard_2gram": 0.0
+  },
+  {
+    "pair_id": "P-DST-08",
+    "label": "distinct_keep_both",
+    "subtype": "same_topic_distinct",
+    "mem_a": "早餐吃了两个肉包子和一碗小米粥",
+    "mem_b": "午餐点了一份番茄牛腩饭和一杯豆浆",
+    "expected_action": "distinct_keep_both",
+    "jaccard_2gram": 0.0357
+  },
+  {
+    "pair_id": "P-DST-09",
+    "label": "distinct_keep_both",
+    "subtype": "same_topic_distinct",
+    "mem_a": "手机里装了一个用来背英语的词典应用",
+    "mem_b": "平板上装了一个用来画思维导图的应用",
+    "expected_action": "distinct_keep_both",
+    "jaccard_2gram": 0.2308
+  },
+  {
+    "pair_id": "P-DST-10",
+    "label": "distinct_keep_both",
+    "subtype": "same_topic_distinct",
+    "mem_a": "去年夏天去青岛海边拍了日出照片",
+    "mem_b": "前年冬天在哈尔滨冰雪大世界拍了雪景",
+    "expected_action": "distinct_keep_both",
+    "jaccard_2gram": 0.0345
+  },
+  {
+    "pair_id": "P-DST-11",
+    "label": "distinct_keep_both",
+    "subtype": "same_topic_distinct",
+    "mem_a": "书架第一层摆满了线性代数教材",
+    "mem_b": "书架第三层整齐放着几本推理小说",
+    "expected_action": "distinct_keep_both",
+    "jaccard_2gram": 0.08
+  },
+  {
+    "pair_id": "P-DST-12",
+    "label": "distinct_keep_both",
+    "subtype": "same_topic_distinct",
+    "mem_a": "给客厅的龟背竹每周浇一次透水",
+    "mem_b": "给窗台的多肉植物每半月喷一次水雾",
+    "expected_action": "distinct_keep_both",
+    "jaccard_2gram": 0.037
+  },
+  {
+    "pair_id": "P-DST-13",
+    "label": "distinct_keep_both",
+    "subtype": "same_topic_distinct",
+    "mem_a": "在东门地铁站旁边办了一张理发卡",
+    "mem_b": "在西门商业街新开了一家面包烘焙店",
+    "expected_action": "distinct_keep_both",
+    "jaccard_2gram": 0.0357
+  },
+  {
+    "pair_id": "P-DST-14",
+    "label": "distinct_keep_both",
+    "subtype": "same_topic_distinct",
+    "mem_a": "耳机盒放在通勤背包的外侧拉链袋",
+    "mem_b": "钥匙串挂在玄关进门处的木质挂钩上",
+    "expected_action": "distinct_keep_both",
+    "jaccard_2gram": 0.0
+  },
+  {
+    "pair_id": "P-DST-15",
+    "label": "distinct_keep_both",
+    "subtype": "same_topic_distinct",
+    "mem_a": "下午两点要和设计组讨论界面配色",
+    "mem_b": "下午四点要和测试组核对回归用例",
+    "expected_action": "distinct_keep_both",
+    "jaccard_2gram": 0.12
+  },
+  {
+    "pair_id": "P-DST-16",
+    "label": "distinct_keep_both",
+    "subtype": "same_topic_distinct",
+    "mem_a": "喜欢周末在家拼一千片的风景拼图",
+    "mem_b": "晚饭后喜欢和家人下两盘五子棋",
+    "expected_action": "distinct_keep_both",
+    "jaccard_2gram": 0.0385
+  },
+  {
+    "pair_id": "P-DST-17",
+    "label": "distinct_keep_both",
+    "subtype": "same_topic_distinct",
+    "mem_a": "买了一双适合雨天穿的黑色防滑靴",
+    "mem_b": "备了一件轻薄透气的灰色防晒衣",
+    "expected_action": "distinct_keep_both",
+    "jaccard_2gram": 0.08
+  },
+  {
+    "pair_id": "P-DST-18",
+    "label": "distinct_keep_both",
+    "subtype": "same_topic_distinct",
+    "mem_a": "给新项目初始化了代码仓库主分支",
+    "mem_b": "给测试环境配置了只读数据库账号",
+    "expected_action": "distinct_keep_both",
+    "jaccard_2gram": 0.0
+  },
+  {
+    "pair_id": "P-DST-19",
+    "label": "distinct_keep_both",
+    "subtype": "same_topic_distinct",
+    "mem_a": "记录了奶奶教的红烧肉炖煮时间",
+    "mem_b": "收藏了一篇清蒸鲈鱼去腥的小窍门",
+    "expected_action": "distinct_keep_both",
+    "jaccard_2gram": 0.0
+  },
+  {
+    "pair_id": "P-DST-20",
+    "label": "distinct_keep_both",
+    "subtype": "same_topic_distinct",
+    "mem_a": "关注了一位讲解天文观测的科普博主",
+    "mem_b": "订阅了一份每周推送的排版设计周刊",
+    "expected_action": "distinct_keep_both",
+    "jaccard_2gram": 0.0345
+  },
+  {
+    "pair_id": "P-DST-21",
+    "label": "distinct_keep_both",
+    "subtype": "same_topic_distinct",
+    "mem_a": "周五晚上在电影院看了一部动画片",
+    "mem_b": "周六晚上在剧场看了一场脱口秀演出",
+    "expected_action": "distinct_keep_both",
+    "jaccard_2gram": 0.16
+  },
+  {
+    "pair_id": "P-DST-22",
+    "label": "distinct_keep_both",
+    "subtype": "same_topic_distinct",
+    "mem_a": "把去年的旅行照片按月份建好了文件夹",
+    "mem_b": "把今年的账单截图按类别导出了表格",
+    "expected_action": "distinct_keep_both",
+    "jaccard_2gram": 0.0333
+  },
+  {
+    "pair_id": "P-DST-23",
+    "label": "distinct_keep_both",
+    "subtype": "same_topic_distinct",
+    "mem_a": "阳台上新买了一把可折叠的帆布躺椅",
+    "mem_b": "书房里添置了一个可调节的铝合金支架",
+    "expected_action": "distinct_keep_both",
+    "jaccard_2gram": 0.0333
+  },
+  {
+    "pair_id": "P-DST-24",
+    "label": "distinct_keep_both",
+    "subtype": "same_topic_distinct",
+    "mem_a": "早上坐三号线地铁去市中心办事",
+    "mem_b": "晚上搭十号线地铁回家顺路买菜",
+    "expected_action": "distinct_keep_both",
+    "jaccard_2gram": 0.1304
+  },
+  {
+    "pair_id": "P-DST-25",
+    "label": "distinct_keep_both",
+    "subtype": "same_topic_distinct",
+    "mem_a": "学会了用微波炉五分钟蒸一碗鸡蛋羹",
+    "mem_b": "学会了用电饭煲预约煮一锅紫米燕麦粥",
+    "expected_action": "distinct_keep_both",
+    "jaccard_2gram": 0.1071
+  },
+  {
+    "pair_id": "P-DST-26",
+    "label": "distinct_keep_both",
+    "subtype": "same_topic_distinct",
+    "mem_a": "下载了一套适合慢跑听的电子音乐歌单",
+    "mem_b": "保存了一段用来练习呼吸放松的白噪音",
+    "expected_action": "distinct_keep_both",
+    "jaccard_2gram": 0.0323
+  },
+  {
+    "pair_id": "P-DST-27",
+    "label": "distinct_keep_both",
+    "subtype": "same_topic_distinct",
+    "mem_a": "在日记里写下了上个月读完的三本书",
+    "mem_b": "在便签上列出了下个月要修的家电清单",
+    "expected_action": "distinct_keep_both",
+    "jaccard_2gram": 0.0333
+  },
+  {
+    "pair_id": "P-DST-28",
+    "label": "distinct_keep_both",
+    "subtype": "same_topic_distinct",
+    "mem_a": "给旧相机配了一块备用的锂电池",
+    "mem_b": "给笔记本电脑买了一个便携折叠支架",
+    "expected_action": "distinct_keep_both",
+    "jaccard_2gram": 0.037
+  },
+  {
+    "pair_id": "P-DST-29",
+    "label": "distinct_keep_both",
+    "subtype": "same_topic_distinct",
+    "mem_a": "同学送了一盒来自云南的玫瑰鲜花饼",
+    "mem_b": "同事分享了一袋刚烤好的原味杏仁",
+    "expected_action": "distinct_keep_both",
+    "jaccard_2gram": 0.0357
+  },
+  {
+    "pair_id": "P-DST-30",
+    "label": "distinct_keep_both",
+    "subtype": "same_topic_distinct",
+    "mem_a": "计划周末把厨房抽油烟机滤网刷洗一遍",
+    "mem_b": "打算月底把空调进风口防尘网拆下来冲",
+    "expected_action": "distinct_keep_both",
+    "jaccard_2gram": 0.0
+  }
+]

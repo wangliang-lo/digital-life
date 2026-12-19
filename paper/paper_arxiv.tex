@@ -1,0 +1,167 @@
+\documentclass[10pt,twocolumn]{article}
+
+\usepackage[margin=0.8in]{geometry}
+\usepackage{times}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{hyperref}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage[numbers,sort&compress]{natbib}
+
+\hypersetup{colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black}
+\setlist{nosep,leftmargin=1.4em}
+
+\title{\textbf{Beyond RAG-Lobotomy: In-the-Wild Failure Analysis, Zero-API Biomimetic Memory Hygiene, and Longitudinal Evaluation for Personal Companion Agents}}
+
+\author{Anonymous Workshop Submission\\\small Preprint Draft --- Commits \texttt{82f90a9} / \texttt{3f2797e} (364 CI Tests Passing)}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Long-term memory frameworks for LLM agents are predominantly evaluated on synthetic multi-session QA benchmarks (e.g., LoCoMo, LongMemEval), rewarding exhaustive fact extraction and aggressive Top-$K$ retrieval. Deployed in a continuous personal companion setting, this paradigm suffers from three structural failures: (1)~severe overfitting to clean synthetic dialogues, (2)~prohibitive write-path LLM bills and KV prefix-cache invalidation, and (3)~\emph{RAG-Lobotomy}---where injecting raw retrieved facts every turn destroys persona voice, induces sycophantic capitulation under gaslighting, and causes repetitive self-echoing. We present a pluggable, zero-cloud-API-write biomimetic memory engine and an in-the-wild failure analysis grounded in 53 continuous days of real Chinese human--agent interaction (1,865 pure human turns; 1,352 naturally differentiated four-state memory items). Crucially, we report the unvarnished real-world failures our system hit before hardening: a rule-based extractor scoring 100\% on a 50-question self-authored suite collapsed to 4.55\% precision (2/44) in the wild; short-entity grounding leaked 7/7 times; and a 30-day continuous cold-path replay uncovered 14 state-machine landmines, including soft-forgotten memories resurrecting through dream edges on 23/23 nights and 85.7\% false opinion-drift pairings. After targeted P0/P1 fixes, all five pollution and resurrection failure classes drop to 0, nocturnal consolidation accelerates $7.9\times$ ($340.85\,\text{ms} \rightarrow 43.17\,\text{ms}$), and static-prefix KV cache longest common prefix expands from 200 to 2,294 characters. Cross-architecture experiments on OpenFish's native \texttt{mem\_item} schema further show statistically significant gains on low-overlap colloquial Chinese queries (FTS5 R@1 $= 0.16$ vs.\ Hybrid $0.35$, exact McNemar $p = 3.81 \times 10^{-6}$, zero regressions), while an ablation (dense-only R@1 $= 0.56$) exposes why fixed linear fusion degrades low-overlap queries and motivates lexical-coverage-adaptive RRF. Scaling experiments from 1k to 30k items pinpoint a $1\text{k} \rightarrow 5\text{k}$ inflection point, achieving $6.18\times$ single-write speedup and $23.8\times$ RAM reduction at 30k with 1.00 duplicate recall. Finally, we specify an anti-strawman 4-arm 53-day longitudinal timeline replay protocol with explicit \textsc{[TBD]} slots reserved for upcoming API execution.
+\end{abstract}
+
+\section{Introduction}
+Personal companion agents---long-lived digital entities interacting with a human across messaging channels over weeks and months---expose a fundamental mismatch between current agent memory research and lived conversational reality. Mainstream memory layers treat companionship as a retrieval-augmented QA problem: extract every user statement into a vector or graph store via an LLM call on every turn, then retrieve Top-$K$ facts into the prompt on the next turn.
+
+Across 53 continuous days of real-world deployment (2026-10-28 to 2026-12-19), we identify \textbf{three blind spots} of this paradigm:
+\begin{enumerate}
+  \item \textbf{Synthetic Benchmark Overfitting}: Benchmarks such as LoCoMo~\citep{maharana2024locomo} and LongMemEval~\citep{wu2025longmemeval} rely on clean, syntactically complete synthetic dialogues. In real colloquial Chinese chat---filled with ellipsis, irony, 1--2 character entity names, and multi-bubble fragments---extractors and guards passing 100\% of author-written tests fail catastrophically in production.
+  \item \textbf{Write-Path Cost \& KV Prefix-Cache Thrashing}: Invoking a cloud LLM on every write turn multiplies API bills in high-frequency daily chat. Splicing dynamic memory blocks into the middle of the system prompt breaks provider KV prefix caching, keeping hit rates stuck at 1\%--10\%.
+  \item \textbf{RAG-Lobotomy}: Stuffing Top-$K$ retrieved facts into every turn turns a companion into a database-reciting assistant---over-cueing old facts, instantly resetting emotional friction when topics shift, repeating canned state lines, and capitulating under gaslighting.
+\end{enumerate}
+
+\noindent\textbf{Contributions.} (1)~A pluggable, zero-cloud-API-write biomimetic memory engine (single-file SQLite, $<5\,\text{ms}$ hot-path orchestration, $\le 450$-char dynamic tail budget, static-prefix KV cache protection); (2)~an unvarnished in-the-wild failure analysis across 1,865 real human turns and a 30-day cold-path replay documenting 14 state-machine landmines and their verified fixes; (3)~reproducible cross-architecture benchmarks on OpenFish's native \texttt{mem\_item} schema ($n=100$ low-overlap queries and full $1\text{k}\rightarrow 30\text{k}$ scaling), including a negative ablation motivating coverage-adaptive RRF; and (4)~an anti-strawman 4-arm 53-day timeline replay protocol.
+
+\section{Related Work}
+\paragraph{Agent Architectures \& Generative Companions.} Generative Agents~\citep{park2023generative} pioneered reflection-augmented memory streams for simulated towns; CoALA~\citep{sumers2024coala} formalized modular working, episodic, semantic, and procedural agent memory; Humanoid Agents~\citep{wang2023humanoid} added basic physiological and emotional states; and Project Sid~\citep{altera2024project_sid} scaled multi-agent social simulations toward large virtual civilizations. However, unconstrained LLM-per-step loops remain expensive for single-user daily companionship.
+
+\paragraph{Production Memory Layers.} Mem0~\citep{chhikara2025mem0} combines vector storage (and managed graph memory on Platform) with LLM-driven write-path fact extraction, compressing turns into third-person facts by default. Zep/Graphiti~\citep{rasmussen2025zep} introduces a bi-temporal knowledge graph ($t_{\text{valid}}/t_{\text{invalid}}$, $t_{\text{created}}/t_{\text{expired}}$) over Neo4j or FalkorDB with LLM entity/edge extraction. A-MEM~\citep{xu2025amem} applies Zettelkasten-style dynamic note linking and historical memory evolution via per-write LLM calls. Letta/MemGPT~\citep{packer2023memgpt} exposes Core, Recall, and Archival memory through explicit LLM tool calls. All four incur write-path LLM overhead and omit companion-specific memory hygiene (self-echo cooldown, soft-forget non-resurrection, anti-gaslighting verbatim stance ledgers).
+
+\paragraph{Low-Cost Biomimetic Memory \& Trajectory Evaluation.} AGA~\citep{yu2024aga} compresses $\sim$2,000 tokens of retrieved dialogue events to $\sim$100 tokens via Social Memory, reducing cost to 58.6\% of baseline (Social Memory alone) and 31.1\% (full AGA). Lyfe Agents~\citep{kaiya2023lyfe} introduces asynchronous self-monitoring and Summarize-and-Forget for $10$--$100\times$ cost reduction. MemoryBank~\citep{zhong2024memorybank} applies the Ebbinghaus forgetting curve to long-term companion memory. CharacterBox~\citep{wang2025characterbox} motivates multi-turn behavioral trajectories over single-turn QA snapshots.
+
+\paragraph{Retrieval Fusion \& Judge Audits.} Hybrid lexical--dense retrieval commonly combines BM25~\citep{robertson2009bm25} and dense cosine similarity via Reciprocal Rank Fusion (RRF)~\citep{cormack2009rrf}. Meanwhile, recent audits expose severe fragility in LLM-as-a-Judge evaluation on LoCoMo: \citet{jha2026locomo_audit} find that a generous LoCoMo judge prompt accepts \textbf{63\%} of deliberately vague, on-topic wrong answers (with judge choice shifting scores up to 7.2 points and answer prompts up to 9.3 points), and \citet{cherepanov2026judges} show across 47,253 re-graded answers that judge prompt wording explains \textbf{91\%} of LoCoMo variance versus 1\% for the judge model. Our evaluation therefore pairs deterministic assertions with exact McNemar tests~\citep{mcnemar1947note}, Holm--Bonferroni correction~\citep{holm1979simple}, and Cohen's $\kappa$~\citep{cohen1960kappa} human-agreement gates.
+
+\section{Architecture: Pluggable Zero-API Biomimetic Memory}
+We decouple memory into a \textbf{deterministic $<5\,\text{ms}$ hot path} (0 cloud API calls on write and read) and an \textbf{offline nocturnal cold path} (local Ollama, 0 marginal API cost):
+\begin{enumerate}
+  \item \textbf{Static-Prefix KV Cache Layout}: System prompt blocks are partitioned into a day-stable \emph{Static Prefix} (persona core, colloquial style rules, memory constitution) and a \emph{Dynamic Tail} ($\le 450$ Chinese characters, ordered from slowest- to fastest-changing: speaker impression card $\rightarrow$ numberless emotional residue $\rightarrow$ bi-temporal facts $\rightarrow$ verbatim stance anchor $\rightarrow$ current turn). Restructuring expanded prompt Longest Common Prefix (LCP) from \textbf{200 to 2,294 characters}.
+  \item \textbf{Single-File SQLite Bi-Temporal Ledger \& 3-Tier Decay}: Eliminating external graph/vector servers, all 1,352 active memories reside in SQLite across four lifecycle states (\texttt{detail} 630, \texttt{summary} 272, \texttt{ghost} 393, \texttt{suppressed} 57) with Ebbinghaus salience decay and explicit \texttt{superseded\_by} edges.
+  \item \textbf{Verbatim Stance \& Non-Numeric Ledgers}: \texttt{her\_opinions.jsonl} (120 entries) preserves verbatim first-person stances against gaslighting; \texttt{relationship\_ledger.json} replaces scalar affection counters with concrete shared commitments.
+  \item \textbf{Memory Hygiene Guardrails}: Strict \texttt{is\_grounded()} guarding 1--2 char Chinese entities; 6-hour catchphrase/state cooldown; source isolation (\texttt{user}, \texttt{her\_reply}, \texttt{system\_state}, \texttt{local\_diary}); monotonic soft-forget isolation across hot and cold paths; and a 0-API \texttt{attention\_gate} routing low-information turns to \texttt{[SKIP]} or minimal budgets.
+  \item \textbf{Pluggable Engine Boundary}: Exposed via a 5-method Core SDK (\texttt{ingest}, \texttt{assemble\_tail}, \texttt{gate}, \texttt{soft\_forget}, \texttt{consolidate\_offline}), with thin adapters for LangGraph \texttt{BaseStore}, an OpenAI-Compatible Memory Proxy, and an MCP Server.
+\end{enumerate}
+In a 200-turn stress test with all 11 modules active, median orchestration latency is $\text{P50} = 4.01\,\text{ms}$ ($\text{P99} = 6.55\,\text{ms}$) with 0 budget overflows, 0 guest privacy leaks, and 0 blank-turn mis-injections. At 30k items, hybrid retrieval drops from $1,249.14\,\text{ms}$ to $45.24\,\text{ms}$ ($27.6\times$ speedup; FTS5 candidate prefilter $0.85\,\text{ms}$).
+
+\section{In-the-Wild Failure Analysis \& 30-Day Cold-Path Stress Test}
+We audit our engine against \textbf{1,865 pure human turns} (filtered from 5,183 raw \texttt{traces} over 53 days) and a \textbf{30-day continuous cold-path replay}. Table~\ref{tab:audit} summarizes all major failures uncovered in the wild and their verified post-fix state (commits \texttt{82f90a9}/\texttt{3f2797e}, 364 CI tests passing in 23s Ubuntu CI).
+
+\begin{table*}[t]
+\centering
+\small
+\caption{In-the-wild audit (1,865 real human turns) and 30-day continuous cold-path replay: pre-fix failures vs.\ verified post-fix measurements (commits \texttt{82f90a9}/\texttt{3f2797e}).}
+\label{tab:audit}
+\begin{tabular}{p{3.6cm}p{4.3cm}p{3.8cm}p{4.1cm}}
+\toprule
+\textbf{Failure Class} & \textbf{Pre-Fix Measurement} & \textbf{Root Cause} & \textbf{Post-Fix Verified} \\
+\midrule
+Rule bi-temporal extractor precision & 4.55\% (2/44; raw 3.57\%) on 1,865 turns (100\% on 50 self-authored tests) & Overbroad regexes misfiring on Chinese irony, ellipsis, quotes & \textbf{100.0\% (2/2, 0 FP)} via modality + cross-speaker gate (tiered cascade required) \\
+1--2 char Chinese \texttt{is\_grounded()} leak & 7/7 (100\% leak) & Substring collision on common 1--2 char words & \textbf{0/7 (0\% leak)} \\
+Production \texttt{persona\_lint} alert FP & 80\% FP on 100 real replies (\texttt{FAIL}=4, 3 FP) & Unstripped \texttt{[THOUGHT]} / \texttt{|||} markup \& loose thresholds & \textbf{\texttt{FAIL}=1} (genuine \texttt{THOUGHT:} leak); 500-reply / 822-bubble: P50=10.0, P90=17.0, P99=28.8 chars; PASS 95.8\% \\
+Soft-forget resurrection (dreams \& edges) & \textbf{23/23 nights} via dreams + association edge \texttt{id=103} & Cold-path dream sampler \& graph edges skipped \texttt{suppressed} filter & \textbf{0 resurrections} in 30-day replay \\
+Demoted old book overtaking new book & Demoted rows outranked fresh memories & \texttt{\_degrade\_row} updated \texttt{last\_accessed}; \texttt{\_reinforce} dead code & \textbf{0 inversions}; \texttt{\_reinforce} active \& tested \\
+Guest / foreign / self-reply pollution & Cross-speaker \& self-echo leakage observed & Missing strict \texttt{speaker\_id} \& \texttt{source} isolation & \textbf{0} guest, \textbf{0} foreign, \textbf{0} self-reply pollution \\
+Opinion drift false pairings & \textbf{85.7\%} false pairings & Shallow lexical overlap paired unrelated quotes & \textbf{0} false drift in 30-day replay \\
+Hippocampus latency drift & $91\times$ drift; 551-item median $340.85\,\text{ms}$ & Unindexed pairwise scans in nocturnal loop & \textbf{$43.17\,\text{ms}$} (\textbf{$7.9\times$ speedup}) \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Crucially, tightening rules from 4.55\% (2/44) to 100.0\% (2/2, 0 FP) eliminates false writes at the cost of tiny recall---proving that deterministic rules must act as a high-precision Stage-0 filter in a \textbf{tiered cascade} alongside LLM extraction, never as a solo replacement.
+
+\section{Cross-Architecture Evaluation on OpenFish \texttt{mem\_item}}
+To test generality outside our own codebase, we ran two isolated benchmarks directly on OpenFish's native \texttt{mem\_item} SQLite schema (\texttt{id, content, kind, status, created\_at, superseded\_by, embedding\_blob}) containing 1,299 active rows (905 searchable + 394 empty ghost rows), FTS5 (\texttt{tokenize='unicode61'}, space-separated 2-grams), and a local 0-API 512-dim \texttt{quentinz/bge-small-zh-v1.5} encoder (\texttt{fresh\_vs\_stored\_cosine\_mean} $= 0.999999$).
+
+\subsection{Experiment 1: Low-Overlap Colloquial Retrieval}
+We evaluated $n=100$ real de-identified colloquial queries (\texttt{low\_overlap\_100.json}) with severe lexical mismatch (query--target 2-gram Jaccard: mean $= 0.0599$, median $= 0.0533$, P95 $= 0.125$, max $= 0.1481$, all $< 0.15$, $43/100 < 0.05$). Table~\ref{tab:exp1} reports retrieval quality and latency.
+
+\begin{table*}[t]
+\centering
+\small
+\caption{Experiment 1 on OpenFish \texttt{mem\_item} ($n=100$ low-overlap colloquial Chinese queries). Exact McNemar (Arm A vs.\ Arm B): R@1 $b=19, c=0, p=3.81\times 10^{-6}$; R@5 $b=20, c=0, p=1.91\times 10^{-6}$ (0 regressions).}
+\label{tab:exp1}
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{Arm / Ablation} & \textbf{R@1} & \textbf{R@3} & \textbf{R@5} & \textbf{MRR@5} & \textbf{Retrieval P50 (P95)} & \textbf{E2E P50 (P95)} \\
+\midrule
+Arm A: Pure Lexical FTS5 (raw overlap) & 0.16 & 0.34 & 0.38 & 0.2490 & $1.725\,\text{ms}$ ($2.989\,\text{ms}$) & $1.725\,\text{ms}$ ($2.989\,\text{ms}$) \\
+Arm B: Hybrid (0.55 BM25 + 0.45 Dense, top-50 $\cup$ top-50) & \textbf{0.35} & 0.52 & \textbf{0.58} & 0.4407 & $1.939\,\text{ms}$ ($2.661\,\text{ms}$) & $17.024\,\text{ms}$ ($23.9\,\text{ms}$) \\
+\midrule
+\emph{Ablation}: \texttt{ablation\_bm25\_only} & 0.31 & 0.49 & 0.55 & 0.4047 & --- & --- \\
+\emph{Ablation}: \texttt{ablation\_dense\_only} & \textbf{0.56} & \textbf{0.73} & \textbf{0.77} & \textbf{0.6440} & --- & --- \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\paragraph{Negative Ablation Insight.} Fixed linear 0.55/0.45 fusion degrades dense-only retrieval ($0.56 \rightarrow 0.35$ R@1; $0.77 \rightarrow 0.58$ R@5) because noisy low-coverage BM25 scores dominate cosine similarity on colloquial paraphrases. We therefore propose \textbf{Lexical-Coverage-Adaptive RRF}:
+\begin{equation}
+S_{\text{RRF}}(d) = \frac{w_{\text{lex}}(c)}{k + \text{rank}_{\text{FTS}}(d)} + \frac{1 - w_{\text{lex}}(c)}{k + \text{rank}_{\text{dense}}(d)}, \quad w_{\text{lex}}(c) = w_{\min} + (w_{\max} - w_{\min}) c,
+\end{equation}
+where $c \in [0,1]$ is query 2-gram coverage in the lexical candidate set.
+
+\subsection{Experiment 2: \texttt{extract.ts} Deduplication Scaling (1k--30k)}
+Using \texttt{dup\_threshold} $= 0.7$, \texttt{fts\_top\_k} $= 50$, and \texttt{fts\_query\_term\_limit} $= 16$ across full batch-100 runs with zero extrapolation (Table~\ref{tab:exp2}), brute-force Jaccard (A) is faster at 1k ($3.80\,\text{ms}$ vs.\ $19.18\,\text{ms}$), with the inflection occurring between \textbf{1k and 5k}. At 30k, FTS5 2-gram prefiltering (B) delivers \textbf{$6.18\times$} faster single writes, \textbf{$4.13\times$} faster batch-100 throughput, and \textbf{$23.8\times$} lower RAM with 1.00 duplicate recall (100/100; decision agreement 1.00). Accounting honestly for index overhead, 30k offline FTS build takes $28.73\,\text{s}$ and $34.08\,\text{MB}$ disk, reaching break-even at $\approx 410$ single writes; production engines should threshold-gate prefiltering at $\text{activeCount} \ge 2{,}000$.
+
+\begin{table*}[t]
+\centering
+\small
+\caption{Experiment 2 on OpenFish \texttt{extract.ts} deduplication scaling (full batch-100, zero extrapolation, \texttt{dup\_threshold}=0.7). At 30k, B's offline FTS build is $28.73\,\text{s}$ ($34.08\,\text{MB}$ disk; break-even $\approx 410$ single writes).}
+\label{tab:exp2}
+\begin{tabular}{lccccccc}
+\toprule
+\textbf{Scale} & \textbf{A Single P50} & \textbf{B Single P50} & \textbf{A Batch-100} & \textbf{B Batch-100} & \textbf{A RAM} & \textbf{B RAM} & \textbf{B Recall} \\
+\midrule
+1k & \textbf{3.80\,ms} & 19.18\,ms & \textbf{341.4\,ms} & 1,526.5\,ms & 7.52\,MB & 1.56\,MB & 1.00 \\
+5k & 16.65\,ms & \textbf{11.40\,ms} & 1,774.6\,ms & \textbf{1,548.2\,ms} & 38.52\,MB & 2.83\,MB & 1.00 \\
+10k & 34.43\,ms & \textbf{11.45\,ms} & 3,560.8\,ms & \textbf{1,658.3\,ms} & 77.11\,MB & 4.22\,MB & 1.00 \\
+30k & 103.38\,ms & \textbf{16.72\,ms} ($6.18\times$) & 10,640.4\,ms & \textbf{2,576.8\,ms} ($4.13\times$) & 235.81\,MB & \textbf{9.92\,MB} ($23.8\times$) & 1.00 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\section{53-Day Longitudinal 4-Arm Replay Protocol}
+To evaluate end-to-end cost, KV cache efficiency, memory hygiene, and persona fidelity without off-policy drift or strawman baselines, we specify \texttt{replay\_53day\_benchmark.py} over the de-identified 53-day stream: 1,865 Teacher-Forced write turns ($\sim$52 nocturnal boundaries), 80 stratified probes (5 categories $\times$ 16), and 20 closed-loop 3--5 turn micro-windows with SQLite checkpoint rollback. All four arms share identical chat model, decoding parameters, static persona prompt, and a $\le 450$-char injected memory cap. Table~\ref{tab:replay} defines the main results schema; all unexecuted API cells are reserved as \textsc{[TBD]} pending execution.
+
+\begin{table*}[t]
+\centering
+\small
+\caption{53-day longitudinal 4-arm timeline replay main results schema (unexecuted API cells explicitly marked \textsc{[TBD]}; zero fabricated scores). Statistical protocol: exact McNemar with Holm--Bonferroni correction; 10,000-resample Paired Bootstrap 95\% CI; 3 blind raters ($\kappa \ge 0.75$).}
+\label{tab:replay}
+\begin{tabular}{lcccccccc}
+\toprule
+\textbf{Arm} & \textbf{Cost (RMB)} & \textbf{KV Hit} & \textbf{R@1} & \textbf{Conflict} & \textbf{Resurrect.} & \textbf{Pollution} & \textbf{Abstain} & \textbf{Blind (/20)} \\
+\midrule
+Arm 0: Bare LLM ($K=20$) & \textsc{[TBD]} & \textsc{[TBD]} & \textsc{[TBD]} & \textsc{[TBD]} & \textsc{[TBD]} & \textsc{[TBD]} & \textsc{[TBD]} & \textsc{[TBD]} \\
+Arm 1: Standard RAG / Mem0 & \textsc{[TBD]} & \textsc{[TBD]} & \textsc{[TBD]} & \textsc{[TBD]} & \textsc{[TBD]} & \textsc{[TBD]} & \textsc{[TBD]} & \textsc{[TBD]} \\
+Arm 2: OpenFish-v1 (FTS5) & \textsc{[TBD]} & \textsc{[TBD]} & \textsc{[TBD]} & \textsc{[TBD]} & \textsc{[TBD]} & \textsc{[TBD]} & \textsc{[TBD]} & \textsc{[TBD]} \\
+Arm 3: Xiaoyu Biomimetic & \textsc{[TBD]} & \textsc{[TBD]} & \textsc{[TBD]} & \textsc{[TBD]} & \textsc{[TBD]} & \textsc{[TBD]} & \textsc{[TBD]} & \textsc{[TBD]} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\section{Limitations, Ethics, and Reproducibility}
+\paragraph{Limitations.} (1)~\textbf{Single-Dyad Scope ($N=1$)}: Our 53-day dataset reflects one continuous human--agent dyad and is framed as an in-the-wild diagnostic and longitudinal replay case study, not a population-generalizable leaderboard. (2)~\textbf{Rule Recall Ceiling}: Zero-API rules tightened to 100.0\% (2/2) precision cannot capture implicit or metaphorical facts alone and require a tiered LLM cascade. (3)~\textbf{Local Model Amortization}: Local Ollama inference incurs hardware latency/energy not billed on cloud invoices.
+
+\paragraph{Ethics \& De-identification.} All unconsented third-party WeChat group turns are stripped prior to slicing. Private entities are mapped irreversibly via equal-length Chinese pseudonyms so 1--2 character tokenization and grounding difficulty remain faithful without exposing identity.
+
+\paragraph{Reproducibility.} All verified numbers come from commits \texttt{82f90a9}/\texttt{3f2797e} (364 CI tests passing in 23s), \texttt{exp12\_results.json}, \texttt{low\_overlap\_100.json}, \texttt{persona\_lint\_v2.py}, and \texttt{REPLAY\_53DAY\_SPEC.md}.
+
+\bibliographystyle{abbrvnat}
+\bibliography{references}
+\end{document}

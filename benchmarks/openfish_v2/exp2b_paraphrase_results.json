@@ -1,0 +1,697 @@
+{
+  "experiment": "Exp2B_Paraphrase_Dedup_vs_Polarity_Conflict",
+  "provider": "ollama:quentinz/bge-small-zh-v1.5",
+  "dataset": "paraphrase_dedup_120.json",
+  "n_test_pairs": 120,
+  "n_distractors": 1000,
+  "corpus_size": 1120,
+  "thresholds": {
+    "jaccard_tau": 0.5,
+    "dense_tau": 0.78,
+    "hybrid_tau": 0.72,
+    "fts_top_k": 30
+  },
+  "embedding_total_ms": 48813.27,
+  "metrics": {
+    "M0_jaccard_bruteforce": {
+      "n_pairs": 120,
+      "dedup_tp": 4,
+      "dedup_fp": 1,
+      "dedup_fn": 56,
+      "dedup_precision": 0.8,
+      "dedup_recall": 0.0667,
+      "dedup_f1": 0.1231,
+      "low_overlap_recall": 0.0,
+      "mid_overlap_recall": 0.1333,
+      "fatal_conflict_merge_count": 1,
+      "fatal_conflict_merge_rate": 0.0333,
+      "conflict_detect_recall": 0.0,
+      "distinct_keep_accuracy": 1.0,
+      "exact_3state_correct": 34,
+      "exact_3state_accuracy": 0.2833,
+      "latency_p50_ms": 1.436,
+      "latency_p95_ms": 2.084,
+      "latency_mean_ms": 1.519
+    },
+    "M1_fts5_plus_jaccard": {
+      "n_pairs": 120,
+      "dedup_tp": 4,
+      "dedup_fp": 1,
+      "dedup_fn": 56,
+      "dedup_precision": 0.8,
+      "dedup_recall": 0.0667,
+      "dedup_f1": 0.1231,
+      "low_overlap_recall": 0.0,
+      "mid_overlap_recall": 0.1333,
+      "fatal_conflict_merge_count": 1,
+      "fatal_conflict_merge_rate": 0.0333,
+      "conflict_detect_recall": 0.0,
+      "distinct_keep_accuracy": 1.0,
+      "exact_3state_correct": 34,
+      "exact_3state_accuracy": 0.2833,
+      "latency_p50_ms": 0.251,
+      "latency_p95_ms": 0.587,
+      "latency_mean_ms": 0.323
+    },
+    "M2_dense_cosine_only": {
+      "n_pairs": 120,
+      "dedup_tp": 31,
+      "dedup_fp": 4,
+      "dedup_fn": 29,
+      "dedup_precision": 0.8857,
+      "dedup_recall": 0.5167,
+      "dedup_f1": 0.6526,
+      "low_overlap_recall": 0.0333,
+      "mid_overlap_recall": 1.0,
+      "fatal_conflict_merge_count": 4,
+      "fatal_conflict_merge_rate": 0.1333,
+      "conflict_detect_recall": 0.0,
+      "distinct_keep_accuracy": 1.0,
+      "exact_3state_correct": 61,
+      "exact_3state_accuracy": 0.5083,
+      "latency_p50_ms": 38.564,
+      "latency_p95_ms": 41.537,
+      "latency_mean_ms": 39.082
+    },
+    "M3_hybrid_with_conflict_guard": {
+      "n_pairs": 120,
+      "dedup_tp": 31,
+      "dedup_fp": 0,
+      "dedup_fn": 29,
+      "dedup_precision": 1.0,
+      "dedup_recall": 0.5167,
+      "dedup_f1": 0.6813,
+      "low_overlap_recall": 0.1333,
+      "mid_overlap_recall": 0.9,
+      "fatal_conflict_merge_count": 0,
+      "fatal_conflict_merge_rate": 0.0,
+      "conflict_detect_recall": 0.4,
+      "distinct_keep_accuracy": 1.0,
+      "exact_3state_correct": 73,
+      "exact_3state_accuracy": 0.6083,
+      "latency_p50_ms": 40.973,
+      "latency_p95_ms": 45.011,
+      "latency_mean_ms": 41.771
+    }
+  },
+  "mcnemar": {
+    "M3_vs_M0_jaccard_bruteforce_3state": {
+      "m3_only_correct": 40,
+      "baseline_only_correct": 1,
+      "exact_p_value": 0.0
+    },
+    "M3_vs_M1_fts5_plus_jaccard_3state": {
+      "m3_only_correct": 40,
+      "baseline_only_correct": 1,
+      "exact_p_value": 0.0
+    },
+    "M3_vs_M2_dense_cosine_only_3state": {
+      "m3_only_correct": 15,
+      "baseline_only_correct": 3,
+      "exact_p_value": 0.00753784
+    },
+    "M3_vs_M2_conflict_protection": {
+      "m3_only_safe": 4,
+      "m2_only_safe": 0,
+      "exact_p_value": 0.125
+    }
+  },
+  "conflict_and_error_traces": [
+    {
+      "pair_id": "P-LOW-01",
+      "gold": "merge_duplicate",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.7176,
+      "jaccard": 0.08,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-LOW-02",
+      "gold": "merge_duplicate",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.6649,
+      "jaccard": 0.0,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-LOW-03",
+      "gold": "merge_duplicate",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.7589,
+      "jaccard": 0.0,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-LOW-04",
+      "gold": "merge_duplicate",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.6529,
+      "jaccard": 0.0,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-LOW-05",
+      "gold": "merge_duplicate",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.6235,
+      "jaccard": 0.0,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-LOW-06",
+      "gold": "merge_duplicate",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.7126,
+      "jaccard": 0.037,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-LOW-07",
+      "gold": "merge_duplicate",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.6614,
+      "jaccard": 0.0,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-LOW-08",
+      "gold": "merge_duplicate",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.7048,
+      "jaccard": 0.0345,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-LOW-10",
+      "gold": "merge_duplicate",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.6447,
+      "jaccard": 0.0345,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-LOW-11",
+      "gold": "merge_duplicate",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.5698,
+      "jaccard": 0.0,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-LOW-13",
+      "gold": "merge_duplicate",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.62,
+      "jaccard": 0.0,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-LOW-14",
+      "gold": "merge_duplicate",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.6567,
+      "jaccard": 0.0,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-LOW-15",
+      "gold": "merge_duplicate",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.6156,
+      "jaccard": 0.037,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-LOW-16",
+      "gold": "merge_duplicate",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.6751,
+      "jaccard": 0.0,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-LOW-17",
+      "gold": "merge_duplicate",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.7147,
+      "jaccard": 0.0,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-LOW-18",
+      "gold": "merge_duplicate",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.6999,
+      "jaccard": 0.0323,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-LOW-20",
+      "gold": "merge_duplicate",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.7197,
+      "jaccard": 0.0,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-LOW-21",
+      "gold": "merge_duplicate",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.7858,
+      "jaccard": 0.0345,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-LOW-22",
+      "gold": "merge_duplicate",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.7097,
+      "jaccard": 0.0,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-LOW-23",
+      "gold": "merge_duplicate",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.6247,
+      "jaccard": 0.0,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-LOW-24",
+      "gold": "merge_duplicate",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.7018,
+      "jaccard": 0.0,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-LOW-25",
+      "gold": "merge_duplicate",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.6433,
+      "jaccard": 0.0,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-LOW-27",
+      "gold": "merge_duplicate",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.6878,
+      "jaccard": 0.0,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-LOW-28",
+      "gold": "merge_duplicate",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.6357,
+      "jaccard": 0.0,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-LOW-29",
+      "gold": "merge_duplicate",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.6845,
+      "jaccard": 0.0,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-LOW-30",
+      "gold": "merge_duplicate",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.693,
+      "jaccard": 0.0,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-MID-08",
+      "gold": "merge_duplicate",
+      "m2_pred": "merge_duplicate",
+      "m3_pred": "conflict_supersede",
+      "cos_sim": 0.9218,
+      "jaccard": 0.3913,
+      "conflict_reasons": [
+        "state_flip:换了"
+      ]
+    },
+    {
+      "pair_id": "P-MID-18",
+      "gold": "merge_duplicate",
+      "m2_pred": "merge_duplicate",
+      "m3_pred": "conflict_supersede",
+      "cos_sim": 0.9729,
+      "jaccard": 0.5238,
+      "conflict_reasons": [
+        "state_flip:搬到"
+      ]
+    },
+    {
+      "pair_id": "P-MID-29",
+      "gold": "merge_duplicate",
+      "m2_pred": "merge_duplicate",
+      "m3_pred": "conflict_supersede",
+      "cos_sim": 0.9056,
+      "jaccard": 0.3043,
+      "conflict_reasons": [
+        "state_flip:换了"
+      ]
+    },
+    {
+      "pair_id": "P-CNF-01",
+      "gold": "conflict_supersede",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.7104,
+      "jaccard": 0.0741,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-CNF-02",
+      "gold": "conflict_supersede",
+      "m2_pred": "merge_duplicate",
+      "m3_pred": "conflict_supersede",
+      "cos_sim": 0.7937,
+      "jaccard": 0.3,
+      "conflict_reasons": [
+        "state_flip:枯死",
+        "asymmetric_negation"
+      ]
+    },
+    {
+      "pair_id": "P-CNF-03",
+      "gold": "conflict_supersede",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.6958,
+      "jaccard": 0.0833,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-CNF-04",
+      "gold": "conflict_supersede",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.7052,
+      "jaccard": 0.0,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-CNF-05",
+      "gold": "conflict_supersede",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.7055,
+      "jaccard": 0.069,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-CNF-06",
+      "gold": "conflict_supersede",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "conflict_supersede",
+      "cos_sim": 0.735,
+      "jaccard": 0.1786,
+      "conflict_reasons": [
+        "state_flip:转投",
+        "asymmetric_negation"
+      ]
+    },
+    {
+      "pair_id": "P-CNF-07",
+      "gold": "conflict_supersede",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.6196,
+      "jaccard": 0.0741,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-CNF-08",
+      "gold": "conflict_supersede",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "conflict_supersede",
+      "cos_sim": 0.7335,
+      "jaccard": 0.1538,
+      "conflict_reasons": [
+        "state_flip:改为",
+        "asymmetric_negation"
+      ]
+    },
+    {
+      "pair_id": "P-CNF-09",
+      "gold": "conflict_supersede",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.6343,
+      "jaccard": 0.1481,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-CNF-10",
+      "gold": "conflict_supersede",
+      "m2_pred": "merge_duplicate",
+      "m3_pred": "conflict_supersede",
+      "cos_sim": 0.8001,
+      "jaccard": 0.25,
+      "conflict_reasons": [
+        "state_flip:寄养",
+        "asymmetric_negation"
+      ]
+    },
+    {
+      "pair_id": "P-CNF-11",
+      "gold": "conflict_supersede",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.7042,
+      "jaccard": 0.1111,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-CNF-12",
+      "gold": "conflict_supersede",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.7001,
+      "jaccard": 0.125,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-CNF-13",
+      "gold": "conflict_supersede",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.6594,
+      "jaccard": 0.2083,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-CNF-14",
+      "gold": "conflict_supersede",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.6388,
+      "jaccard": 0.1538,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-CNF-15",
+      "gold": "conflict_supersede",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "conflict_supersede",
+      "cos_sim": 0.741,
+      "jaccard": 0.2727,
+      "conflict_reasons": [
+        "state_flip:停业",
+        "asymmetric_negation"
+      ]
+    },
+    {
+      "pair_id": "P-CNF-16",
+      "gold": "conflict_supersede",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.6877,
+      "jaccard": 0.0,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-CNF-17",
+      "gold": "conflict_supersede",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "conflict_supersede",
+      "cos_sim": 0.7747,
+      "jaccard": 0.1154,
+      "conflict_reasons": [
+        "state_flip:改期",
+        "schedule_day_shift"
+      ]
+    },
+    {
+      "pair_id": "P-CNF-18",
+      "gold": "conflict_supersede",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.7158,
+      "jaccard": 0.1154,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-CNF-19",
+      "gold": "conflict_supersede",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.7035,
+      "jaccard": 0.1538,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-CNF-20",
+      "gold": "conflict_supersede",
+      "m2_pred": "merge_duplicate",
+      "m3_pred": "conflict_supersede",
+      "cos_sim": 0.8979,
+      "jaccard": 0.6316,
+      "conflict_reasons": [
+        "state_flip:取消",
+        "asymmetric_negation"
+      ]
+    },
+    {
+      "pair_id": "P-CNF-21",
+      "gold": "conflict_supersede",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "conflict_supersede",
+      "cos_sim": 0.7268,
+      "jaccard": 0.1429,
+      "conflict_reasons": [
+        "state_flip:取消",
+        "asymmetric_negation",
+        "transition_pattern:11"
+      ]
+    },
+    {
+      "pair_id": "P-CNF-22",
+      "gold": "conflict_supersede",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.6215,
+      "jaccard": 0.0312,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-CNF-23",
+      "gold": "conflict_supersede",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.6779,
+      "jaccard": 0.2308,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-CNF-24",
+      "gold": "conflict_supersede",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "conflict_supersede",
+      "cos_sim": 0.7457,
+      "jaccard": 0.0741,
+      "conflict_reasons": [
+        "state_flip:戒掉",
+        "asymmetric_negation",
+        "transition_pattern:2"
+      ]
+    },
+    {
+      "pair_id": "P-CNF-25",
+      "gold": "conflict_supersede",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.6966,
+      "jaccard": 0.1667,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-CNF-26",
+      "gold": "conflict_supersede",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "conflict_supersede",
+      "cos_sim": 0.7668,
+      "jaccard": 0.1034,
+      "conflict_reasons": [
+        "state_flip:搬到",
+        "transition_pattern:4"
+      ]
+    },
+    {
+      "pair_id": "P-CNF-27",
+      "gold": "conflict_supersede",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.6331,
+      "jaccard": 0.1852,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-CNF-28",
+      "gold": "conflict_supersede",
+      "m2_pred": "merge_duplicate",
+      "m3_pred": "conflict_supersede",
+      "cos_sim": 0.7932,
+      "jaccard": 0.1667,
+      "conflict_reasons": [
+        "asymmetric_negation",
+        "polarity_contrast",
+        "transition_pattern:1"
+      ]
+    },
+    {
+      "pair_id": "P-CNF-29",
+      "gold": "conflict_supersede",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "distinct_keep_both",
+      "cos_sim": 0.6318,
+      "jaccard": 0.0,
+      "conflict_reasons": []
+    },
+    {
+      "pair_id": "P-CNF-30",
+      "gold": "conflict_supersede",
+      "m2_pred": "distinct_keep_both",
+      "m3_pred": "conflict_supersede",
+      "cos_sim": 0.7502,
+      "jaccard": 0.1071,
+      "conflict_reasons": [
+        "state_flip:坏道",
+        "asymmetric_negation"
+      ]
+    }
+  ]
+}
