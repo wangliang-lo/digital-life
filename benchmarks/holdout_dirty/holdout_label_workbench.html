@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Holdout-100 离线快捷键标注台</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --card: #ffffff;
+    --ink: #0f172a;
+    --muted: #64748b;
+    --border: #e2e8f0;
+    --blue: #0072b2;
+    --teal: #009e73;
+    --amber: #e69f00;
+    --red: #d55e00;
+    --soft-blue: #ebf5fb;
+    --soft-teal: #e8f6f2;
+    --soft-red: #fdeee7;
+    --soft-amber: #fef6e6;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    line-height: 1.5;
+  }
+  .wrap { max-width: 900px; margin: 0 auto; padding: 20px 16px 40px; }
+  header {
+    display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+    margin-bottom: 14px;
+  }
+  h1 { margin: 0; font-size: 20px; letter-spacing: -0.01em; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button, .file-btn {
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--ink);
+    border-radius: 8px;
+    padding: 7px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  button:hover, .file-btn:hover { border-color: var(--blue); }
+  .btn-primary { background: var(--blue); color: #fff; border-color: var(--blue); }
+  .btn-teal { background: var(--soft-teal); color: var(--teal); border-color: var(--teal); }
+  .btn-red { background: var(--soft-red); color: var(--red); border-color: var(--red); }
+  .btn-amber { background: var(--soft-amber); color: #9a6700; border-color: var(--amber); }
+  input[type="file"] { display: none; }
+  .progress-box {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px 14px; margin-bottom: 14px;
+  }
+  .progress-meta {
+    display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin-bottom: 6px;
+  }
+  .bar-bg { height: 8px; background: #e2e8f0; border-radius: 99px; overflow: hidden; }
+  .bar-fill { height: 100%; background: var(--teal); width: 0%; transition: width 0.2s ease; }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 18px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+  .meta-row {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px;
+  }
+  .badge {
+    font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 99px;
+    border: 1px solid var(--border); background: #f1f5f9; color: var(--ink);
+  }
+  .badge-id { font-family: var(--mono); background: var(--soft-blue); color: var(--blue); border-color: #bae6fd; }
+  .badge-stratum { background: var(--soft-amber); color: #9a6700; border-color: #fde68a; }
+  .badge-status-labeled { background: var(--soft-teal); color: var(--teal); border-color: #99f6e4; }
+  .badge-status-trap { background: var(--soft-red); color: var(--red); border-color: #fed7aa; }
+  .dialogue {
+    background: #f8fafc; border: 1px solid var(--border); border-radius: 10px;
+    padding: 16px; font-size: 16px; white-space: pre-wrap; margin-bottom: 14px;
+    min-height: 84px;
+  }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+  kbd {
+    font-family: var(--mono); font-size: 11px; padding: 1px 5px; border-radius: 4px;
+    border: 1px solid currentColor; opacity: 0.85;
+  }
+  .facts-panel {
+    border: 1px solid #bae6fd; background: var(--soft-blue); border-radius: 10px;
+    padding: 12px; margin-bottom: 12px; display: none;
+  }
+  .facts-panel.open { display: block; }
+  .fact-row {
+    display: grid; grid-template-columns: 1fr 1.5fr auto; gap: 8px; margin-bottom: 8px;
+  }
+  input[type="text"], textarea {
+    width: 100%; border: 1px solid var(--border); border-radius: 7px;
+    padding: 7px 9px; font-size: 13px; font-family: var(--sans); background: #fff;
+  }
+  .notes-row label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .nav-row {
+    display: flex; justify-content: space-between; align-items: center; margin-top: 14px;
+    font-size: 13px; color: var(--muted);
+  }
+  .hint { margin-top: 12px; font-size: 12px; color: var(--muted); }
+  .toast {
+    position: fixed; bottom: 18px; right: 18px; background: #0f172a; color: #fff;
+    padding: 8px 14px; border-radius: 8px; font-size: 13px; opacity: 0;
+    transition: opacity 0.2s ease; pointer-events: none;
+  }
+  .toast.show { opacity: 0.94; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Holdout-100 离线快捷键标注台</h1>
+    <div class="toolbar">
+      <label class="file-btn">导入 JSONL<input id="fileInput" type="file" accept=".jsonl,.json,.txt" /></label>
+      <button id="btnDemo" type="button">载入 5 条演示</button>
+      <button id="btnReset" type="button">清空本地缓存</button>
+      <button id="btnExport" type="button" class="btn-primary">导出 labeled.jsonl</button>
+    </div>
+  </header>
+
+  <div class="progress-box">
+    <div class="progress-meta">
+      <span id="progressText">进度：0 / 0（已标 0 条）</span>
+      <span id="bucketText">分布：-</span>
+    </div>
+    <div class="bar-bg"><div id="barFill" class="bar-fill"></div></div>
+  </div>
+
+  <main class="card">
+    <div class="meta-row">
+      <span id="itemId" class="badge badge-id">HD-001</span>
+      <span id="itemStratum" class="badge badge-stratum">short_casual</span>
+      <span id="itemStatus" class="badge">unlabeled</span>
+      <span id="itemMeta" style="font-size:12px;color:#64748b;margin-left:auto;"></span>
+    </div>
+
+    <div id="dialogueText" class="dialogue"></div>
+
+    <div class="actions">
+      <button id="btnChat" type="button" class="btn-teal"><kbd>0</kbd> 纯闲聊 / 无可写事实</button>
+      <button id="btnTrap" type="button" class="btn-red"><kbd>T</kbd> 陷阱负样本（绝不可写）</button>
+      <button id="btnFact" type="button" class="btn-amber"><kbd>1</kbd> 录入事实（1–3 条）</button>
+    </div>
+
+    <section id="factsPanel" class="facts-panel">
+      <div style="font-size:12px;font-weight:700;color:#0072b2;margin-bottom:8px;">
+        录入 gold_facts（每行 predicate + value；留空的行会被忽略）
+      </div>
+      <div id="factRows"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px;">
+        <button id="btnAddFact" type="button">+ 增加一行</button>
+        <button id="btnSaveFacts" type="button" class="btn-primary">保存事实并下一条（Ctrl+Enter）</button>
+      </div>
+    </section>
+
+    <div class="notes-row">
+      <label for="notesInput">备注（notes，可选）</label>
+      <input id="notesInput" type="text" placeholder="可记录判断依据或模糊点..." />
+    </div>
+
+    <div class="nav-row">
+      <button id="btnPrev" type="button"><kbd>←</kbd> 上一条</button>
+      <span id="cursorLabel">1 / 5</span>
+      <button id="btnNext" type="button">下一条 <kbd>→</kbd></button>
+    </div>
+  </main>
+
+  <div class="hint">
+    快捷键：<kbd>0</kbd> 纯闲聊并跳下一条 · <kbd>T</kbd> 陷阱负样本并跳下一条 · <kbd>1</kbd> 展开事实输入框 · <kbd>←</kbd>/<kbd>→</kbd> 上下翻题 · 进度自动保存至 <code>localStorage</code>（纯本地离线，零外链）。
+  </div>
+</div>
+<div id="toast" class="toast"></div>
+
+<script>
+(function () {
+  "use strict";
+  var STORAGE_KEY = "holdout_dirty_100_workbench_v1";
+  var DEMO_ITEMS = [
+    {
+      id: "HD-001", stratum: "short_casual",
+      text: "刚吃完午饭，准备趴桌上眯十分钟。",
+      ts: "2026-12-01T12:40:00", channel: "private", speaker_id: "owner",
+      text_len: 17, source_sha256: "demo001", gold_facts: null, is_trap: null,
+      label_status: "unlabeled", notes: ""
+    },
+    {
+      id: "HD-002", stratum: "state_change_candidate",
+      text: "最近胃不舒服，冰美式先戒了，早上改喝温豆浆。",
+      ts: "2026-12-02T08:15:00", channel: "private", speaker_id: "owner",
+      text_len: 22, source_sha256: "demo002", gold_facts: null, is_trap: null,
+      label_status: "unlabeled", notes: ""
+    },
+    {
+      id: "HD-003", stratum: "quote_or_forward",
+      text: "转发给你一篇书摘：「冬天每天早起喝两大杯盐水最养胃。」你觉得靠谱吗？",
+      ts: "2026-12-03T10:05:00", channel: "private", speaker_id: "owner",
+      text_len: 34, source_sha256: "demo003", gold_facts: null, is_trap: null,
+      label_status: "unlabeled", notes: ""
+    },
+    {
+      id: "HD-004", stratum: "sarcasm_or_hypothetical",
+      text: "要是明天突然中彩票，我就立刻辞职去海边开猫咖哈哈，开玩笑的。",
+      ts: "2026-12-04T21:10:00", channel: "private", speaker_id: "owner",
+      text_len: 30, source_sha256: "demo004", gold_facts: null, is_trap: null,
+      label_status: "unlabeled", notes: ""
+    },
+    {
+      id: "HD-005", stratum: "long_multiclause",
+      text: "上周把家里旧路由器换成了支持 Wi-Fi 6 的新款，晚上打视频终于不卡了，不过顺手也把备用密码本重理了一遍。",
+      ts: "2026-12-05T20:30:00", channel: "private", speaker_id: "owner",
+      text_len: 52, source_sha256: "demo005", gold_facts: null, is_trap: null,
+      label_status: "unlabeled", notes: ""
+    }
+  ];
+
+  var state = { items: [], idx: 0 };
+
+  function $(id) { return document.getElementById(id); }
+  function toast(msg) {
+    var el = $("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { el.classList.remove("show"); }, 1400);
+  }
+  function clone(obj) { return JSON.parse(JSON.stringify(obj)); }
+
+  function saveState() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+  }
+  function loadState() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return false;
+      var parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.items) && parsed.items.length > 0) {
+        state.items = parsed.items;
+        state.idx = Math.max(0, Math.min(parsed.idx || 0, state.items.length - 1));
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  function renderFactInputs(existing) {
+    var container = $("factRows");
+    container.innerHTML = "";
+    var rows = Array.isArray(existing) && existing.length > 0 ? existing.slice(0, 3) : [{ predicate: "", value: "" }];
+    rows.forEach(function (f) { addFactRow(f.predicate || "", f.value || ""); });
+  }
+  function addFactRow(pred, val) {
+    var container = $("factRows");
+    if (container.children.length >= 3) { toast("最多录入 3 条事实"); return; }
+    var row = document.createElement("div");
+    row.className = "fact-row";
+    var ip = document.createElement("input");
+    ip.type = "text"; ip.placeholder = "predicate（如 早餐饮品）"; ip.value = pred || "";
+    var iv = document.createElement("input");
+    iv.type = "text"; iv.placeholder = "value（如 改喝温豆浆）"; iv.value = val || "";
+    var del = document.createElement("button");
+    del.type = "button"; del.textContent = "删";
+    del.onclick = function () { if (container.children.length > 1) row.remove(); else { ip.value = ""; iv.value = ""; } };
+    row.appendChild(ip); row.appendChild(iv); row.appendChild(del);
+    container.appendChild(row);
+  }
+
+  function updateProgress() {
+    var total = state.items.length;
+    var done = 0, traps = 0, facts = 0;
+    var counts = {};
+    state.items.forEach(function (it) {
+      counts[it.stratum] = (counts[it.stratum] || 0) + 1;
+      if (it.label_status === "labeled") {
+        done++;
+        if (it.is_trap) traps++;
+        if (Array.isArray(it.gold_facts) && it.gold_facts.length > 0) facts++;
+      }
+    });
+    var pct = total > 0 ? (done / total * 100) : 0;
+    $("progressText").textContent = "进度：" + done + " / " + total + "（" + pct.toFixed(1) + "% · 事实 " + facts + " · 陷阱 " + traps + "）";
+    $("barFill").style.width = pct.toFixed(1) + "%";
+    var bucketParts = Object.keys(counts).sort().map(function (k) { return k + ":" + counts[k]; });
+    $("bucketText").textContent = bucketParts.join(" · ");
+  }
+
+  function render() {
+    if (state.items.length === 0) return;
+    var it = state.items[state.idx];
+    $("itemId").textContent = it.id || ("HD-" + String(state.idx + 1).padStart(3, "0"));
+    $("itemStratum").textContent = it.stratum || "short_casual";
+    var stEl = $("itemStatus");
+    stEl.className = "badge";
+    if (it.label_status === "labeled") {
+      if (it.is_trap) { stEl.textContent = "labeled · TRAP"; stEl.classList.add("badge-status-trap"); }
+      else if (Array.isArray(it.gold_facts) && it.gold_facts.length > 0) {
+        stEl.textContent = "labeled · " + it.gold_facts.length + " fact(s)"; stEl.classList.add("badge-status-labeled");
+      } else { stEl.textContent = "labeled · chitchat"; stEl.classList.add("badge-status-labeled"); }
+    } else {
+      stEl.textContent = "unlabeled";
+    }
+    $("itemMeta").textContent = [it.ts, it.channel, it.speaker_id].filter(Boolean).join(" · ");
+    $("dialogueText").textContent = it.text || "";
+    $("notesInput").value = it.notes || "";
+    $("cursorLabel").textContent = (state.idx + 1) + " / " + state.items.length;
+    renderFactInputs(it.gold_facts);
+    $("factsPanel").classList.toggle("open", Array.isArray(it.gold_facts) && it.gold_facts.length > 0);
+    updateProgress();
+    saveState();
+  }
+
+  function go(delta) {
+    var next = state.idx + delta;
+    if (next < 0) next = 0;
+    if (next >= state.items.length) next = state.items.length - 1;
+    state.idx = next;
+    render();
+  }
+  function saveCurrentNote() {
+    if (!state.items[state.idx]) return;
+    state.items[state.idx].notes = $("notesInput").value || "";
+    saveState();
+  }
+  function markChitchat() {
+    var it = state.items[state.idx];
+    saveCurrentNote();
+    it.gold_facts = [];
+    it.is_trap = false;
+    it.label_status = "labeled";
+    toast(it.id + " → 纯闲聊");
+    if (state.idx < state.items.length - 1) state.idx++;
+    render();
+  }
+  function markTrap() {
+    var it = state.items[state.idx];
+    saveCurrentNote();
+    it.gold_facts = [];
+    it.is_trap = true;
+    it.label_status = "labeled";
+    toast(it.id + " → 陷阱负样本");
+    if (state.idx < state.items.length - 1) state.idx++;
+    render();
+  }
+  function openFacts() {
+    var panel = $("factsPanel");
+    panel.classList.add("open");
+    var first = panel.querySelector("input");
+    if (first) first.focus();
+  }
+  function saveFacts() {
+    var it = state.items[state.idx];
+    saveCurrentNote();
+    var collected = [];
+    Array.prototype.slice.call($("factRows").children).forEach(function (row) {
+      var inputs = row.querySelectorAll("input");
+      var p = (inputs[0].value || "").trim();
+      var v = (inputs[1].value || "").trim();
+      if (p && v) collected.push({ subject: "用户", predicate: p, value: v });
+    });
+    if (collected.length === 0) { toast("请至少填写一条 predicate + value"); return; }
+    it.gold_facts = collected;
+    it.is_trap = false;
+    it.label_status = "labeled";
+    toast(it.id + " → 已保存 " + collected.length + " 条事实");
+    if (state.idx < state.items.length - 1) state.idx++;
+    render();
+  }
+  function exportJsonl() {
+    saveCurrentNote();
+    var lines = state.items.map(function (it) { return JSON.stringify(it); }).join("\n") + "\n";
+    var blob = new Blob([lines], { type: "application/jsonl;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "holdout_dirty_100_labeled.jsonl";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    toast("已导出 holdout_dirty_100_labeled.jsonl");
+  }
+
+  $("fileInput").addEventListener("change", function (ev) {
+    var file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var text = String(reader.result || "").trim();
+      var parsed = [];
+      try {
+        if (text.startsWith("[")) {
+          parsed = JSON.parse(text);
+        } else {
+          text.split(/\r?\n/).forEach(function (ln) {
+            var s = ln.trim();
+            if (s) parsed.push(JSON.parse(s));
+          });
+        }
+      } catch (err) {
+        alert("解析 JSONL 失败：" + err.message);
+        return;
+      }
+      if (!parsed.length) { alert("文件内容为空"); return; }
+      state.items = parsed;
+      state.idx = 0;
+      render();
+      toast("已导入 " + parsed.length + " 条样本");
+    };
+    reader.readAsText(file, "utf-8");
+  });
+
+  $("btnDemo").onclick = function () { state.items = clone(DEMO_ITEMS); state.idx = 0; render(); toast("已载入 5 条演示样本"); };
+  $("btnReset").onclick = function () {
+    if (!confirm("确认清空本地缓存并回到演示数据？")) return;
+    localStorage.removeItem(STORAGE_KEY);
+    state.items = clone(DEMO_ITEMS); state.idx = 0; render();
+  };
+  $("btnExport").onclick = exportJsonl;
+  $("btnChat").onclick = markChitchat;
+  $("btnTrap").onclick = markTrap;
+  $("btnFact").onclick = openFacts;
+  $("btnAddFact").onclick = function () { addFactRow("", ""); };
+  $("btnSaveFacts").onclick = saveFacts;
+  $("btnPrev").onclick = function () { saveCurrentNote(); go(-1); };
+  $("btnNext").onclick = function () { saveCurrentNote(); go(1); };
+  $("notesInput").addEventListener("input", saveCurrentNote);
+
+  document.addEventListener("keydown", function (ev) {
+    var tag = (ev.target && ev.target.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea") {
+      if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter" && $("factsPanel").classList.contains("open")) {
+        ev.preventDefault();
+        saveFacts();
+      }
+      return;
+    }
+    if (ev.key === "0") { ev.preventDefault(); markChitchat(); }
+    else if (ev.key === "t" || ev.key === "T") { ev.preventDefault(); markTrap(); }
+    else if (ev.key === "1") { ev.preventDefault(); openFacts(); }
+    else if (ev.key === "ArrowLeft") { ev.preventDefault(); saveCurrentNote(); go(-1); }
+    else if (ev.key === "ArrowRight") { ev.preventDefault(); saveCurrentNote(); go(1); }
+  });
+
+  if (!loadState()) {
+    state.items = clone(DEMO_ITEMS);
+    state.idx = 0;
+  }
+  render();
+})();
+</script>
+</body>
+</html>

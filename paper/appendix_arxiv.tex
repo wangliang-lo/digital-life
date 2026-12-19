@@ -1,0 +1,208 @@
+% =====================================================================
+% appendix_arxiv.tex -- Supplementary Appendices A--D
+% Designed to be included from paper_arxiv.tex as:
+%     (the appendix command)
+%     \input{appendix_arxiv}
+% placed either directly before the bibliography style declaration or directly
+% after \bibliography{references}. This file intentionally contains no
+% any document class declaration, document environment, or appendix command.
+% It uses only packages already loaded by paper_arxiv.tex
+% (booktabs, amsmath, amssymb, hyperref, enumitem, xcolor, natbib).
+% Pure ASCII. Chinese example strings are given as English glosses or pinyin.
+% =====================================================================
+
+% ---------------------------------------------------------------------
+\section{Complete Architecture and Hyperparameter Registry}
+\label{app:registry}
+% ---------------------------------------------------------------------
+
+Table~\ref{tab:app-registry} lists the core modules of the zero-cloud-API biomimetic memory engine and the deterministic constants that govern them. Every constant was read from the repository source at the commits cited in the main text (\texttt{82f90a9}, \texttt{3f2797e}, \texttt{c8545d4}) or from the main paper; the source file is named in the last column. Table~\ref{tab:app-alpha-grid} reports the full Coverage-Adaptive RRF $\alpha$ sensitivity grid, parsed directly from \texttt{rrf\_ablation\_results.json}.
+
+\begin{table*}[t]
+\centering
+\scriptsize
+\caption{Appendix A: core modules and deterministic hyperparameters. ``Verified'' means the value was read directly from the named repository source file.}
+\label{tab:app-registry}
+\begin{tabular}{p{3.1cm}p{5.2cm}p{6.3cm}p{2.6cm}}
+\toprule
+\textbf{Module} & \textbf{Role} & \textbf{Deterministic Hyperparameters (Verified)} & \textbf{Source} \\
+\midrule
+Static-prefix KV cache layout & Splits the system prompt into a day-stable static prefix (persona core, colloquial style rules, memory constitution) and a dynamic tail & Prompt longest common prefix (LCP) across turns rose from 200 to 2{,}294 characters after restructuring; cross-persona $N=3$ static-prefix LCP ratio $100.0\%$ & main paper Sec.~3; \texttt{biomimetic\_sdk.py} \\
+\addlinespace
+Dynamic tail orchestrator & Assembles the per-turn tail under a hard character budget, with line-level cooldown, deduplication and owner/guest privacy filtering & Hard budget \texttt{max\_budget\_chars} $= 450$ characters; blocks that do not fit are suppressed with reason \texttt{budget\_exhausted} / \texttt{budget\_insufficient}; blank turns inject nothing; assembly order P1 bi-temporal facts, P2 opinion drift, P3 emotional residue, P4 social impression card (max 110 chars), P5 weekly milestone (owner only, max 220 chars); 2-gram dedup against prior retrieved memory at overlap $\ge 0.65$ for P1, P2, P5 & \texttt{biomimetic\_orchestrator.py}, \texttt{biomimetic\_sdk.py} \\
+\addlinespace
+Emotional afterglow (residue) & Renders numberless mood carry-over from recent interactions & Half-lives: \texttt{hurt} 150 min, \texttt{warm} 90 min, \texttt{annoyed} 45 min, \texttt{amused} 35 min, \texttt{groggy} 25 min; zeroing/prune threshold \texttt{CLEANUP\_THRESHOLD} $= 0.12$; rendering threshold \texttt{RENDER\_THRESHOLD} $= 0.22$ (values below 0.22 are not rendered); reset in nightly step 3 & \texttt{emotional\_residue.py} \\
+\addlinespace
+Pet-phrase / state cooldown & Stops catchphrase and state-sentence repetition & \texttt{phrase\_gate(cooldown\_hours=6.0, daily\_max=2)}: a phrase used within the last 6 h returns \texttt{suppress}; a phrase used at least 2 times in the last 24 h returns \texttt{inject\_with\_hint} (soft hint, not a hard block); \texttt{nightly\_forget(keep\_days=7)} drops cooldown timestamps older than 7 days; \texttt{persona\_lint} uses \texttt{CATCHPHRASE\_COOLDOWN\_H} $= 6$ and \texttt{CATCHPHRASE\_DAY\_MAX} $= 2$ & \texttt{attention\_gate.py}, \texttt{persona\_lint.py} \\
+\addlinespace
+Offline hippocampus consolidation & Nocturnal retention scoring, cross-day association edges, opinion-drift pairing & Retention $R(t) = \exp(-dt / S)$, $S = S_0 (1 + 0.6 \ln(1 + \text{rehearsal})) (1 + \text{salience})$, $S_0 = 10.0$; tiers: vivid $\ge 0.55$, fading $\ge 0.20$, dormant $< 0.20$; association edges over a 7-day window, \texttt{top\_k} $= 3$ per source, \texttt{min\_score} $= 0.18$, near-duplicate cut \texttt{dup\_threshold} $= 0.92$, 1-hop expansion; edge score $= 0.5 \cdot$ cosine $+ 0.5 \cdot$ overlap; incremental merge keeps older edges and drops edges touching \texttt{suppressed} rows; opinion drift requires polarity reversal at least \texttt{min\_gap\_days} $= 2$ apart and at least 2 shared anchors when no explicit topic is tagged & \texttt{sleep\_hippocampus.py} \\
+\addlinespace
+Nocturnal cold-path cycle & Seven-step offline loop; source database opened read-only & (1) bi-temporal fact extraction, (2) hippocampus consolidation, (3) emotional residue reset, (4) pet-phrase nightly forget, (5) Sunday weekly milestone rollup, (6) daily experiment log, (7) social impression card refresh (rule fallback by default) & \texttt{biomimetic\_orchestrator.py} \\
+\addlinespace
+Bi-temporal fact ledger & Latest-state facts with validity intervals and \texttt{superseded\_by} links & Subject-only matches receive a low base score; predicate / synonym hits $+6$ to $+8$; owner/guest speaker guard; unfinished-state items decay after 14 days & \texttt{bitemporal\_facts.py}, \texttt{fact\_extractor\_offline.py}, \texttt{unfinished\_state.py} \\
+\addlinespace
+Conflict guard (Exp 2B) & Three-state dedup decision: merge duplicate / keep distinct / conflict supersede & Jaccard $\tau = 0.50$; dense cosine $\tau = 0.78$; hybrid $\tau = 0.72$; \texttt{fts\_top\_k} $= 30$; M3 flags a polarity or state-flip conflict before merging & \texttt{exp2b\_paraphrase\_results.json}, \texttt{bench\_paraphrase\_dedup.py} \\
+\addlinespace
+Hybrid retrieval (Exp 1/2) & FTS5 character 2-gram BM25 $+$ 512-dim dense cosine & \texttt{fts\_top\_k} $= 50$, \texttt{dense\_top\_k} $= 50$, \texttt{fts\_query\_term\_limit} $= 16$, fixed weights 0.55 BM25 / 0.45 dense; Exp 2 duplicate threshold 0.7; FTS5 prefilter gating recommended at activeCount $\ge 2{,}000$ & \texttt{exp12\_results.json} \\
+\addlinespace
+Coverage-Adaptive RRF & Lexical-coverage weighted reciprocal rank fusion & $w_{\text{lex}} = \alpha + 0.45 \cdot c$, $c = \min(1, \text{lexicalHitTerms}(\text{FTS top-1}) / |q_{\text{grams}}|)$; RRF $k = 60$; default $\alpha = 0.20$; grid $\alpha \in \{0.10, 0.20, 0.30\}$; high-overlap set requires 2-gram Jaccard $\ge 0.35$ & \texttt{rrf\_ablation\_results.json} \\
+\addlinespace
+\texttt{persona\_lint} v2.1 & Output-side persona and repetition checker & Bubble length warn 35 / max 50 chars (group chat 30 / 40); bubbles per turn warn 3 / max 4; 3-gram overlap warn 0.35 / fail 0.55 over a 5-reply window; catchphrase cooldown 6 h, day max 2 & \texttt{persona\_lint.py} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\scriptsize
+\caption{Appendix A: Coverage-Adaptive RRF $\alpha$ sensitivity grid, parsed directly from \texttt{rrf\_ablation\_results.json} (\texttt{alpha\_sensitivity\_grid}; live Ollama \texttt{quentinz/bge-small-zh-v1.5}, 512-dim; slope 0.45; $k = 60$). Set 1 $=$ low-overlap colloquial queries ($n=100$); Set 2 $=$ high-overlap exact queries ($n=50$); combined $n=150$. Hit counts are shown in parentheses.}
+\label{tab:app-alpha-grid}
+\begin{tabular}{cc cccc c cccc}
+\toprule
+ & & \multicolumn{4}{c}{\textbf{Set 1: Low-Overlap ($n=100$)}} & \textbf{Set 2 ($n=50$)} & \multicolumn{4}{c}{\textbf{Combined ($n=150$)}} \\
+\cmidrule(lr){3-6}\cmidrule(lr){7-7}\cmidrule(lr){8-11}
+$\alpha$ & $w_{\text{lex}}$ range & R@1 & R@3 & R@5 & MRR@5 & R@1 & R@1 & R@3 & R@5 & MRR@5 \\
+\midrule
+0.10 & $[0.10,\,0.55]$ & 0.5400 (54/100) & 0.7300 & 0.7700 & 0.6345 & 0.9600 (48/50) & 0.6800 (102/150) & 0.8200 & 0.8467 & 0.7497 \\
+0.20 & $[0.20,\,0.65]$ & 0.5300 (53/100) & 0.6900 & 0.7700 & 0.6195 & 0.9600 (48/50) & 0.6733 (101/150) & 0.7933 & 0.8467 & 0.7397 \\
+0.30 & $[0.30,\,0.75]$ & 0.4900 (49/100) & 0.6800 & 0.7300 & 0.5810 & 0.9600 (48/50) & 0.6467 (97/150) & 0.7867 & 0.8200 & 0.7140 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+The grid matches the main-text ablation (Table~\ref{tab:rrf-ablation}): combined R@1 is best at $\alpha = 0.10$ (102/150). As noted in the main text, $\alpha$ was swept on the same 150 queries, so $\alpha = 0.10$ is a tuned value pending held-out validation, and its one-query lead over dense-only is not statistically significant.
+
+% ---------------------------------------------------------------------
+\section{Taxonomy of In-the-Wild and Cold-Path Failure Modes}
+\label{app:taxonomy}
+% ---------------------------------------------------------------------
+
+The main paper states that the 53-day audit and 30-day cold-path replay exposed 14 state-machine landmines. No repository document enumerates all 14 as a numbered list, so Table~\ref{tab:app-taxonomy} reconstructs 14 distinct failure modes from the regression tests added by the P0/P1 cold-path fix (\texttt{tests/test\_p0\_p1\_coldpath\_fixes.py}, \texttt{tests/test\_memory\_p0\_fixes.py}, \texttt{tests/test\_unfinished\_state\_v2.py}), the audit table (Table~\ref{tab:audit}), and the cross-persona $N=3$ test (Table~\ref{tab:cross-persona-n3}). Where no per-mode measurement is recorded, the cell describes the verified state qualitatively instead of giving a number. Chinese example strings are rendered as English glosses or pinyin.
+
+\begin{table*}[t]
+\centering
+\scriptsize
+\caption{Appendix B: 14 failure modes found in the 53-day in-the-wild audit, the 30-day cold-path replay, and the cross-persona $N=3$ stress test.}
+\label{tab:app-taxonomy}
+\begin{tabular}{p{3.3cm}p{4.4cm}p{4.4cm}p{4.4cm}}
+\toprule
+\textbf{ID \& Failure Mode} & \textbf{Root Cause} & \textbf{Engineering Fix} & \textbf{Measured After-Fix State} \\
+\midrule
+F01 Soft-forget dream resurrection & The dream sampler explicitly preferred \texttt{status = suppressed} rows (the pre-fix docstring said suppressed books were drawn only in nightly dreams) & Dream sampling restricted to \texttt{status NOT IN ('suppressed', 'superseded')} & Forgotten memories resurrected on 23/23 nights before; 0 resurrections across the 30-day replay \\
+\addlinespace
+F02 Association-edge resurrection (\texttt{id=103}) & Hippocampus association edges and graph traversal did not filter \texttt{suppressed} endpoints & Incremental edge merge drops edges touching suppressed rows; soft-forget also cleans link and retention sidecars & Edge \texttt{id=103} no longer revives the forgotten memory; 0 resurrections in the 30-day replay; cross-persona soft-forget 0/9 per persona \\
+\addlinespace
+F03 Demoted old book overtaking newer memory & \texttt{\_degrade\_row} wrote the current time into \texttt{last\_accessed} when demoting detail $\rightarrow$ summary $\rightarrow$ ghost & Degradation preserves \texttt{last\_accessed} & 0 inversions; regression tests check both degradation steps \\
+\addlinespace
+F04 Dead reinforcement (\texttt{\_reinforce}) & \texttt{\_reinforce} read \texttt{hit.id}, but retrieval hits carry \texttt{book\_id}, so recalled memories were never reinforced & Reads \texttt{hit.book\_id} with legacy \texttt{id} fallback & \texttt{\_reinforce} active and tested (mv boost and \texttt{last\_accessed} update verified) \\
+\addlinespace
+F05 Guest overwriting owner facts & Trace sync lacked a speaker guard; a visitor turn (same or different user id) could be written as an owner fact & Visitor guard via user id and \texttt{books} speaker label; unknown speakers are skipped instead of defaulting to the owner & 0 guest cross-contamination \\
+\addlinespace
+F06 External text penetration & Forwarded or quoted third-party text and bridged shells were extracted as owner facts (e.g., a forwarded gardening tip, a book title inside a bridged shell) & External shells stripped; forwarded content excluded from extraction & 0 foreign-text penetration \\
+\addlinespace
+F07 Self-reply pollution & The companion's own replies could be mined as user facts & Reply extraction disabled by default (opt-in only) & 0 reply self-pollution \\
+\addlinespace
+F08 Echo ``koushui'' (saliva / a sip of water) misclassified as a drink habit & The drink regex matched ``he koushui'' (drink a sip of water); before the fix the extracted morning-drink value was ``koushui'' & Drink-value cleaning and verb-pattern tightening & \textbf{Partially fixed}: a re-run on the verification box shows the declarative echo now yields morning-drink value ``shui'' (water) instead of ``koushui'', so a spurious drink fact is still produced; question forms are gated \\
+\addlinespace
+F09 Same-subject facts crowding out the Day-1 allergy anchor & Bi-temporal recall scored every fact of the same subject equally, so newer unrelated facts pushed the rare Day-1 allergy fact out of the top ranks & Predicate / synonym / value hits scored high ($+6$ to $+8$); subject-only hits get a low base score & Day-1 low-frequency hard fact still ranks in the top 3 at Day 30 (design target stated in code; regression test passes) \\
+\addlinespace
+F10 Stale structured source overriding a newer fact & An older structured state file could overwrite a newer ledger fact & Stale-timestamp check skips older structured updates & Newer fact retained; newer structured updates still apply \\
+\addlinespace
+F11 2-gram spurious opinion drift & Shallow keyword / 2-gram overlap paired unrelated quotes as stance reversals & Drift anchors restricted; at least 2 shared anchors required without explicit topics; suppressed rows excluded & 85.7\% false pairings before; 0 false drift in the 30-day replay \\
+\addlinespace
+F12 Nightly hippocampus edge rebuild latency (91$\times$ drift) & Unindexed pairwise scans during nocturnal consolidation; full nightly overwrite also erased older cross-day edges & Inverted-index candidate pruning and incremental edge merge & 91$\times$ slowdown before; 551-item median 340.85 ms $\rightarrow$ 43.17 ms (7.9$\times$ speedup) \\
+\addlinespace
+F13 1--2 character Chinese entity \texttt{is\_grounded()} leak & Naive substring matching collided with common 1--2 character words & Strict short-entity grounding guard & 7/7 (100\%) leak $\rightarrow$ 0/7 (0\%) \\
+\addlinespace
+F14 Production \texttt{persona\_lint} alert false positives & Unstripped internal markup (\texttt{[THOUGHT: ...]}, \texttt{|||} bubble separators) and uncalibrated thresholds & Markup stripping, bubble splitting, recalibrated thresholds & 80\% FP on 100 real replies (\texttt{FAIL} $= 4$, 3 FP) $\rightarrow$ \texttt{FAIL} $= 1$ (the genuine raw \texttt{THOUGHT:} leak) \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\paragraph{Additional modes documented by regression tests.} The fix commit also covers modes outside the 14 rows above: bare ``jiao'' (``called'') name false positives, modal gates that stop extraction from questions, hypotheticals and jokes, unfinished-state items lacking 14-day decay, and suppressed topics rebounding through recent-speech summaries.
+
+\paragraph{English short-entity leak found by cross-persona testing.} The cross-persona $N=3$ stress test exposed a further word-level grounding leak that is not part of the original cold-path set: before commit \texttt{c8545d4}, short English entities such as \texttt{Go} and \texttt{CLI} leaked from external text in $2/5 = 40.0\%$ of the English persona's external-grounding cases, because English stopwords diluted the character 2-gram coverage signal. Commit \texttt{c8545d4} adds an ASCII content-word coverage guard for non-CJK candidates, after which the leak rate is $0/5 = 0.0\%$ (Table~\ref{tab:cross-persona-n3}).
+
+\paragraph{Related audit result.} The rule-based bi-temporal extractor reached 100\% on 50 self-authored tests but only 4.55\% precision (2/44) on 1,865 real human turns; after the modality and cross-speaker gates it reached 100.0\% (2/2, 0 FP) at low recall, which motivates the tiered cascade of Experiment 3 (Section~\ref{sec:exp3}).
+
+% ---------------------------------------------------------------------
+\section{Datasheet and Ethics Statement}
+\label{app:datasheet}
+% ---------------------------------------------------------------------
+
+This datasheet follows the structure proposed by Gebru et al.\ (2021), ``Datasheets for Datasets'' (cited here in plain text because the bibliography does not contain this entry).
+
+\paragraph{Motivation.} The corpus was created by operating a single personal companion agent continuously for 53 calendar days (2026-10-28 to 2026-12-19). It was not designed as a general benchmark. Its research value is diagnostic: it exposes long-horizon memory-hygiene failures (colloquial extraction collapse, grounding leaks, cold-path state machines that resurrect forgotten memories) that synthetic multi-session QA benchmarks do not test.
+
+\paragraph{Composition.} Table~\ref{tab:app-composition} gives the verified inventory. Counts come from the longitudinal corpus inventory document and the main paper.
+
+\begin{table*}[t]
+\centering
+\small
+\caption{Appendix C: composition of the 53-day single-user longitudinal deployment corpus.}
+\label{tab:app-composition}
+\begin{tabular}{p{5.5cm}p{10.5cm}}
+\toprule
+\textbf{Asset} & \textbf{Count and Notes} \\
+\midrule
+Deployment window & 53 consecutive days, 2026-10-28 to 2026-12-19; one real user and one persona \\
+Raw traces & 5,183 traces, of which 1,865 are pure human turns after removing system triggers, probes and mini-games \\
+Memory books & 1,352 books in four lifecycle states: \texttt{detail} 630, \texttt{summary} 272, \texttt{ghost} 393, \texttt{suppressed} 57 \\
+Diaries & 107 \\
+Dream logs & 44 nights \\
+Solver channel & 1,931 entries \\
+Life events & 2,219 entries \\
+Verbatim opinion ledger & 120 entries \\
+Reading logs & 111 entries covering 1,095 chapters \\
+Drawings & 98 images \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\paragraph{Collection process and single-user consent.} All records were produced during normal use of the companion by its owner, who is also the system's creator and operator. The owner consented to the use of the deployment logs for this internal audit and for aggregate reporting. No other person was recruited, and no crowd workers were involved.
+
+\paragraph{Third-party group-chat exclusion.} The deployment touched group-chat channels in which third parties spoke without written authorization. The governing rule is that original messages from such third parties must not appear in any public dataset, paper appendix or open-source repository, even with nicknames changed. Third-party group-chat messages are therefore hard-excluded from any release and from the evaluation sets; group-chat material may be used only as de-identified derived features or rewritten synthetic controls.
+
+\paragraph{Equal-length Chinese pseudonymization.} Identifying entities in Chinese text (personal names, nicknames, places) are replaced by pseudonyms with the same number of Chinese characters, for example a two-character name by another two-character pseudonym. Equal length is mandatory for two technical reasons. First, retrieval uses SQLite FTS5 over character 2-grams; replacing a two-character name with a longer placeholder changes the set of 2-grams, the document length statistics used by BM25, and the query--document overlap. Second, the grounding guard \texttt{is\_grounded()} and the short-entity leak tests depend on the character length of entities; the audit's 1--2 character entity cases (F13) would disappear if a two-character name became a long ASCII placeholder, which would distort benchmark difficulty. The longitudinal privacy guidance explicitly warns against replacing a two-character Chinese name with a long English placeholder for this reason.
+
+\paragraph{Distribution and non-release policy.} All code, synthetic stress suites, sanitized query benchmarks and aggregate telemetry are open-sourced. Raw private dialogue logs are permanently withheld. Diaries, dream logs, drawings and opinion ledgers may at most contribute structured statistics or owner-reviewed de-identified subsets.
+
+\paragraph{Maintenance.} The corpus is a fixed historical snapshot of the first 53 days. Future longitudinal studies should stamp every trace with the code commit, prompt hash and active book count from Day 54 onward.
+
+% ---------------------------------------------------------------------
+\section{Reproducibility Checklist and Artifact Mapping}
+\label{app:repro}
+% ---------------------------------------------------------------------
+
+\paragraph{Models and runtime registry.} Dense embeddings use the open-weight model \texttt{quentinz/bge-small-zh-v1.5} (512 dimensions) served by local Ollama; the Exp 1 metadata records a fresh-versus-stored embedding cosine of minimum 0.999998 and mean 0.999999 with matching dimensions. Exp 1 query generation used \texttt{qwen2.5vl:3b}. Experiment 3 ran with \texttt{provider=ollama}; the commit message identifies the local model as \texttt{qwen2.5:14b}, while the results JSON records only the provider. The Exp 1/2 metadata records Python 3.13.9 and numpy 2.3.5; the source database was opened read-only and its SHA-256 digest was unchanged before and after the run. No CPU/GPU hardware specification is recorded in the artifacts. The repository ships a Python/Node.js parity test for the OpenFish v2 PR kit that requires Adaptive RRF coverage, weights and scores to agree within an absolute tolerance of $1\times10^{-6}$; it passed on the verification box with Node.js v24.24.0. A Node.js v26 run is not recorded in the artifacts.
+
+\paragraph{Table-to-artifact mapping.} Table~\ref{tab:app-mapping} reproduces the mapping from \texttt{docs/PAPER\_ARTIFACT\_GUIDE.md}.
+
+\begin{table*}[t]
+\centering
+\scriptsize
+\caption{Appendix D: paper tables mapped to source artifacts and reproduction commands (from \texttt{docs/PAPER\_ARTIFACT\_GUIDE.md}).}
+\label{tab:app-mapping}
+\begin{tabular}{p{3.2cm}p{5.6cm}p{7.6cm}}
+\toprule
+\textbf{Paper Reference} & \textbf{Source Artifact} & \textbf{Reproduction Command} \\
+\midrule
+Table~\ref{tab:audit} & \texttt{paper\_arxiv.tex}, \texttt{docs/BENCHMARK\_REPORT.md} & \texttt{python run\_tests.py} \\
+Table~\ref{tab:exp1} & \texttt{benchmarks/openfish\_v2/exp12\_results.json} & \texttt{python benchmarks/openfish\_v2/bench\_openfish\_v2.py} \\
+Table~\ref{tab:rrf-ablation} & \texttt{benchmarks/openfish\_v2/rrf\_ablation\_results.json} & \texttt{python benchmarks/openfish\_v2/bench\_rrf\_ablation.py --provider ollama} \\
+Table~\ref{tab:exp2} & \texttt{benchmarks/openfish\_v2/exp12\_results.json} & \texttt{python benchmarks/openfish\_v2/bench\_openfish\_v2.py} \\
+Table~\ref{tab:exp2b-paraphrase} & \texttt{benchmarks/openfish\_v2/exp2b\_paraphrase\_results.json} & \texttt{python benchmarks/openfish\_v2/bench\_paraphrase\_dedup.py --provider ollama} \\
+Table~\ref{tab:exp3-cascade-pareto} & \texttt{benchmarks/openfish\_v2/cascade\_pareto\_results.json} & \texttt{python benchmarks/openfish\_v2/bench\_cascade\_pareto.py --provider ollama} \\
+Table~\ref{tab:replay} & \texttt{docs/REPLAY\_53DAY\_SPEC.md} & Pending cloud API budget execution; all result cells remain \textsc{[TBD]} \\
+Table~\ref{tab:cross-persona-n3} & \texttt{benchmarks/cross\_persona\_n3/cross\_persona\_n3\_results.json} & \texttt{python benchmarks/cross\_persona\_n3/bench\_cross\_persona\_n3.py --tools-dir chat\_bridge/tools --strict-repo} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\paragraph{Figures.} Figures 1--6 are released as SVG files (\texttt{fig1\_architecture.svg} through \texttt{fig6\_exp3\_cascade\_pareto.svg}) with PGFPlots sources in \texttt{figures\_pgfplots.tex}.
+
+\paragraph{Offline zero-API checks.} Without Ollama: \texttt{python run\_tests.py}; the cross-persona command above; \texttt{bench\_cascade\_pareto.py --dry-run-mock}; \texttt{bench\_paraphrase\_dedup.py --offline-sim}; \texttt{bench\_openfish\_v2.py --quick}. Full live runs require \texttt{ollama pull quentinz/bge-small-zh-v1.5} and \texttt{ollama pull qwen2.5:14b}. The standalone package is checked with \texttt{pip install -e packages/biomimetic\_memory} followed by \texttt{biomimetic-doctor}.
+
+\paragraph{Test suite and anti-drift gatekeeper.} The artifact guide reports \texttt{run\_tests.py} at 408 tests with 0 failures. On the verification box, the latest repository revision ran 448 tests with 0 assertion failures; 5 test modules failed to import only because \texttt{pytest} was not installed, and 6 tests were skipped. The repository also ships \texttt{paper/verify\_paper\_numbers.py}, a standard-library gatekeeper that checks JSON integrity and anti-mock contamination, LaTeX static health (ASCII and control characters, braces, environments, citations), cross-file metric consistency between JSON, LaTeX, proposal and SVG, SVG validity, and a privacy scan. On the latest revision it reported 64 passes, 4 warnings and 0 failures; the warnings are string-match misses in the proposal and in Figure 6, not numeric disagreements.
+
+% end of appendix_arxiv.tex

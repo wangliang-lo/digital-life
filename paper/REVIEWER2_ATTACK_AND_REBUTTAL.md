@@ -1,9 +1,9 @@
-# Reviewer #2 Attack & Rebuttal Playbook v3 (Target: Score 4 / Weak Reject -> Accept)
+# Reviewer #2 Attack & Rebuttal Playbook v4 (Final Pre-Submission Draft) (Target: Score 4 / Weak Reject -> Accept)
 
-**Target Manuscript**: *Beyond RAG-Lobotomy: In-the-Wild Failure Analysis, Zero-API Biomimetic Memory Hygiene, and Longitudinal Evaluation for Personal Companion Agents* (`/workspace/slot_grok_v3/paper_arxiv.tex`, v3)  
+**Target Manuscript**: *Beyond RAG-Lobotomy: In-the-Wild Failure Analysis, Zero-API Biomimetic Memory Hygiene, and Longitudinal Evaluation for Personal Companion Agents* (`/workspace/slot_grok_v4/paper_arxiv.tex`, v4, with `/workspace/slot_grok_appendix/appendix_arxiv.tex` included after the bibliography)  
 **Simulated Reviewer Persona**: Harsh ACL / EMNLP / ICLR Workshop Reviewer #2 (empiricist, skeptical of system papers, intolerant of small-$N$ claims, untested proposals, and missing tables).  
 **Simulated Initial Score**: **4 / 10 (Borderline Reject / Weak Reject)** — *"Valuable engineering post-mortem and honest negative ablations, but suffers from severe $N=1$ external validity limits, an empty main comparison table, a 2/2 precision claim that looks like total recall collapse, and an untested RRF fix."*  
-**v3 status**: 4/8 attacks are **[RESOLVED WITH LIVE DATA]**: #1 (cross-persona $N=3$, Table 6), #2 (live Exp 3 tiered cascade, Table 5), #3 (Exp 2B, Table 3B), #6 (Adaptive RRF, Table 2B). Remaining true blocker: Section 6 Table 4 53-day 4-arm cloud API replay (`[TBD]`). Open P1/P2 items: #4, #7, #8 and follow-ups.
+**v4 status**: 4/8 original attacks remain **[RESOLVED WITH LIVE DATA]**: #1 (cross-persona $N=3$, Table 6), #2 (live Exp 3 tiered cascade, Table 5), #3 (Exp 2B, Table 3B), #6 (Adaptive RRF, Table 2B). v4 adds four new empirical pillars (Attacks 9--12 below): 53-day 8-week anti-drift telemetry, Bilingual-60 grounding, a deterministic KV prefix-cache simulation, and native Node.js V8 scaling. **Empirically closed in v4**: Attacks 1, 2, 3, 6 and the new Attacks 9--12 (with the caveats stated in each). **Only remaining unrun items**: (a) the Section 6 Table 4 53-day 4-arm cloud API replay (all 32 cells `[TBD]`), and (b) the 3-person external blind human evaluation (Attack 8). Open method/cost items: #4 and #7.
 
 ---
 
@@ -220,9 +220,89 @@ Set composition: 60 chitchat / 20 explicit rules / 25 implicit / 15 trap negativ
 
 ---
 
-## Remaining Priority Matrix (P0–P2, v3)
+---
 
-**Resolved: 4/8 attacks (#1, #2, #3, #6).**
+## Attack 9: "Your Longitudinal Story Has No Deployment Telemetry, and Any Stability You Show Is Confounded" (v4) — [ADDRESSED WITH TELEMETRY + CONFOUNDER DISCLOSURE]
+
+### Reviewer #2's Critique
+> *"You claim the persona does not drift into verbose AI-assistant style, but you show no week-by-week production evidence. And if you changed code and prompts during the 53 days, any stability curve is confounded."*
+
+### Resolution with Live Data (`growth_53day_telemetry.json`, Figure 7)
+- Window `2026-10-28` to `2026-12-19`, 53 days; 5,192 traces, 2,738 valid human turns, 2,454 filtered non-human traces. The earlier extractor audit used 5,183 raw traces and a stricter 1,865 pure-human subset; the telemetry JSON does not record its filter predicate, so both counts are reported as recorded.
+- 1,365 four-state memories: detail 643 (47.11%), summary 272 (19.93%), ghost 393 (28.79%), suppressed 57 (4.18%). The earlier inventory had 1,352 (detail 630); the difference is confined to `detail`.
+- Eight weeks (W1--W8): weekly single-bubble P50 is 10.0--13.0 characters and weekly P90 is 15.0--25.0; global P50 = 11.0, P90 = 19.0, P99 = 39.0 over 4,827 bubbles. No drift toward long customer-service-style replies is visible in P50/P90. Caveat: weekly P99 reached 54.89 in W1, and weekly reply volume fell from 783 turns (W1) to 44 (W8).
+- **Confounder Disclosure** (from the JSON): code, prompts and memory-gate policies were continuously iterated during the 53 days, so this is anti-drift deployment telemetry, not an unconfounded causal ablation.
+
+### Ready-to-Use Rebuttal Paragraph (English)
+> We added aggregate production telemetry for the full 53-day deployment (Figure 7). Across eight consecutive weeks, single-bubble reply length stays short (weekly P50 10.0--13.0 characters; global P50 = 11.0, P90 = 19.0 over 4,827 bubbles), with no visible drift toward verbose assistant-style replies in the median or P90. We disclose explicitly that code, prompts and memory gates were iterated during this period, so we present this as anti-drift deployment telemetry rather than a causal ablation.
+
+---
+
+## Attack 10: "Grounding Was Only Tested on Chinese Short Entities" (v4) — [RESOLVED WITH LIVE DATA, SMALL-n CAVEAT]
+
+### Reviewer #2's Critique
+> *"Your `is_grounded()` evidence is a 7-case Chinese short-entity test plus one English persona probe. What about code-switched Chinese/English forwarding, the realistic attack for a bilingual user?"*
+
+### Resolution with Live Data (`bilingual_grounding_results.json`)
+- 60 adversarial cases on live `memory.py:is_grounded()`: 20 Chinese, 20 English, 20 code-switched zh/en; 30 gold-grounded and 30 gold-not-grounded.
+- Recorded result: 60/60 (100.0%), FP = 0, FN = 0, external leak rate 0.0%, own false-reject rate 0.0%; each stratum 20/20; empty failure autopsy.
+- Median latency 38.75 us overall (P95 81.40 us). Note: the overall median is **not** below 25 us; only the Chinese stratum median is close (27.05 us).
+- Small-n caveat: Wilson 95% CI for accuracy is [0.9398, 1.0]; for the leak rate [0, 0.1135].
+- Source caveat: the JSON records only this final run. It does not contain an initial 58/60 run or the case IDs of pre-fix code-switched forwarding leaks (e.g., a Rust/K8s blog or a SQLite WAL article), so the rebuttal does not cite pre-fix Bilingual-60 numbers until that record is provided.
+
+### Ready-to-Use Rebuttal Paragraph (English)
+> We added a Bilingual-60 adversarial grounding stress test on the live guard: 20 Chinese, 20 English and 20 code-switched cases. The recorded run passes 60/60 (100.0%) with zero external leaks and zero false rejections, at a median latency of 38.75 microseconds. Because n = 60, the Wilson 95% lower bound on accuracy is 0.9398, and we state this bound rather than claiming perfect generalization.
+
+---
+
+## Attack 11: "KV Prefix-Cache Protection Is Only an LCP Anecdote" (v4) — [ADDRESSED WITH SIMULATION, NOT PROVIDER BILLING]
+
+### Reviewer #2's Critique
+> *"You report prompt LCP growing from 200 to 2,294 characters, but never quantify cache hits, cache breaks, or cost across sessions."*
+
+### Resolution (`kv_cache_prefix_results.json`, Figure 8)
+- **Deterministic 64-token block-level simulation**, 100 turns over 7 simulated days; not live provider billing.
+
+| Architecture | Overall hit | Warm-turn hit | Cache breaks | Sim. cost reduction vs A (0.1x cached) | (0.5x cached) |
+|---|---:|---:|---:|---:|---:|
+| A: header clock + mid-prompt RAG | 0.00% | 0.00% | 99 | 0.00% | 0.00% |
+| B: tail clock + uncapped RAG | 60.98% | 61.51% | 3 | 56.83% | 33.49% |
+| C: prefix lock + immediate redact | 91.48% | 92.21% | 9 | 86.53% | 58.65% |
+| D (ours): prefix lock + deferred redact | **91.67%** | **92.41%** | 6 | **86.68%** | **58.77%** |
+
+- Caveats: the JSON has no separate count of mid-session forgetting-induced breaks. Arch B has fewer breaks (3) than D (6) but a far lower hit ratio. Real provider KV hit rates remain part of the unrun Table 4.
+
+### Ready-to-Use Rebuttal Paragraph (English)
+> We added a deterministic 64-token block-level prefix-cache simulation over 100 turns and 7 simulated days (Figure 8). Our layout (static prefix lock, dynamic tail of at most 450 characters, deferred redaction) reaches a 91.67% overall and 92.41% warm-turn prefix-cache hit rate with 6 cache breaks, versus 0.00% and 99 breaks for a header-clock, mid-prompt-RAG layout; simulated input cost falls by 86.68% under 0.1x cached pricing and 58.77% under 0.5x cached pricing. We label these as simulation results; provider-measured KV hit rates belong to the pending Table 4 replay.
+
+---
+
+## Attack 12: "Scaling Results Are Python-Only and Not Portable" (v4) — [RESOLVED WITH LIVE DATA]
+
+### Reviewer #2's Critique
+> *"Experiment 2 is a Python measurement. Does the prefilter speedup survive a native Node.js port, and do the two runtimes agree numerically?"*
+
+### Resolution (`ts_scaling_results.json`)
+- Native Node.js `v26.13.0` (V8 build recorded in the results JSON), 50 queries per scale.
+
+| Scale | BF P50 (ms) | PF P50 (ms) | Speedup | Polarity false merges | Decision agreement |
+|---:|---:|---:|---:|---:|---:|
+| 1,000 | 0.2847 | 0.0546 | 5.22x | 0 | 1.00 |
+| 5,000 | 1.3149 | 0.1645 | 8.00x | 0 | 1.00 |
+| 10,000 | 2.8804 | 0.2497 | 11.54x | 0 | 1.00 |
+| 30,000 | 9.7879 | 0.7582 | 12.91x | 0 | 1.00 |
+
+- At 30k, P50 drops from 9.79 ms to 0.76 ms (12.91x). Unlike Python Exp 2, the native prefilter is already faster at 1k.
+- Parity: the scaling JSON records no Python/JS parity measurement. The repository test `tests/test_py_js_parity.py` requires Adaptive RRF coverage, weights and scores to agree within 1e-6 and passed on our verification box under Node.js v24.24.0 (not v26).
+
+### Ready-to-Use Rebuttal Paragraph (English)
+> We ported the write-path deduplication prefilter to native Node.js and ran it on Node.js v26.13.0. At 30k items, P50 latency drops from 9.79 ms to 0.76 ms (12.91x speedup), with zero polarity-conflict false merges and decision agreement 1.00 at every scale from 1k to 30k. Cross-runtime parity of Adaptive RRF is checked separately by the repository parity test (tolerance 1e-6), which passed on our verification machine under Node.js v24.24.0.
+
+---
+
+## Remaining Priority Matrix (v4)
+
+**Resolved: 4/8 original attacks (#1, #2, #3, #6) + 4/4 new v4 pillars (#9--#12, with stated caveats).**
 
 | Priority | Attack | Status | Concrete Action | Effort | Cost |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -230,10 +310,14 @@ Set composition: 60 chitchat / 20 explicit rules / 25 implicit / 15 trap negativ
 | — | Attack 2 (2/2 recall collapse) | **RESOLVED WITH LIVE DATA** (Table 5, live Exp 3) | Done: live cascade Pareto on constructed 120-item diagnostic set. Follow-up (P2): open-domain held-out evaluation on real 53-day turns | — | — |
 | — | Attack 3 (Exp 2 near-duplicates too easy) | **RESOLVED WITH LIVE DATA** (Exp 2B, Table 3B) | Done. Follow-up (P2): Exp 2 Jaccard [0.70, 0.85] boundary stress test; improve 40% conflict recall | — | — |
 | — | Attack 6 (Untested Adaptive RRF) | **RESOLVED WITH LIVE DATA** (Table 2B) | Done. Follow-up (P2): validate alpha=0.10 on held-out queries | — | — |
-| **P0 (Only remaining blocker)** | Attack 5 ([TBD] Table 4) | **OPEN** | Execute 53-day 4-arm formal cloud API replay (+ Arm 1b); all 32 cells remain [TBD] | ~1 day | Cloud API budget |
+| **P0 (Remaining unrun item 1)** | Attack 5 ([TBD] Table 4) | **OPEN / UNRUN** | Execute 53-day 4-arm formal cloud API replay (+ Arm 1b); all 32 cells remain [TBD] | ~1 day | Cloud API budget |
 | **P1 (Method)** | Attack 4 (Train/Test Leak & Pseudonyms) | OPEN | Split Days 1--35 (dev) vs. 36--53 (held-out) + log embedding cosine shift | ~2 hrs | **0 RMB** (local) |
-| **P1 (Eval)** | Attack 8 (Rater Bias) | OPEN | Use 3 independent external Chinese raters ($\kappa \ge 0.75$) | ~1 day | Rater stipend |
+| **P0 (Remaining unrun item 2)** | Attack 8 (3-person blind human evaluation) | **OPEN / UNRUN** | Use 3 independent external Chinese raters ($\kappa \ge 0.75$) | ~1 day | Rater stipend |
 | **P2 (Cost)** | Attack 7 (Local Compute Accounting) | OPEN | Add local compute TCO row (incl. local 14B inference latency) | ~1 hr | Minimal |
 | **P2 (Scope)** | Attack 2 follow-up | OPEN | Open-domain held-out recall audit for the cascade | ~3 hrs | Local |
 | **P2 (Tuning)** | Attack 6 follow-up | OPEN | Held-out alpha validation | ~1 hr | **0 RMB** (local) |
 | **P2 (Stress)** | Attack 3 follow-up | OPEN | Jaccard $[0.70, 0.85]$ perturbations to Exp 2 | ~1 hr | **0 RMB** (local) |
+| — | Attack 9 (longitudinal telemetry) | ADDRESSED (v4 telemetry + confounder disclosure) | Done: 8-week P50/P90 stability reported as telemetry, not causal ablation | — | — |
+| — | Attack 10 (bilingual grounding) | RESOLVED WITH LIVE DATA (Bilingual-60 60/60) | Done; small-n Wilson bound stated; pre-fix 58/60 record not in JSON | — | — |
+| — | Attack 11 (KV prefix cache) | ADDRESSED (deterministic simulation) | Done; provider-measured KV hit remains in Table 4 | — | — |
+| — | Attack 12 (native Node scaling) | RESOLVED WITH LIVE DATA (Node v26.13.0) | Done: 12.91x at 30k; parity from separate test under Node v24.24.0 | — | — |

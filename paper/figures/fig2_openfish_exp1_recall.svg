@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="980" height="520" viewBox="0 0 980 520" role="img">
   <title>OpenFish Experiment 1: Low-Overlap Retrieval Recall</title>
-  <desc>Grouped bar chart comparing Pure FTS5, Fixed Hybrid, and Dense-Only Ablation across R@1, R@3, R@5, and MRR@5 on n=100 low-overlap queries.</desc>
+  <desc>Grouped bar chart comparing Pure FTS5, Fixed Hybrid, and Dense-Only Ablation on n=100 low-overlap queries.</desc>
   <defs>
     <marker id="arr-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#D55E00" />

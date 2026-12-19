@@ -145,6 +145,14 @@ def main(argv: list[str] | None = None) -> int:
         "tests.test_blind_eval_scorer",
         "tests.test_py_js_parity",
         "tests.test_eval_holdout_dirty",
+        "tests.test_sdk_mcp_parity_v2",
+        "tests.test_webhook_bridge",
+        "tests.test_bilingual_grounding",
+        "tests.test_bench_kv_cache_prefix",
+        "tests.test_analyze_53day_growth",
+        "tests.test_inspector_ui",
+        "tests.test_holdout_label_workbench",
+        "tests.test_prepare_release_bundle",
     ]
     loader = unittest.defaultTestLoader
     suite = unittest.TestSuite(loader.loadTestsFromName(name) for name in names)

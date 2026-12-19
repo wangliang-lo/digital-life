@@ -103,6 +103,7 @@ class TestPluggableAdapters(unittest.TestCase):
                     "biomimetic_soft_forget",
                     "biomimetic_inspect",
                     "biomimetic_sleep_consolidate",
+                    "biomimetic_enqueue_redaction",
                 },
             )
 

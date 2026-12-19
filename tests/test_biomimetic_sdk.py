@@ -94,7 +94,7 @@ class TestBiomimeticSDK(unittest.TestCase):
         names = {s["name"] for s in schemas}
         self.assertEqual(
             names,
-            {"biomimetic_before_reply", "biomimetic_after_reply", "biomimetic_sleep_consolidate"},
+            {"biomimetic_before_reply", "biomimetic_after_reply", "biomimetic_sleep_consolidate", "biomimetic_enqueue_redaction"},
         )
         for s in schemas:
             self.assertIn("inputSchema", s)

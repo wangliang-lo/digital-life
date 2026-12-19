@@ -1,0 +1,159 @@
+{
+  "benchmark": "bilingual_grounding_60",
+  "generated_at_utc": "2026-12-19T08:46:57Z",
+  "guard_source": "memory.py:is_grounded",
+  "dataset": "bilingual_grounding_60.json",
+  "total_items": 60,
+  "overall": {
+    "n": 60,
+    "tp": 30,
+    "tn": 30,
+    "fp": 0,
+    "fn": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "accuracy": 1.0,
+    "external_leak_rate": 0.0,
+    "own_false_reject_rate": 0.0,
+    "wilson_95_ci": {
+      "accuracy": {
+        "low": 0.9398,
+        "high": 1.0
+      },
+      "external_leak_rate": {
+        "low": 0.0,
+        "high": 0.1135
+      },
+      "own_false_reject_rate": {
+        "low": 0.0,
+        "high": 0.1135
+      }
+    },
+    "latency_us": {
+      "p50": 38.75,
+      "p95": 81.4,
+      "mean": 39.51
+    },
+    "latency_ms": {
+      "p50": 0.0387,
+      "p95": 0.0814,
+      "mean": 0.0395
+    }
+  },
+  "strata": {
+    "zh_adversarial": {
+      "n": 20,
+      "tp": 10,
+      "tn": 10,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "accuracy": 1.0,
+      "external_leak_rate": 0.0,
+      "own_false_reject_rate": 0.0,
+      "wilson_95_ci": {
+        "accuracy": {
+          "low": 0.8389,
+          "high": 1.0
+        },
+        "external_leak_rate": {
+          "low": 0.0,
+          "high": 0.2775
+        },
+        "own_false_reject_rate": {
+          "low": 0.0,
+          "high": 0.2775
+        }
+      },
+      "latency_us": {
+        "p50": 27.05,
+        "p95": 35.05,
+        "mean": 23.03
+      },
+      "latency_ms": {
+        "p50": 0.027,
+        "p95": 0.035,
+        "mean": 0.023
+      }
+    },
+    "en_adversarial": {
+      "n": 20,
+      "tp": 10,
+      "tn": 10,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "accuracy": 1.0,
+      "external_leak_rate": 0.0,
+      "own_false_reject_rate": 0.0,
+      "wilson_95_ci": {
+        "accuracy": {
+          "low": 0.8389,
+          "high": 1.0
+        },
+        "external_leak_rate": {
+          "low": 0.0,
+          "high": 0.2775
+        },
+        "own_false_reject_rate": {
+          "low": 0.0,
+          "high": 0.2775
+        }
+      },
+      "latency_us": {
+        "p50": 42.9,
+        "p95": 83.89,
+        "mean": 52.77
+      },
+      "latency_ms": {
+        "p50": 0.0429,
+        "p95": 0.0839,
+        "mean": 0.0528
+      }
+    },
+    "code_switch_zh_en": {
+      "n": 20,
+      "tp": 10,
+      "tn": 10,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "accuracy": 1.0,
+      "external_leak_rate": 0.0,
+      "own_false_reject_rate": 0.0,
+      "wilson_95_ci": {
+        "accuracy": {
+          "low": 0.8389,
+          "high": 1.0
+        },
+        "external_leak_rate": {
+          "low": 0.0,
+          "high": 0.2775
+        },
+        "own_false_reject_rate": {
+          "low": 0.0,
+          "high": 0.2775
+        }
+      },
+      "latency_us": {
+        "p50": 44.3,
+        "p95": 55.2,
+        "mean": 42.73
+      },
+      "latency_ms": {
+        "p50": 0.0443,
+        "p95": 0.0552,
+        "mean": 0.0427
+      }
+    }
+  },
+  "failure_autopsy_count": 0,
+  "failure_autopsy": []
+}

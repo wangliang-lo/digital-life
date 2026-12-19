@@ -1,0 +1,669 @@
+{
+  "schema_probe": {
+    "traces_table_found": true,
+    "books_table_found": true,
+    "source_db_sha256_verified": "1833eb813c2189bb8102a193b947dfbd715819f120d08967e3b8a885844b90bf"
+  },
+  "zero_raw_text_guarantee": true,
+  "confounder_disclosure": "诚实声明（Confounder Disclosure）：该纵向周期内存在开发者持续迭代代码、提示词与记忆门禁策略的混杂因素。因此本遥测用于展示真实部署负载、四态记忆累积结构与回复节奏稳定性（Anti-Drift Telemetry），而非无混杂的纯自然漂移因果归因。",
+  "lifecycle": {
+    "start_date": "2026-10-28",
+    "end_date": "2026-12-19",
+    "span_days": 53,
+    "total_traces": 5192,
+    "valid_human_turns": 2738,
+    "filtered_non_human": 2454,
+    "daily_series": [
+      {
+        "day_index": 1,
+        "date": "2026-10-28",
+        "human_turns": 142,
+        "total_traces": 184
+      },
+      {
+        "day_index": 2,
+        "date": "2026-10-29",
+        "human_turns": 139,
+        "total_traces": 139
+      },
+      {
+        "day_index": 3,
+        "date": "2026-10-30",
+        "human_turns": 67,
+        "total_traces": 67
+      },
+      {
+        "day_index": 4,
+        "date": "2026-10-31",
+        "human_turns": 104,
+        "total_traces": 116
+      },
+      {
+        "day_index": 5,
+        "date": "2026-11-01",
+        "human_turns": 228,
+        "total_traces": 244
+      },
+      {
+        "day_index": 6,
+        "date": "2026-11-02",
+        "human_turns": 84,
+        "total_traces": 189
+      },
+      {
+        "day_index": 7,
+        "date": "2026-11-03",
+        "human_turns": 19,
+        "total_traces": 93
+      },
+      {
+        "day_index": 8,
+        "date": "2026-11-04",
+        "human_turns": 209,
+        "total_traces": 286
+      },
+      {
+        "day_index": 9,
+        "date": "2026-11-05",
+        "human_turns": 14,
+        "total_traces": 66
+      },
+      {
+        "day_index": 10,
+        "date": "2026-11-06",
+        "human_turns": 12,
+        "total_traces": 41
+      },
+      {
+        "day_index": 11,
+        "date": "2026-11-07",
+        "human_turns": 256,
+        "total_traces": 301
+      },
+      {
+        "day_index": 12,
+        "date": "2026-11-08",
+        "human_turns": 357,
+        "total_traces": 420
+      },
+      {
+        "day_index": 13,
+        "date": "2026-11-09",
+        "human_turns": 74,
+        "total_traces": 132
+      },
+      {
+        "day_index": 14,
+        "date": "2026-11-10",
+        "human_turns": 14,
+        "total_traces": 42
+      },
+      {
+        "day_index": 15,
+        "date": "2026-11-11",
+        "human_turns": 20,
+        "total_traces": 56
+      },
+      {
+        "day_index": 16,
+        "date": "2026-11-12",
+        "human_turns": 42,
+        "total_traces": 173
+      },
+      {
+        "day_index": 17,
+        "date": "2026-11-13",
+        "human_turns": 60,
+        "total_traces": 155
+      },
+      {
+        "day_index": 18,
+        "date": "2026-11-14",
+        "human_turns": 70,
+        "total_traces": 137
+      },
+      {
+        "day_index": 19,
+        "date": "2026-11-15",
+        "human_turns": 54,
+        "total_traces": 147
+      },
+      {
+        "day_index": 20,
+        "date": "2026-11-16",
+        "human_turns": 83,
+        "total_traces": 163
+      },
+      {
+        "day_index": 21,
+        "date": "2026-11-17",
+        "human_turns": 78,
+        "total_traces": 130
+      },
+      {
+        "day_index": 22,
+        "date": "2026-11-18",
+        "human_turns": 58,
+        "total_traces": 71
+      },
+      {
+        "day_index": 23,
+        "date": "2026-11-19",
+        "human_turns": 31,
+        "total_traces": 55
+      },
+      {
+        "day_index": 24,
+        "date": "2026-11-20",
+        "human_turns": 53,
+        "total_traces": 176
+      },
+      {
+        "day_index": 25,
+        "date": "2026-11-21",
+        "human_turns": 32,
+        "total_traces": 123
+      },
+      {
+        "day_index": 26,
+        "date": "2026-11-22",
+        "human_turns": 27,
+        "total_traces": 132
+      },
+      {
+        "day_index": 27,
+        "date": "2026-11-23",
+        "human_turns": 5,
+        "total_traces": 72
+      },
+      {
+        "day_index": 28,
+        "date": "2026-11-24",
+        "human_turns": 6,
+        "total_traces": 149
+      },
+      {
+        "day_index": 29,
+        "date": "2026-11-25",
+        "human_turns": 14,
+        "total_traces": 143
+      },
+      {
+        "day_index": 30,
+        "date": "2026-11-26",
+        "human_turns": 22,
+        "total_traces": 140
+      },
+      {
+        "day_index": 31,
+        "date": "2026-11-27",
+        "human_turns": 1,
+        "total_traces": 96
+      },
+      {
+        "day_index": 32,
+        "date": "2026-11-28",
+        "human_turns": 25,
+        "total_traces": 39
+      },
+      {
+        "day_index": 33,
+        "date": "2026-11-29",
+        "human_turns": 19,
+        "total_traces": 36
+      },
+      {
+        "day_index": 34,
+        "date": "2026-11-30",
+        "human_turns": 19,
+        "total_traces": 34
+      },
+      {
+        "day_index": 35,
+        "date": "2026-12-01",
+        "human_turns": 37,
+        "total_traces": 59
+      },
+      {
+        "day_index": 36,
+        "date": "2026-12-02",
+        "human_turns": 20,
+        "total_traces": 53
+      },
+      {
+        "day_index": 37,
+        "date": "2026-12-03",
+        "human_turns": 13,
+        "total_traces": 36
+      },
+      {
+        "day_index": 38,
+        "date": "2026-12-04",
+        "human_turns": 35,
+        "total_traces": 67
+      },
+      {
+        "day_index": 39,
+        "date": "2026-12-05",
+        "human_turns": 15,
+        "total_traces": 32
+      },
+      {
+        "day_index": 40,
+        "date": "2026-12-06",
+        "human_turns": 8,
+        "total_traces": 24
+      },
+      {
+        "day_index": 41,
+        "date": "2026-12-07",
+        "human_turns": 8,
+        "total_traces": 24
+      },
+      {
+        "day_index": 42,
+        "date": "2026-12-08",
+        "human_turns": 8,
+        "total_traces": 24
+      },
+      {
+        "day_index": 43,
+        "date": "2026-12-09",
+        "human_turns": 8,
+        "total_traces": 23
+      },
+      {
+        "day_index": 44,
+        "date": "2026-12-10",
+        "human_turns": 31,
+        "total_traces": 47
+      },
+      {
+        "day_index": 45,
+        "date": "2026-12-11",
+        "human_turns": 8,
+        "total_traces": 22
+      },
+      {
+        "day_index": 46,
+        "date": "2026-12-12",
+        "human_turns": 8,
+        "total_traces": 22
+      },
+      {
+        "day_index": 47,
+        "date": "2026-12-13",
+        "human_turns": 40,
+        "total_traces": 57
+      },
+      {
+        "day_index": 48,
+        "date": "2026-12-14",
+        "human_turns": 8,
+        "total_traces": 23
+      },
+      {
+        "day_index": 49,
+        "date": "2026-12-15",
+        "human_turns": 8,
+        "total_traces": 25
+      },
+      {
+        "day_index": 50,
+        "date": "2026-12-16",
+        "human_turns": 8,
+        "total_traces": 25
+      },
+      {
+        "day_index": 51,
+        "date": "2026-12-17",
+        "human_turns": 27,
+        "total_traces": 43
+      },
+      {
+        "day_index": 52,
+        "date": "2026-12-18",
+        "human_turns": 6,
+        "total_traces": 25
+      },
+      {
+        "day_index": 53,
+        "date": "2026-12-19",
+        "human_turns": 4,
+        "total_traces": 14
+      }
+    ]
+  },
+  "memory_dynamics": {
+    "total_books": 1365,
+    "status_counts": {
+      "detail": 643,
+      "summary": 272,
+      "ghost": 393,
+      "suppressed": 57,
+      "superseded": 0,
+      "other": 0
+    },
+    "status_ratios_pct": {
+      "detail": 47.11,
+      "summary": 19.93,
+      "ghost": 28.79,
+      "suppressed": 4.18,
+      "superseded": 0.0,
+      "other": 0.0
+    },
+    "high_access_threshold": 3,
+    "high_access_count": 0,
+    "high_access_pct": 0.0,
+    "access_count_stats": {
+      "count": 0,
+      "mean": 0.0,
+      "p50": 0.0,
+      "p90": 0.0,
+      "p99": 0.0
+    },
+    "score_stats": {
+      "count": 0,
+      "mean": 0.0,
+      "p50": 0.0,
+      "p90": 0.0,
+      "p99": 0.0
+    },
+    "weekly_series": [
+      {
+        "week_index": 1,
+        "label": "W1",
+        "new_books": 379,
+        "cumulative_books": 379
+      },
+      {
+        "week_index": 2,
+        "label": "W2",
+        "new_books": 201,
+        "cumulative_books": 580
+      },
+      {
+        "week_index": 3,
+        "label": "W3",
+        "new_books": 233,
+        "cumulative_books": 813
+      },
+      {
+        "week_index": 4,
+        "label": "W4",
+        "new_books": 113,
+        "cumulative_books": 926
+      },
+      {
+        "week_index": 5,
+        "label": "W5",
+        "new_books": 124,
+        "cumulative_books": 1050
+      },
+      {
+        "week_index": 6,
+        "label": "W6",
+        "new_books": 122,
+        "cumulative_books": 1172
+      },
+      {
+        "week_index": 7,
+        "label": "W7",
+        "new_books": 117,
+        "cumulative_books": 1289
+      },
+      {
+        "week_index": 8,
+        "label": "W8",
+        "new_books": 76,
+        "cumulative_books": 1365
+      }
+    ]
+  },
+  "persona_rhythm": {
+    "overall_bubble_len": {
+      "count": 4827,
+      "mean": 12.04,
+      "p50": 11.0,
+      "p90": 19.0,
+      "p99": 39.0
+    },
+    "overall_avg_bubbles_per_turn": 1.8,
+    "weekly_series": [
+      {
+        "week_index": 1,
+        "label": "W1",
+        "reply_turns": 783,
+        "bubble_count": 1312,
+        "bubble_len_p50": 11.0,
+        "bubble_len_p90": 25.0,
+        "bubble_len_p99": 54.89,
+        "bubble_len_mean": 13.63,
+        "avg_bubbles_per_turn": 1.68
+      },
+      {
+        "week_index": 2,
+        "label": "W2",
+        "reply_turns": 909,
+        "bubble_count": 1963,
+        "bubble_len_p50": 11.0,
+        "bubble_len_p90": 17.0,
+        "bubble_len_p99": 29.0,
+        "bubble_len_mean": 11.48,
+        "avg_bubbles_per_turn": 2.16
+      },
+      {
+        "week_index": 3,
+        "label": "W3",
+        "reply_turns": 394,
+        "bubble_count": 588,
+        "bubble_len_p50": 10.0,
+        "bubble_len_p90": 21.0,
+        "bubble_len_p99": 36.13,
+        "bubble_len_mean": 11.58,
+        "avg_bubbles_per_turn": 1.49
+      },
+      {
+        "week_index": 4,
+        "label": "W4",
+        "reply_turns": 209,
+        "bubble_count": 288,
+        "bubble_len_p50": 10.0,
+        "bubble_len_p90": 18.0,
+        "bubble_len_p99": 39.39,
+        "bubble_len_mean": 11.29,
+        "avg_bubbles_per_turn": 1.38
+      },
+      {
+        "week_index": 5,
+        "label": "W5",
+        "reply_turns": 133,
+        "bubble_count": 205,
+        "bubble_len_p50": 11.0,
+        "bubble_len_p90": 20.0,
+        "bubble_len_p99": 31.92,
+        "bubble_len_mean": 11.88,
+        "avg_bubbles_per_turn": 1.54
+      },
+      {
+        "week_index": 6,
+        "label": "W6",
+        "reply_turns": 106,
+        "bubble_count": 175,
+        "bubble_len_p50": 10.0,
+        "bubble_len_p90": 16.6,
+        "bubble_len_p99": 27.04,
+        "bubble_len_mean": 11.08,
+        "avg_bubbles_per_turn": 1.65
+      },
+      {
+        "week_index": 7,
+        "label": "W7",
+        "reply_turns": 107,
+        "bubble_count": 224,
+        "bubble_len_p50": 10.0,
+        "bubble_len_p90": 15.0,
+        "bubble_len_p99": 18.0,
+        "bubble_len_mean": 10.03,
+        "avg_bubbles_per_turn": 2.09
+      },
+      {
+        "week_index": 8,
+        "label": "W8",
+        "reply_turns": 44,
+        "bubble_count": 72,
+        "bubble_len_p50": 13.0,
+        "bubble_len_p90": 19.0,
+        "bubble_len_p99": 31.32,
+        "bubble_len_mean": 13.86,
+        "avg_bubbles_per_turn": 1.64
+      }
+    ]
+  },
+  "circadian_rhythm": [
+    {
+      "hour": 0,
+      "label": "00",
+      "count": 172,
+      "pct": 6.28
+    },
+    {
+      "hour": 1,
+      "label": "01",
+      "count": 30,
+      "pct": 1.1
+    },
+    {
+      "hour": 2,
+      "label": "02",
+      "count": 13,
+      "pct": 0.47
+    },
+    {
+      "hour": 3,
+      "label": "03",
+      "count": 4,
+      "pct": 0.15
+    },
+    {
+      "hour": 4,
+      "label": "04",
+      "count": 2,
+      "pct": 0.07
+    },
+    {
+      "hour": 5,
+      "label": "05",
+      "count": 3,
+      "pct": 0.11
+    },
+    {
+      "hour": 6,
+      "label": "06",
+      "count": 2,
+      "pct": 0.07
+    },
+    {
+      "hour": 7,
+      "label": "07",
+      "count": 22,
+      "pct": 0.8
+    },
+    {
+      "hour": 8,
+      "label": "08",
+      "count": 45,
+      "pct": 1.64
+    },
+    {
+      "hour": 9,
+      "label": "09",
+      "count": 61,
+      "pct": 2.23
+    },
+    {
+      "hour": 10,
+      "label": "10",
+      "count": 153,
+      "pct": 5.59
+    },
+    {
+      "hour": 11,
+      "label": "11",
+      "count": 147,
+      "pct": 5.37
+    },
+    {
+      "hour": 12,
+      "label": "12",
+      "count": 347,
+      "pct": 12.67
+    },
+    {
+      "hour": 13,
+      "label": "13",
+      "count": 136,
+      "pct": 4.97
+    },
+    {
+      "hour": 14,
+      "label": "14",
+      "count": 152,
+      "pct": 5.55
+    },
+    {
+      "hour": 15,
+      "label": "15",
+      "count": 167,
+      "pct": 6.1
+    },
+    {
+      "hour": 16,
+      "label": "16",
+      "count": 167,
+      "pct": 6.1
+    },
+    {
+      "hour": 17,
+      "label": "17",
+      "count": 108,
+      "pct": 3.94
+    },
+    {
+      "hour": 18,
+      "label": "18",
+      "count": 90,
+      "pct": 3.29
+    },
+    {
+      "hour": 19,
+      "label": "19",
+      "count": 61,
+      "pct": 2.23
+    },
+    {
+      "hour": 20,
+      "label": "20",
+      "count": 248,
+      "pct": 9.06
+    },
+    {
+      "hour": 21,
+      "label": "21",
+      "count": 251,
+      "pct": 9.17
+    },
+    {
+      "hour": 22,
+      "label": "22",
+      "count": 158,
+      "pct": 5.77
+    },
+    {
+      "hour": 23,
+      "label": "23",
+      "count": 199,
+      "pct": 7.27
+    }
+  ]
+}

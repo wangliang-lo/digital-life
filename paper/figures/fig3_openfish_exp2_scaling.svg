@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1080" height="490" viewBox="0 0 1080 490" role="img">
   <title>OpenFish Experiment 2: Scaling Latency and Online Peak Memory</title>
-  <desc>Dual-panel scaling curves from 1k to 30k memories comparing Brute-Force vs FTS5+1-hop. At 30k: 6.18x faster P50 write latency and 23.8x lower online peak RAM.</desc>
+  <desc>Dual-panel scaling curves from 1k to 30k memories. At 30k: 6.18x faster P50 write latency and 23.8x lower online peak RAM.</desc>
   <defs>
     <marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7.0" markerHeight="7.0" orient="auto-start-reverse">
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#0072B2" />

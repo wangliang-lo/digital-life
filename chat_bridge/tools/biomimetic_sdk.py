@@ -34,6 +34,7 @@ _orchestrator = _try_import("biomimetic_orchestrator")
 _persona_lint = _try_import("persona_lint")
 _attention_gate = _try_import("attention_gate")
 _emotional_residue = _try_import("emotional_residue")
+_memory_governance = _try_import("memory_governance")
 
 DEFAULT_STATIC_PREFIX_RULES = (
     "【对话与记忆铁律（静态前缀，保持不变以命中 KV Cache）】\n"
@@ -54,6 +55,33 @@ def _normalize_text(text: str) -> str:
     return re.sub(r"[\s，,。.!！?？：:；;“”\"'‘’《》【】（）()·\-~～]+", "", str(text or ""))
 
 
+_GROUNDING_CJK = re.compile(r"[\u4e00-\u9fff]")
+_GROUNDING_ASCII_WORD = re.compile(r"[a-z0-9][a-z0-9_+#-]*")
+_GROUNDING_EN_STOPWORDS = frozenset({
+    "the", "a", "an", "is", "are", "was", "were", "be", "been", "being",
+    "to", "of", "in", "on", "for", "with", "by", "at", "from", "as",
+    "that", "this", "these", "those", "it", "its", "they", "their", "them",
+    "we", "our", "you", "your", "i", "my", "he", "his", "she", "her",
+    "and", "or", "but", "not", "no", "via", "into", "about", "than",
+    "then", "so", "if", "do", "does", "did", "has", "have", "had",
+    "can", "could", "will", "would", "should", "may", "might",
+    "just", "only", "now", "very", "more", "most",
+})
+
+
+def _ascii_content_words(text: str) -> set[str]:
+    return {
+        word for word in _GROUNDING_ASCII_WORD.findall(str(text or "").lower())
+        if len(word) >= 2 and word not in _GROUNDING_EN_STOPWORDS
+    }
+
+
+def _ascii_word_present(word: str, vocab: set[str]) -> bool:
+    if word in vocab or word + "s" in vocab or word + "es" in vocab:
+        return True
+    return len(word) > 3 and word.endswith("s") and word[:-1] in vocab
+
+
 def _check_grounding(candidate: str, own_text: str, outside_text: str) -> tuple[bool, str]:
     """外部文本防污染判定（修复 <=2 字纯外部实体绕过漏洞）。"""
     cand = _normalize_text(candidate)
@@ -69,6 +97,19 @@ def _check_grounding(candidate: str, own_text: str, outside_text: str) -> tuple[
         if cand in out and cand not in own:
             return False, "short_entity_outside_only"
         return True, "short_entity_grounded"
+
+    if not _GROUNDING_CJK.search(str(candidate or "")):
+        cand_words = _ascii_content_words(candidate)
+        if cand_words:
+            own_words = _ascii_content_words(own_text)
+            outside_words = _ascii_content_words(outside_text)
+            own_hits = {word for word in cand_words if _ascii_word_present(word, own_words)}
+            outside_hits = {word for word in cand_words if _ascii_word_present(word, outside_words)}
+            if outside_hits - own_hits:
+                own_coverage = len(own_hits) / len(cand_words)
+                outside_coverage = len(outside_hits) / len(cand_words)
+                if own_coverage < 0.5 and outside_coverage > own_coverage:
+                    return False, "ascii_entity_outside_only"
 
     # 2. 任意长度 >=3 的纯外部独有连续子串（至少 3 字），拦截污染
     min_run = 3
@@ -280,6 +321,30 @@ class BiomimeticMemoryEngine:
             lint_result=lint_dict,
         )
 
+    def enqueue_redaction(
+        self,
+        book_ids: list[int] | None = None,
+        keywords: list[str] | None = None,
+        reason: str = "user_request",
+    ) -> dict[str, Any]:
+        if _memory_governance is None:
+            raise RuntimeError("memory_governance unavailable")
+        return _memory_governance.enqueue_redaction(
+            self.data_dir, book_ids=book_ids, keywords=keywords, reason=reason,
+        )
+
+    def list_pending_redactions(self) -> list[dict[str, Any]]:
+        if _memory_governance is None:
+            return []
+        return _memory_governance.list_pending_redactions(self.data_dir)
+
+    def flush_redactions(self, dry_run: bool = True) -> dict[str, Any]:
+        if _memory_governance is None:
+            raise RuntimeError("memory_governance unavailable")
+        return _memory_governance.flush_redaction_queue(
+            self.db_path, self.data_dir, dry_run=dry_run,
+        )
+
     def sleep_consolidate(
         self,
         sleep_hours: float = 7.5,
@@ -378,6 +443,18 @@ def to_mcp_tool_schemas() -> list[dict[str, Any]]:
                 "properties": {
                     "sleep_hours": {"type": "number", "default": 7.5},
                     "use_ollama": {"type": "boolean", "default": False},
+                },
+            },
+        },
+        {
+            "name": "biomimetic_enqueue_redaction",
+            "description": "将会话中段的抹除请求写入延迟队列，不修改 SQLite 热库。",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "book_ids": {"type": "array", "items": {"type": "number"}},
+                    "keywords": {"type": "array", "items": {"type": "string"}},
+                    "reason": {"type": "string", "default": "user_request"},
                 },
             },
         },

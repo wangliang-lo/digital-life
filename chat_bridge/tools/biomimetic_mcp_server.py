@@ -5,12 +5,13 @@
 直插 OpenClaw / OpenFish / Cursor / Antigravity / Claude Desktop：
 - 严格通过 sys.stdin / sys.stdout 传输 JSON-RPC 2.0 行协议；
 - 所有诊断日志严格输出到 sys.stderr，绝不污染 stdout 流；
-- 暴露 5 个工具：
+- 暴露 6 个工具：
   1. biomimetic_before_reply
   2. biomimetic_after_reply
   3. biomimetic_soft_forget
   4. biomimetic_inspect
   5. biomimetic_sleep_consolidate
+  6. biomimetic_enqueue_redaction
 """
 from __future__ import annotations
 
@@ -259,6 +260,12 @@ def call_tool(engine: BiomimeticMemoryEngine, name: str, arguments: dict[str, An
             "emotion_updated": res.emotion_updated,
             "lint_result": res.lint_result,
         }
+    if name == "biomimetic_enqueue_redaction":
+        return engine.enqueue_redaction(
+            book_ids=args.get("book_ids"),
+            keywords=args.get("keywords"),
+            reason=str(args.get("reason") or "user_request"),
+        )
     if name == "biomimetic_soft_forget":
         return _handle_soft_forget(engine, args)
     if name == "biomimetic_inspect":

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1100" height="520" viewBox="0 0 1100 520" role="img">
   <title>Exp 2B: Paraphrase Dedup vs. Polarity-Conflict Safety</title>
-  <desc>Dual-panel comparison across M0-M3 on n=120 paraphrase/conflict test pairs with 1000 distractors (ollama:quentinz/bge-small-zh-v1.5). Left panel compares Dedup F1 and Exact 3-state accuracy; right panel highlights Fatal Conflict-Merge Error rate (M2 13.3% vs M3 0.0%).</desc>
+  <desc>Dual-panel comparison across M0-M3 on n=120 paraphrase/conflict test pairs.</desc>
   <defs>
     <marker id="arr-guard" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#009E73" />

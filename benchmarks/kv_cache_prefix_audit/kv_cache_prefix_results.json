@@ -1,0 +1,120 @@
+{
+  "simulation_notice": "DETERMINISTIC 64-TOKEN BLOCK-LEVEL PREFIX-CACHE SIMULATION (NOT LIVE PROVIDER BILLING)",
+  "seed": 20261219,
+  "total_turns": 100,
+  "simulated_days": 7,
+  "block_size_tokens": 64,
+  "max_dynamic_tail_chars": 450,
+  "redact_turns": [
+    22,
+    54,
+    78
+  ],
+  "guest_turns_count": 15,
+  "token_estimator_formula": "max(1, round(1.45 * cn_chars + 0.35 * other_chars))",
+  "static_persona_chars": 2220,
+  "pricing_models": {
+    "deepseek_0_1x": {
+      "label": "DeepSeek-style (hit=0.1x miss, miss=$0.15/1M, hit=$0.015/1M)",
+      "miss_usd_per_1m": 0.15,
+      "hit_multiplier": 0.1,
+      "hit_usd_per_1m": 0.015
+    },
+    "anthropic_openai_0_5x": {
+      "label": "Anthropic/OpenAI-style (hit=0.5x miss, miss=$3.00/1M, hit=$1.50/1M)",
+      "miss_usd_per_1m": 3.0,
+      "hit_multiplier": 0.5,
+      "hit_usd_per_1m": 1.5
+    }
+  },
+  "architectures": {
+    "Arch_A_header_clock_and_mid_rag": {
+      "architecture": "Arch_A_header_clock_and_mid_rag",
+      "turns": 100,
+      "static_prefix_chars": 2220,
+      "static_prefix_lcp_ratio": 0.004677,
+      "full_prompt_cached_token_ratio": 0.0,
+      "warm_turns_cached_token_ratio": 0.0,
+      "cache_bust_events": 99,
+      "avg_prompt_tokens": 4995.32,
+      "total_prompt_tokens_100t": 499532,
+      "total_cached_tokens_100t": 0,
+      "max_dynamic_tail_chars": 0,
+      "dynamic_tail_within_450_count": 100,
+      "effective_input_cost_usd_per_1k_turns": {
+        "deepseek_0_1x": 0.749298,
+        "anthropic_openai_0_5x": 14.98596
+      },
+      "cost_reduction_vs_arch_a_pct": {
+        "deepseek_0_1x": 0.0,
+        "anthropic_openai_0_5x": 0.0
+      }
+    },
+    "Arch_B_tail_clock_uncapped_rag": {
+      "architecture": "Arch_B_tail_clock_uncapped_rag",
+      "turns": 100,
+      "static_prefix_chars": 2220,
+      "static_prefix_lcp_ratio": 1.0,
+      "full_prompt_cached_token_ratio": 0.609785,
+      "warm_turns_cached_token_ratio": 0.615079,
+      "cache_bust_events": 3,
+      "avg_prompt_tokens": 4779.65,
+      "total_prompt_tokens_100t": 477965,
+      "total_cached_tokens_100t": 291456,
+      "max_dynamic_tail_chars": 53,
+      "dynamic_tail_within_450_count": 100,
+      "effective_input_cost_usd_per_1k_turns": {
+        "deepseek_0_1x": 0.323482,
+        "anthropic_openai_0_5x": 9.96711
+      },
+      "cost_reduction_vs_arch_a_pct": {
+        "deepseek_0_1x": 56.83,
+        "anthropic_openai_0_5x": 33.49
+      }
+    },
+    "Arch_C_prefix_lock_immediate_redact": {
+      "architecture": "Arch_C_prefix_lock_immediate_redact",
+      "turns": 100,
+      "static_prefix_chars": 2220,
+      "static_prefix_lcp_ratio": 1.0,
+      "full_prompt_cached_token_ratio": 0.914778,
+      "warm_turns_cached_token_ratio": 0.922103,
+      "cache_bust_events": 9,
+      "avg_prompt_tokens": 3806.65,
+      "total_prompt_tokens_100t": 380665,
+      "total_cached_tokens_100t": 348224,
+      "max_dynamic_tail_chars": 177,
+      "dynamic_tail_within_450_count": 100,
+      "effective_input_cost_usd_per_1k_turns": {
+        "deepseek_0_1x": 0.100895,
+        "anthropic_openai_0_5x": 6.19659
+      },
+      "cost_reduction_vs_arch_a_pct": {
+        "deepseek_0_1x": 86.53,
+        "anthropic_openai_0_5x": 58.65
+      }
+    },
+    "Arch_D_ours_prefix_lock_deferred_redact": {
+      "architecture": "Arch_D_ours_prefix_lock_deferred_redact",
+      "turns": 100,
+      "static_prefix_chars": 2220,
+      "static_prefix_lcp_ratio": 1.0,
+      "full_prompt_cached_token_ratio": 0.916712,
+      "warm_turns_cached_token_ratio": 0.92406,
+      "cache_bust_events": 6,
+      "avg_prompt_tokens": 3802.81,
+      "total_prompt_tokens_100t": 380281,
+      "total_cached_tokens_100t": 348608,
+      "max_dynamic_tail_chars": 177,
+      "dynamic_tail_within_450_count": 100,
+      "effective_input_cost_usd_per_1k_turns": {
+        "deepseek_0_1x": 0.099801,
+        "anthropic_openai_0_5x": 6.17931
+      },
+      "cost_reduction_vs_arch_a_pct": {
+        "deepseek_0_1x": 86.68,
+        "anthropic_openai_0_5x": 58.77
+      }
+    }
+  }
+}

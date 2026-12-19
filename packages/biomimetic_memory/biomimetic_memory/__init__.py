@@ -13,6 +13,7 @@ import os
 import re
 import sqlite3
 import sys
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -85,6 +86,33 @@ def _normalize_text(text: str) -> str:
     return re.sub(r"[\s，,。.!！?？：:；;“”\"'‘’《》【】（）()·\-~～]+", "", str(text or ""))
 
 
+_GROUNDING_CJK = re.compile(r"[\u4e00-\u9fff]")
+_GROUNDING_ASCII_WORD = re.compile(r"[a-z0-9][a-z0-9_+#-]*")
+_GROUNDING_EN_STOPWORDS = frozenset({
+    "the", "a", "an", "is", "are", "was", "were", "be", "been", "being",
+    "to", "of", "in", "on", "for", "with", "by", "at", "from", "as",
+    "that", "this", "these", "those", "it", "its", "they", "their", "them",
+    "we", "our", "you", "your", "i", "my", "he", "his", "she", "her",
+    "and", "or", "but", "not", "no", "via", "into", "about", "than",
+    "then", "so", "if", "do", "does", "did", "has", "have", "had",
+    "can", "could", "will", "would", "should", "may", "might",
+    "just", "only", "now", "very", "more", "most",
+})
+
+
+def _ascii_content_words(text: str) -> set[str]:
+    return {
+        word for word in _GROUNDING_ASCII_WORD.findall(str(text or "").lower())
+        if len(word) >= 2 and word not in _GROUNDING_EN_STOPWORDS
+    }
+
+
+def _ascii_word_present(word: str, vocab: set[str]) -> bool:
+    if word in vocab or word + "s" in vocab or word + "es" in vocab:
+        return True
+    return len(word) > 3 and word.endswith("s") and word[:-1] in vocab
+
+
 def _check_grounding(candidate: str, own_text: str, outside_text: str) -> tuple[bool, str]:
     """Block outside-text contamination including <=2-char short entities."""
     cand = _normalize_text(candidate)
@@ -98,12 +126,50 @@ def _check_grounding(candidate: str, own_text: str, outside_text: str) -> tuple[
         if cand in out and cand not in own:
             return False, "short_entity_outside_only"
         return True, "short_entity_grounded"
+    if not _GROUNDING_CJK.search(str(candidate or "")):
+        cand_words = _ascii_content_words(candidate)
+        if cand_words:
+            own_words = _ascii_content_words(own_text)
+            outside_words = _ascii_content_words(outside_text)
+            own_hits = {word for word in cand_words if _ascii_word_present(word, own_words)}
+            outside_hits = {word for word in cand_words if _ascii_word_present(word, outside_words)}
+            if outside_hits - own_hits:
+                own_coverage = len(own_hits) / len(cand_words)
+                outside_coverage = len(outside_hits) / len(cand_words)
+                if own_coverage < 0.5 and outside_coverage > own_coverage:
+                    return False, "ascii_entity_outside_only"
     min_run = 3
     for i in range(0, len(cand) - min_run + 1):
         seg = cand[i : i + min_run]
         if seg in out and seg not in own:
             return False, "outside_only_span:" + seg
     return True, "grounded"
+
+
+def _standalone_read_redactions(data_dir: Path) -> list[dict[str, Any]]:
+    path = Path(data_dir) / "redact_queue.jsonl"
+    if not path.exists():
+        return []
+    try:
+        lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
+    except OSError:
+        return []
+    rows: list[dict[str, Any]] = []
+    for line in lines:
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(row, dict):
+            rows.append(row)
+    return rows
+
+
+def _standalone_write_redactions(data_dir: Path, rows: list[dict[str, Any]]) -> None:
+    path = Path(data_dir) / "redact_queue.jsonl"
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
+    os.replace(tmp, path)
 
 
 @dataclass
@@ -155,11 +221,136 @@ class _StandaloneBiomimeticMemoryEngine:
         else:
             self.config = _StandaloneEngineConfig()
 
+    def enqueue_redaction(
+        self,
+        book_ids: list[int] | None = None,
+        keywords: list[str] | None = None,
+        reason: str = "user_request",
+    ) -> dict[str, Any]:
+        ids: set[int] = set()
+        for value in book_ids or []:
+            try:
+                book_id = int(value)
+            except (TypeError, ValueError):
+                continue
+            if book_id > 0:
+                ids.add(book_id)
+        words: list[str] = []
+        seen: set[str] = set()
+        for value in keywords or []:
+            word = str(value or "").strip()
+            if word and word not in seen:
+                words.append(word)
+                seen.add(word)
+        row = {
+            "queue_id": uuid.uuid4().hex,
+            "enqueued_at": _now_iso(),
+            "book_ids": sorted(ids),
+            "keywords": words,
+            "reason": str(reason or "user_request"),
+            "status": "pending",
+        }
+        path = self.data_dir / "redact_queue.jsonl"
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        return row
+
+    def list_pending_redactions(self) -> list[dict[str, Any]]:
+        return [row for row in _standalone_read_redactions(self.data_dir) if row.get("status") == "pending"]
+
+    def _filter_pending_tail(self, text: str) -> tuple[str, int]:
+        keywords = [
+            str(word).strip().casefold()
+            for row in self.list_pending_redactions()
+            for word in (row.get("keywords") or [])
+            if str(word).strip()
+        ]
+        if not keywords:
+            return text, 0
+        kept: list[str] = []
+        redacted = 0
+        for line in str(text or "").splitlines():
+            folded = line.casefold()
+            if any(word in folded for word in keywords):
+                redacted += 1
+            else:
+                kept.append(line)
+        if kept == ["【最新状态】"]:
+            kept = []
+        return "\n".join(kept), redacted
+
+    def flush_redactions(self, dry_run: bool = True) -> dict[str, Any]:
+        entries = _standalone_read_redactions(self.data_dir)
+        pending = [row for row in entries if row.get("status") == "pending"]
+        ids = sorted({
+            int(book_id) for row in pending for book_id in (row.get("book_ids") or [])
+            if str(book_id).isdigit() and int(book_id) > 0
+        })
+        keyword_only = [row for row in pending if not row.get("book_ids")]
+        result: dict[str, Any] = {
+            "dry_run": bool(dry_run), "pending_count": len(pending),
+            "flushed_count": 0, "book_ids": ids,
+            "keyword_only_count": len(keyword_only), "mode": "standalone",
+        }
+        if dry_run or not pending:
+            return result
+        if ids and not self.db_path.exists():
+            raise FileNotFoundError(str(self.db_path))
+        stamp = _now_iso()
+        matched = 0
+        updated = 0
+        audit_rows: list[dict[str, Any]] = []
+        if ids:
+            with sqlite3.connect(self.db_path) as conn:
+                conn.row_factory = sqlite3.Row
+                columns = {row[1] for row in conn.execute("PRAGMA table_info(books)")}
+                if "status" not in columns:
+                    raise RuntimeError("books.status is required")
+                placeholders = ",".join("?" for _ in ids)
+                rows = conn.execute(
+                    f"SELECT id, COALESCE(status, 'active') AS status FROM books WHERE id IN ({placeholders})",
+                    ids,
+                ).fetchall()
+                matched = len(rows)
+                for row in rows:
+                    previous = str(row["status"] or "active")
+                    if previous == "suppressed":
+                        continue
+                    conn.execute("UPDATE books SET status = 'suppressed' WHERE id = ?", (int(row["id"]),))
+                    updated += 1
+                    audit_rows.append({
+                        "at": stamp, "action": "soft_forget", "memory_id": int(row["id"]),
+                        "prev_status": previous, "new_status": "suppressed", "reason": "redact_queue",
+                    })
+        for row in pending:
+            row["flushed_at"] = stamp
+            is_keyword_only = not row.get("book_ids")
+            row["status"] = "flushed_keyword_only" if is_keyword_only else "flushed"
+            audit_rows.append({
+                "at": stamp,
+                "action": "redact_keyword_only" if is_keyword_only else "redact_queue_flush",
+                "queue_id": str(row.get("queue_id") or ""),
+                "book_ids": row.get("book_ids") or [],
+                "keywords": row.get("keywords") or [],
+                "reason": str(row.get("reason") or "user_request"),
+            })
+        if audit_rows:
+            audit_path = self.data_dir / "governance_audit.jsonl"
+            with audit_path.open("a", encoding="utf-8") as handle:
+                for row in audit_rows:
+                    handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+        _standalone_write_redactions(self.data_dir, entries)
+        result.update({"flushed_count": len(pending), "matched_count": matched, "updated_count": updated})
+        return result
+
     def _read_tail_facts(self, speaker: str, max_chars: int) -> str:
         facts_db = self.data_dir / "bitemporal_facts.db"
         if not facts_db.exists() or max_chars <= 0:
             return ""
-        con = sqlite3.connect(facts_db)
+        uri = "file:" + facts_db.resolve().as_posix() + "?mode=ro"
+        con = sqlite3.connect(uri, uri=True)
         try:
             cols = {r[1] for r in con.execute("PRAGMA table_info(facts)").fetchall()}
             if not cols:
@@ -213,6 +404,9 @@ class _StandaloneBiomimeticMemoryEngine:
         dynamic_tail = ""
         if is_owner:
             dynamic_tail = self._read_tail_facts(speaker or user_id, self.config.max_budget_chars)
+        redacted_items = 0
+        if dynamic_tail:
+            dynamic_tail, redacted_items = self._filter_pending_tail(dynamic_tail)
         telemetry: dict[str, Any] = {
             "total_chars": len(dynamic_tail),
             "budget_chars": self.config.max_budget_chars,
@@ -220,6 +414,7 @@ class _StandaloneBiomimeticMemoryEngine:
             "included_blocks": ["bitemporal_facts"] if dynamic_tail else [],
             "suppressed_blocks": [],
             "deduped_items": [],
+            "redacted_items": redacted_items,
             "privacy_filtered": [],
             "is_owner": bool(is_owner),
             "channel": channel,
@@ -344,6 +539,18 @@ def _standalone_to_mcp_tool_schemas() -> list[dict[str, Any]]:
                 "properties": {
                     "sleep_hours": {"type": "number", "default": 7.5},
                     "use_ollama": {"type": "boolean", "default": False},
+                },
+            },
+        },
+        {
+            "name": "biomimetic_enqueue_redaction",
+            "description": "将会话中段的抹除请求写入延迟队列，不修改 SQLite 热库。",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "book_ids": {"type": "array", "items": {"type": "number"}},
+                    "keywords": {"type": "array", "items": {"type": "string"}},
+                    "reason": {"type": "string", "default": "user_request"},
                 },
             },
         },

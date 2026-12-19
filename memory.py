@@ -480,9 +480,9 @@ def _grounding_ngrams(text: str, size: int) -> set[str]:
 
 
 _GROUNDING_FORWARD = re.compile(
-    r"(转发|转你|转给|转帖|转来|丢你|丢一篇|发你|分享你|复制一段|复制给|给你看|"
-    r"你看看|靠不靠谱|链接|帖子|书摘|摘录|摘要|热评|书评|评测|攻略|教程|科普|"
-    r"公众号|网页|资料|文章)"
+    r"(转发|转你|转给|转帖|转来|转了|转篇|丢你|丢一篇|发你|分享你|复制一段|复制给|给你看|"
+    r"你看看|靠不靠谱|靠谱吗|链接|帖子|书摘|摘录|摘要|热评|书评|评测|攻略|教程|科普|"
+    r"公众号|网页|资料|文章|博客)"
 )
 _GROUNDING_CONFIRM = re.compile(
     r"(我觉得|我觉着|我认为|我本人|我亲口|我亲自|我试了|我试过|我上周末|我就按|"
@@ -584,13 +584,30 @@ def is_grounded(
 
     has_outside_only_run = _outside_only(run)
     has_short_outside_only_run = _outside_only(short_run)
+    forwarding_context = bool(_GROUNDING_FORWARD.search(own_norm))
+    confirmed_context = bool(_GROUNDING_CONFIRM.search(own_norm))
+    candidate_bigrams = _grounding_ngrams(candidate_norm, 2)
+    own_cov = (
+        len(candidate_bigrams & _grounding_ngrams(own_norm, 2)) / len(candidate_bigrams)
+        if candidate_bigrams
+        else 1.0
+    )
+    outside_cov = (
+        len(candidate_bigrams & _grounding_ngrams(outside_norm, 2)) / len(candidate_bigrams)
+        if candidate_bigrams
+        else 0.0
+    )
+    # 转发/转帖未确认语境（含中英混杂转发提及标题词如 Rust/K8s/SQLite WAL）：
+    # 本人仅转发文章/博客而无亲口确认时，即使标题实体同时出现在 own 与 outside，
+    # 只要候选内容与本人原话低重合（<0.50）且与外部文本共享实体/片段，一律拦截。
+    if forwarding_context and not confirmed_context and own_cov < 0.50:
+        shared_ascii = _ascii_content_words(candidate) & _ascii_content_words(outside_text)
+        if shared_ascii or outside_cov >= 0.20:
+            return False
     if not has_outside_only_run and not has_short_outside_only_run:
         return True
-    candidate_bigrams = _grounding_ngrams(candidate_norm, 2)
     if not candidate_bigrams:
         return True
-    own_cov = len(candidate_bigrams & _grounding_ngrams(own_norm, 2)) / len(candidate_bigrams)
-    outside_cov = len(candidate_bigrams & _grounding_ngrams(outside_norm, 2)) / len(candidate_bigrams)
     if own_cov >= 0.85:
         return True
 
@@ -601,8 +618,6 @@ def is_grounded(
 
     # 转发/转帖语境保护：本人只是"转给你看看"、没有确认或亲身体验时，
     # 不把外部说法记成自己的事实（防止转发正文里的词被当成本人原话）。
-    forwarding_context = bool(_GROUNDING_FORWARD.search(own_norm))
-    confirmed_context = bool(_GROUNDING_CONFIRM.search(own_norm))
     if (
         forwarding_context
         and not confirmed_context

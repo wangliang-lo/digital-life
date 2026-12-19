@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1020" height="540" viewBox="0 0 1020 540" role="img">
   <title>Exp 3: Cost-Quality Pareto Frontier (provider=ollama)</title>
-  <desc>Pareto frontier plotting LLM calls (0 to 120) vs Extraction F1 (0.0 to 1.0) for S0 all-cloud, S1 pure-rules, S2 5-tier cascade, and S3 local-only. Mode: (provider=ollama).</desc>
+  <desc>Pareto frontier plotting LLM calls (0 to 120) vs Extraction F1 (0.0 to 1.0). Mode: (provider=ollama).</desc>
   <defs>
     <marker id="arr-sweet" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#009E73" />
@@ -68,7 +68,7 @@
   <circle cx="281.10" cy="149.33" r="13.00" fill="#E8F6F2" stroke="#009E73" stroke-width="1.50" opacity="0.85" />
   <circle cx="281.10" cy="149.33" r="6.80" fill="#009E73" stroke="#FFFFFF" stroke-width="1.80" />
   <circle cx="368.70" cy="136.71" r="5.20" fill="#009E73" stroke="#FFFFFF" stroke-width="1.50" />
-  <text x="368.70" y="156.71" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.0" font-weight="700" fill="#009E73" text-anchor="middle">recall</text>
+  <text x="368.70" y="156.71" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.0" font-weight="700" fill="#009E73" text-anchor="middle">recall (67.5% calls saved)</text>
   <text x="368.70" y="168.71" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="8.4" font-weight="400" fill="#64748B" text-anchor="middle">(39, 0.929)</text>
   <circle cx="653.40" cy="140.20" r="5.20" fill="#009E73" stroke="#FFFFFF" stroke-width="1.50" />
   <text x="653.40" y="160.20" font-family="Inter, -apple-system, BlinkMacSystemFont, &#x27;Segoe UI&#x27;, Roboto, &#x27;Noto Sans SC&#x27;, &#x27;Microsoft YaHei&#x27;, Arial, sans-serif" font-size="9.0" font-weight="700" fill="#009E73" text-anchor="middle">wide</text>
