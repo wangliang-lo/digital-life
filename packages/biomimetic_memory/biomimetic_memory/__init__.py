@@ -146,6 +146,181 @@ def _check_grounding(candidate: str, own_text: str, outside_text: str) -> tuple[
     return True, "grounded"
 
 
+_ANCHOR_JOKE_RE = re.compile(r"(?:开玩笑|开个玩笑|才怪|逗你玩|说着玩|狗头|手动滑稽|哈哈{2,})")
+_ANCHOR_PREFIX_RE = re.compile(r"^(?:请记住\s*|(?:记住|记着)(?:\s*[：:，,]\s*|\s+))(.+)$")
+_ANCHOR_SUFFIX_RE = re.compile(r"^(.+?)[，,]?\s*(?:请记住|记住|记着)(?:啦|了|一下)?\s*[。.!！]?$")
+_ANCHOR_CODEWORD_RE = re.compile(r"(?:接头)?(?:暗号|口令)\s*(?:是|为|[:：])\s*[「“\"']?([^，。！？；;\n」”\"']{1,32})")
+_ANCHOR_RELATION_RE = re.compile(
+    r"(?<![\u4e00-\u9fffA-Za-z0-9_])([\u4e00-\u9fffA-Za-z0-9_·]{1,16}?)\s*"
+    r"是我(?:的)?(?:一个|一位|个)?([\u4e00-\u9fff]{0,6}?)"
+    r"(好朋友|发小|同学|室友|同事|妹妹|姐姐|哥哥|弟弟|老师)(?![\u4e00-\u9fffA-Za-z0-9_])"
+)
+_ANCHOR_RITUAL_RE = re.compile(
+    r"有人(?:给你|跟你)?发(?:了)?\s*[「“\"']?(.+?)[」”\"']?\s*(?:你)?就(?:说|回)\s*"
+    r"[「“\"']?([^，。！？；;\n」”\"']{1,40})"
+)
+_ANCHOR_RULE_RE = re.compile(r"以后(?=[^。！？!?\n]{0,40}(?:不要|别|不能))[^。！？!?\n]{2,60}")
+_ANCHOR_PRONOUNS = frozenset({"我", "你", "您", "他", "她", "它", "这", "那", "谁", "有人", "某人"})
+
+
+def _strip_message_id_json(text: str) -> str:
+    decoder = json.JSONDecoder()
+    pieces: list[str] = []
+    cursor = 0
+    while cursor < len(text):
+        start = text.find("{", cursor)
+        if start < 0:
+            pieces.append(text[cursor:])
+            break
+        pieces.append(text[cursor:start])
+        try:
+            payload, length = decoder.raw_decode(text[start:])
+        except json.JSONDecodeError:
+            pieces.append("{")
+            cursor = start + 1
+            continue
+        if not (isinstance(payload, dict) and "messageId" in payload):
+            pieces.append(text[start : start + length])
+        cursor = start + length
+    return "".join(pieces)
+
+
+def strip_system_wrappers(text: str) -> str:
+    """Remove transport, media and sticker shells before anchor extraction."""
+    cleaned = str(text or "").strip()
+    if "【他刚发的】" in cleaned:
+        cleaned = cleaned.split("【他刚发的】", 1)[1].strip()
+    while cleaned.startswith(("[梗百科：", "[梗百科:")):
+        depth = 0
+        end = -1
+        for index, char in enumerate(cleaned):
+            if char == "[":
+                depth += 1
+            elif char == "]":
+                depth -= 1
+                if depth == 0:
+                    end = index
+                    break
+        if end < 0:
+            return ""
+        cleaned = cleaned[end + 1 :].strip()
+    cleaned = re.sub(
+        r"(?:^|\n)\s*以下图片和语音转写只属于[^\n]*(?:\n|$)",
+        "\n",
+        cleaned,
+    )
+    cleaned = _strip_message_id_json(cleaned)
+    cleaned = re.sub(
+        r"\s*[（(]\s*想发表情包就在回复最后写[\s\S]*?[）)]\s*$",
+        "",
+        cleaned,
+    )
+    cleaned = re.sub(r"^(?:对方[:：]\s*)+", "", cleaned.strip())
+    return cleaned.strip()
+
+
+def _clean_anchor_value(value: str) -> str:
+    return str(value or "").strip().strip("「」“”\"'‘’。！？!?；;，, ")
+
+
+def _is_grounded_against_outside(value: str, own_text: str, outside_text: str) -> bool:
+    val = str(value or "").strip()
+    if not val or val not in own_text:
+        return False
+    if outside_text and val in outside_text:
+        strict_confirm = re.compile(
+            r"(?:我本人|我自己|我试了|我试过|亲测|确实|我觉着|我觉得|我认为|我就按|"
+            r"严重过敏|换了我|我换了|我改喝|我改种|我买|我养|我种)"
+        )
+        forward_ctx = re.compile(
+            r"(?:转发|转你|转给|转帖|网友说|网上说|听说|据说|别人说|朋友说|"
+            r"攻略|链接|文章|帖子|书摘|公众号|评测|教程|科普|热评|分享给|给你看)"
+        )
+        if forward_ctx.search(own_text) and not strict_confirm.search(own_text):
+            return False
+        confirm_re = re.compile(
+            r"(?:我本人|我自己|我试了|确实|改喝|改种|换了|改叫|严重过敏|我就按)"
+        )
+        if not (confirm_re.search(own_text) or strict_confirm.search(own_text)):
+            return False
+    return True
+
+
+def extract_relational_anchors(
+    speaker: str,
+    text: str,
+    *,
+    at: str = "",
+    outside_text: str = "",
+) -> list[dict[str, Any]]:
+    """Extract high-precision explicit memories, codewords, relations and rules."""
+    own = strip_system_wrappers(text)
+    if len(re.sub(r"\s+", "", own)) < 2:
+        return []
+    subject = str(speaker or "未知").strip() or "未知"
+    valid_from = str(at or _now_local().date().isoformat())[:10]
+    outside = str(outside_text or "").strip()
+    anchors: list[dict[str, Any]] = []
+    seen: set[tuple[str, str, str]] = set()
+
+    def add(anchor_type: str, predicate: str, value: str, confidence: float) -> None:
+        cleaned_value = _clean_anchor_value(value)
+        if not cleaned_value or not _is_grounded_against_outside(cleaned_value, own, outside):
+            return
+        key = (anchor_type, predicate, cleaned_value)
+        if key in seen:
+            return
+        seen.add(key)
+        anchors.append({
+            "subject": subject,
+            "predicate": predicate,
+            "value": cleaned_value,
+            "category": "relational_anchor",
+            "anchor_type": anchor_type,
+            "confidence": confidence,
+            "valid_from": valid_from,
+        })
+
+    for sentence in re.split(r"(?<=[。！？!?；;\n])", own):
+        statement = sentence.strip()
+        if not statement or _ANCHOR_JOKE_RE.search(statement):
+            continue
+        if re.search(r"[?？]\s*$", statement) or re.search(r"吗\s*[。.!！]?$", statement):
+            continue
+
+        prefix = _ANCHOR_PREFIX_RE.match(statement)
+        if prefix:
+            value = _clean_anchor_value(prefix.group(1))
+            if not re.fullmatch(r"(?:这是|这个是|那是)?(?:一个|一张)?表情包", value):
+                add("explicit_directive", "记忆指令", value, 0.96)
+        elif not statement.startswith(("记住", "记着", "请记住")):
+            suffix = _ANCHOR_SUFFIX_RE.match(statement)
+            if suffix:
+                add("explicit_directive", "记忆指令", suffix.group(1), 0.94)
+
+        codeword = _ANCHOR_CODEWORD_RE.search(statement)
+        if codeword:
+            add("shared_codeword", "共同暗号", codeword.group(1), 0.96)
+
+        for relation in _ANCHOR_RELATION_RE.finditer(statement):
+            name = relation.group(1).strip()
+            if name in _ANCHOR_PRONOUNS or len(name) < 2:
+                continue
+            relation_value = relation.group(2) + relation.group(3)
+            add("social_relation", "社交关系·" + name, relation_value, 0.93)
+
+        ritual = _ANCHOR_RITUAL_RE.search(statement)
+        if ritual:
+            trigger = re.sub(r"^(?:暗号|口令)\s*(?:是|为|[:：])?", "", ritual.group(1)).strip()
+            if trigger:
+                add("ritual_or_rule", "互动口令·" + trigger, ritual.group(2), 0.95)
+
+        for rule in _ANCHOR_RULE_RE.finditer(statement):
+            add("ritual_or_rule", "相处约定", rule.group(0), 0.92)
+
+    return anchors
+
+
 def _standalone_read_redactions(data_dir: Path) -> list[dict[str, Any]]:
     path = Path(data_dir) / "redact_queue.jsonl"
     if not path.exists():
@@ -195,6 +370,7 @@ class _StandaloneAfterReplyResult:
     recorded_phrases: list[str]
     emotion_updated: bool
     lint_result: dict[str, Any]
+    relational_anchors: list[dict[str, Any]] = field(default_factory=list)
 
 
 class _StandaloneBiomimeticMemoryEngine:
@@ -205,10 +381,12 @@ class _StandaloneBiomimeticMemoryEngine:
         data_dir: Path | str,
         db_path: Path | str | None = None,
         config: _StandaloneEngineConfig | dict[str, Any] | None = None,
+        enable_relational_anchors: bool = True,
     ) -> None:
         self.data_dir = Path(data_dir)
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.db_path = Path(db_path) if db_path is not None else (self.data_dir / "memory.db")
+        self.enable_relational_anchors = bool(enable_relational_anchors)
         if isinstance(config, _StandaloneEngineConfig):
             self.config = config
         elif isinstance(config, dict):
@@ -345,6 +523,71 @@ class _StandaloneBiomimeticMemoryEngine:
         result.update({"flushed_count": len(pending), "matched_count": matched, "updated_count": updated})
         return result
 
+    def _write_relational_anchor(
+        self,
+        anchor: dict[str, Any],
+        source_quote: str,
+        now: datetime | None,
+    ) -> None:
+        facts_db = self.data_dir / "bitemporal_facts.db"
+        con = sqlite3.connect(facts_db)
+        try:
+            con.execute(
+                """
+                CREATE TABLE IF NOT EXISTS facts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    subject TEXT NOT NULL,
+                    predicate TEXT NOT NULL,
+                    value TEXT NOT NULL,
+                    valid_from TEXT NOT NULL,
+                    valid_to TEXT,
+                    ingested_at TEXT NOT NULL,
+                    superseded_by INTEGER,
+                    source_quote TEXT DEFAULT '',
+                    confidence REAL DEFAULT 1.0
+                )
+                """
+            )
+            with con:
+                existing = con.execute(
+                    "SELECT id, value, source_quote, confidence FROM facts "
+                    "WHERE subject = ? AND predicate = ? AND valid_to IS NULL ORDER BY id DESC LIMIT 1",
+                    (anchor["subject"], anchor["predicate"]),
+                ).fetchone()
+                if existing is None:
+                    con.execute(
+                        "INSERT INTO facts (subject, predicate, value, valid_from, valid_to, ingested_at, "
+                        "superseded_by, source_quote, confidence) VALUES (?, ?, ?, ?, NULL, ?, NULL, ?, ?)",
+                        (
+                            anchor["subject"], anchor["predicate"], anchor["value"], anchor["valid_from"],
+                            _now_iso(now), source_quote, anchor["confidence"],
+                        ),
+                    )
+                elif str(existing[1]) == str(anchor["value"]):
+                    con.execute(
+                        "UPDATE facts SET source_quote = ?, confidence = ? WHERE id = ?",
+                        (
+                            str(existing[2] or "") or source_quote,
+                            max(float(existing[3] or 0.0), float(anchor["confidence"])),
+                            int(existing[0]),
+                        ),
+                    )
+                else:
+                    cursor = con.execute(
+                        "INSERT INTO facts (subject, predicate, value, valid_from, valid_to, ingested_at, "
+                        "superseded_by, source_quote, confidence) VALUES (?, ?, ?, ?, NULL, ?, NULL, ?, ?)",
+                        (
+                            anchor["subject"], anchor["predicate"], anchor["value"], anchor["valid_from"],
+                            _now_iso(now), source_quote, anchor["confidence"],
+                        ),
+                    )
+                    con.execute(
+                        "UPDATE facts SET valid_to = ?, superseded_by = ? WHERE id = ?",
+                        (anchor["valid_from"], int(cursor.lastrowid), int(existing[0])),
+                    )
+        finally:
+            con.close()
+
     def _read_tail_facts(self, speaker: str, max_chars: int) -> str:
         facts_db = self.data_dir / "bitemporal_facts.db"
         if not facts_db.exists() or max_chars <= 0:
@@ -442,14 +685,27 @@ class _StandaloneBiomimeticMemoryEngine:
         emotion_event: str = "",
         now: datetime | None = None,
     ) -> _StandaloneAfterReplyResult:
-        _ = (user_id, speaker, channel, history, emotion_event, now)
+        _ = (channel, history, emotion_event)
         grounded, reason = _check_grounding(bot_reply, user_message, outside_text)
+        relational_anchors: list[dict[str, Any]] = []
+        if grounded and self.enable_relational_anchors:
+            candidates = extract_relational_anchors(
+                speaker or user_id,
+                user_message,
+                at=_now_local(now).date().isoformat(),
+                outside_text=outside_text,
+            )
+            source_quote = strip_system_wrappers(user_message)[:120]
+            for anchor in candidates:
+                self._write_relational_anchor(anchor, source_quote, now)
+                relational_anchors.append(anchor)
         return _StandaloneAfterReplyResult(
             is_grounded=grounded,
             grounding_reason=reason,
             recorded_phrases=[],
             emotion_updated=False,
             lint_result={"verdict": "PASS", "score": 0, "hits": [], "alert": False},
+            relational_anchors=relational_anchors,
         )
 
     def sleep_consolidate(

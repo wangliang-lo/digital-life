@@ -153,6 +153,8 @@ def main(argv: list[str] | None = None) -> int:
         "tests.test_inspector_ui",
         "tests.test_holdout_label_workbench",
         "tests.test_prepare_release_bundle",
+        "tests.test_relational_anchors",
+        "tests.test_pluggable_adapters_v2",
     ]
     loader = unittest.defaultTestLoader
     suite = unittest.TestSuite(loader.loadTestsFromName(name) for name in names)

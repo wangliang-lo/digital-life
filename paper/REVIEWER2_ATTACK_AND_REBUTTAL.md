@@ -1,13 +1,13 @@
-# Reviewer #2 Attack & Rebuttal Playbook v4 (Final Pre-Submission Draft) (Target: Score 4 / Weak Reject -> Accept)
+# Reviewer #2 Attack & Rebuttal Playbook v5 (Final Academic Release) (Target: Score 4 / Weak Reject -> Accept)
 
-**Target Manuscript**: *Beyond RAG-Lobotomy: In-the-Wild Failure Analysis, Zero-API Biomimetic Memory Hygiene, and Longitudinal Evaluation for Personal Companion Agents* (`/workspace/slot_grok_v4/paper_arxiv.tex`, v4, with `/workspace/slot_grok_appendix/appendix_arxiv.tex` included after the bibliography)  
+**Target Manuscript**: *Beyond RAG-Lobotomy: In-the-Wild Failure Analysis, Zero-API Biomimetic Memory Hygiene, and Longitudinal Evaluation for Personal Companion Agents* (`/workspace/slot_grok_v5/paper_arxiv.tex`, v5, with `/workspace/slot_grok_appendix/appendix_arxiv.tex` included after the bibliography)  
 **Simulated Reviewer Persona**: Harsh ACL / EMNLP / ICLR Workshop Reviewer #2 (empiricist, skeptical of system papers, intolerant of small-$N$ claims, untested proposals, and missing tables).  
-**Simulated Initial Score**: **4 / 10 (Borderline Reject / Weak Reject)** — *"Valuable engineering post-mortem and honest negative ablations, but suffers from severe $N=1$ external validity limits, an empty main comparison table, a 2/2 precision claim that looks like total recall collapse, and an untested RRF fix."*  
-**v4 status**: 4/8 original attacks remain **[RESOLVED WITH LIVE DATA]**: #1 (cross-persona $N=3$, Table 6), #2 (live Exp 3 tiered cascade, Table 5), #3 (Exp 2B, Table 3B), #6 (Adaptive RRF, Table 2B). v4 adds four new empirical pillars (Attacks 9--12 below): 53-day 8-week anti-drift telemetry, Bilingual-60 grounding, a deterministic KV prefix-cache simulation, and native Node.js V8 scaling. **Empirically closed in v4**: Attacks 1, 2, 3, 6 and the new Attacks 9--12 (with the caveats stated in each). **Only remaining unrun items**: (a) the Section 6 Table 4 53-day 4-arm cloud API replay (all 32 cells `[TBD]`), and (b) the 3-person external blind human evaluation (Attack 8). Open method/cost items: #4 and #7.
+**Simulated Initial Score**: **4 / 10 (Borderline Reject / Weak Reject)** -- *"Valuable engineering post-mortem and honest negative ablations, but suffers from severe $N=1$ external validity limits, an empty main comparison table, a 2/2 precision claim that looks like total recall collapse, and an untested RRF fix."*  
+**v4 status**: 4/8 original attacks remain **[RESOLVED WITH LIVE DATA]**: #1 (cross-persona $N=3$, Table 6), #2 (live Exp 3 tiered cascade, Table 5), #3 (Exp 2B, Table 3B), #6 (Adaptive RRF, Table 2B). v4 adds four new empirical pillars (Attacks 9--12 below): 53-day 8-week anti-drift telemetry, Bilingual-60 grounding, a deterministic KV prefix-cache simulation, and native Node.js V8 scaling. **Empirically closed in v4**: Attacks 1, 2, 3, 6 and the new Attacks 9--12 (with the caveats stated in each). **v5 status**: Attack 2 is upgraded to **[RESOLVED WITH HONEST IN-THE-WILD NEGATIVE/DOMAIN-SHIFT EVIDENCE]** by the Holdout-100 in-the-wild audit (Section "v5 Resolution" under Attack 2): the cascade and the all-LLM arm both fall to recall 0.100 on real production turns, with identical decisions (McNemar discordant = 0, p = 1.0), because 9/10 human-valued memories are relational rather than fixed biographical slots. **Only remaining unrun items**: (a) the Section 6 Table 4 53-day 4-arm cloud API replay (all 32 cells `[TBD]`), and (b) the 3-person external blind human evaluation (Attack 8). Open method/cost items: #4 and #7.
 
 ---
 
-## Attack 1: The `N = 1` External Validity Kill-Shot — [RESOLVED WITH LIVE DATA]
+## Attack 1: The `N = 1` External Validity Kill-Shot -- [RESOLVED WITH LIVE DATA]
 
 ### Reviewer #2's Critique
 > *"The entire longitudinal corpus (1,865 turns, 1,352 memory items) comes from a single Chinese user talking to a single anime/companion persona ('Xiaoyu') over 53 days. This is an $N=1$ case study. How do the authors know that 'RAG-Lobotomy', 1--2 character grounding leaks, or 85.7% opinion-drift false pairings are general phenomena of companion agents rather than quirks of this specific user's phrasing or this specific prompt?"*
@@ -17,7 +17,7 @@
 - **Why it hurts**: Population-level claims from $N=1$ get rejected. Colloquial Chinese short-bubble chat (P50 = 10 chars) differs from English technical chat, so persona/language dependence is a fair worry.
 
 ### Resolution with Live Data (Cross-Persona $N=3$, `module_mode=repo`, `cross_persona_n3_results.json`)
-Three personas × 20 turns each, run against the repository modules:
+Three personas x 20 turns each, run against the repository modules:
 
 | Persona | Lang | Prefix LCP | Soft-Forget Resurr. | Short-Entity Leak | Own-Echo False Rej. | Conflict Supersede | Cooldown Suppr. | P95 (ms) |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -39,13 +39,13 @@ Three personas × 20 turns each, run against the repository modules:
 
 ---
 
-## Attack 2: "4.55% -> 100.0% on Only 2/2 Hits? That's Total Recall Collapse!" — [RESOLVED WITH LIVE DATA]
+## Attack 2: "4.55% -> 100.0% on Only 2/2 Hits? That's Total Recall Collapse!" -- [RESOLVED WITH HONEST IN-THE-WILD NEGATIVE/DOMAIN-SHIFT EVIDENCE]
 
 ### Reviewer #2's Critique
-> *"In Table 1, the authors celebrate raising their rule-based bi-temporal extractor's precision from 4.55% (2/44) to 100.0% (2/2, 0 FP) across 1,865 real human turns. Extracting only 2 facts out of 1,865 turns is not a 'fix'—it is catastrophic recall collapse! Why didn't you report Recall and F1? A dummy rule that never fires also achieves 0 FP."*
+> *"In Table 1, the authors celebrate raising their rule-based bi-temporal extractor's precision from 4.55% (2/44) to 100.0% (2/2, 0 FP) across 1,865 real human turns. Extracting only 2 facts out of 1,865 turns is not a 'fix'--it is catastrophic recall collapse! Why didn't you report Recall and F1? A dummy rule that never fires also achieves 0 FP."*
 
 ### Severity & Why It Actually Hurts
-- **Severity (v1/v2)**: **High.** **Status (v3)**: **Resolved on a constructed diagnostic benchmark** by live Experiment 3 (paper Table 5, `tab:exp3-cascade-pareto`), which reports full Precision/Recall/F1 for rules, all-LLM, and the tiered cascade. The open-domain held-out recall audit on real 53-day turns is still future work.
+- **Severity (v1/v2)**: **High.** **Status (v3)**: **Resolved on a constructed diagnostic benchmark** by live Experiment 3 (paper Table 5, `tab:exp3-cascade-pareto`), which reports full Precision/Recall/F1 for rules, all-LLM, and the tiered cascade. **Status (v5)**: **[RESOLVED WITH HONEST IN-THE-WILD NEGATIVE/DOMAIN-SHIFT EVIDENCE]**. The former P2 follow-up (open-domain held-out recall audit) has now been run on Holdout-100, a blind-labeled sample of 100 real production turns. The result is a negative domain-shift finding, reported honestly below: recall collapses on real traffic for the all-LLM arm and the cascade alike.
 
 ### Resolution with Live Data (Exp 3, `provider=ollama`, paired shared cache, `n=120`)
 Set composition: 60 chitchat / 20 explicit rules / 25 implicit / 15 trap negatives (`cascade_gold_120.json`).
@@ -62,20 +62,47 @@ Set composition: 60 chitchat / 20 explicit rules / 25 implicit / 15 trap negativ
 - The tiered cascade (`recall` profile) strictly Pareto-dominates all-LLM: 39 vs 120 calls, F1 `0.9286` vs `0.8837` (+4.5 points), trap FP `3/15 -> 0/15`.
 
 ### Honest Remaining Limitations
-1. `cascade_gold_120.json` is a **constructed diagnostic benchmark**, not sampled open-domain traffic; open-domain held-out evaluation is future work.
+1. `cascade_gold_120.json` is a **constructed diagnostic benchmark**, not sampled open-domain traffic. **[v5: tested; see Holdout-100 below.]** The held-out audit confirms the concern: on real traffic the cascade falls to recall 0.100, so the Exp 3 numbers are diagnostic-set results only and must not be read as production recall.
 2. The JSON records `provider=ollama` but not the model name; `qwen2.5:14b` comes from the commit message. Despite the name, `S0_all_cloud_llm` ran on the same local provider, and RMB costs are DeepSeek-price estimates.
 3. The all-LLM baseline itself has precision `0.9268` and writes 3/15 traps, so the cascade's precision gain partly comes from Stage-0 keeping traps away from the LLM.
 4. No significance test is reported for Experiment 3.
 
+### v5 Resolution: In-the-Wild Holdout-100 Audit [RESOLVED WITH HONEST IN-THE-WILD NEGATIVE/DOMAIN-SHIFT EVIDENCE]
+**Sample design.** 100 real noisy production turns drawn strictly read-only (`?mode=ro`) from the 53-day deployment log, balanced across 5 strata of 20 turns (`short_casual`, `state_change_candidate`, `quote_or_forward`, `sarcasm_or_hypothetical`, `long_multiclause`), blind-labeled by the owner and never used for tuning. Live `qwen2.5:14b` via local Ollama, 0 cloud fee, 12m31s wall time. Only aggregate counts are reported; no raw chat text appears here or in the paper.
+
+**Persistent-memory density.** Only 10/100 (10.0%; Wilson 95% CI [0.055, 0.174]) contain facts or anchors the human considers worth long-term retention; the other 90/100 are casual banter, persona ribbing, system-context wrappers, external meme/slang injection wrappers, and media JSON wrappers.
+
+| Arm | LLM calls | Calls saved | TP/FP/FN/TN | Precision [Wilson 95% CI] | Recall [Wilson 95% CI] | F1 | Trap FP | Exact McNemar vs S0 |
+| :--- | ---: | ---: | :--- | :--- | :--- | ---: | :--- | :--- |
+| `S0_all_llm` | 100 | 0.0% | 1/1/9/89 | 0.500 [0.095, 0.905] | 0.100 [0.018, 0.404] | 0.167 | 0.0% (0/3) | -- |
+| `S1_pure_rules` | 0 | 100.0% | 0/0/10/90 | n/a (0/0, 0 writes) | 0.000 [0.000, 0.278] | 0.000 | 0.0% (0/3) | -- |
+| `S2_cascade_balanced` | 12 | 88.0% | 0/0/10/90 | n/a (0/0, 0 writes) | 0.000 [0.000, 0.278] | 0.000 | 0.0% (0/3) | -- |
+| `S2_cascade_recall` | 66 | 34.0% (23.5% tokens) | 1/1/9/89 | 0.500 [0.095, 0.905] | 0.100 [0.018, 0.404] | 0.167 | 0.0% (0/3) | discordant = 0, p = 1.0 |
+
+Notes on conventions and rounding (independently recomputed in Python):
+- Precision for `S1_pure_rules` and `S2_cascade_balanced` is **0/0 (undefined)** because neither wrote anything. The run summary reports it as a vacuous 1.000; we report it as n/a with "0 writes" so it is not read as perfect precision. Their TP/FP/FN/TN follow from 0 writes and 10 positives.
+- F1 0.1667 rounds to 0.167. Stated CIs match three-decimal rounding of the exact Wilson intervals: precision [0.0945, 0.9055] -> [0.095, 0.905]; recall [0.0179, 0.4042] -> [0.018, 0.404]. For the zero-write arms, recall 0/10 has Wilson 95% CI [0.0000, 0.2775].
+- `S2_cascade_recall` vs `S0_all_llm`: 100/100 agreement on write decisions, 0 discordant pairs, exact McNemar p = 1.0.
+
+**Biographical-vs-relational recall cliff.**
+1. **Near-zero noise false writes.** Across the 89 non-fact noise/wrapper turns, the single FP was itself a genuine personal sleep-habit statement excluded under conservative labeling. The true noise/wrapper false-write rate is 0/89 (0.0%). The failure on real traffic is missed memories, not spurious writes.
+2. **Recall cliff.** The same model (`qwen2.5:14b`) and cascade reached F1 = 0.9286 (recall = 0.8667) on the constructed 12-slot biographical diagnostic set `cascade_gold_120.json`, but dropped, together with `S0_all_llm`, to recall = 0.100 on Holdout-100. The cascade did not filter out true facts (`S2_cascade_recall` vs `S0_all_llm`: 0 discordant pairs, p = 1.0). Instead, 9/10 human-valued long-term memories do not fit fixed biographical slots (`drink`, `city`, `allergy`); they are open-ended relational and ritual anchors: shared secret codewords, inside-joke response rituals, origin/identity narratives, platform slang conventions, social-graph friend edges, micro-commitments, and self-honesty behavioral vows.
+3. **Architectural corollary.** Structured bi-temporal fact ledgers (`bitemporal_facts`) and episodic narrative memory (`books` + offline hippocampus association) are complementary, not interchangeable. Replacing episodic narrative memory with fixed-slot structured extraction alone (Mem0-style) would miss 9/10 of the relationship-defining memories in this sample.
+
+**Remaining scope limits.** Holdout-100 is one owner-labeled sample of 100 turns from one dyad; 10 positives give wide intervals (recall 0.100 has Wilson 95% CI [0.018, 0.404]). It audits write-path extraction, not end-to-end conversation quality. The Table 4 53-day 4-arm cloud API replay and the 3-person blind human evaluation remain unrun.
+
+### Ready-to-Use Rebuttal Paragraph (English, v5 Holdout-100)
+> We thank Reviewer #2 for questioning whether results on constructed sets generalize. We have now run an in-the-wild holdout audit and report its negative result in the paper (Section 5, Holdout-100). We drew 100 real production turns read-only from the 53-day deployment log, balanced across five strata of 20, blind-labeled by the owner and never used for tuning, and evaluated them live with local qwen2.5:14b. Only 10/100 turns contain memories the human judge considers worth long-term retention. On this sample the all-LLM arm and the recall-profile cascade both reach precision 0.500 (Wilson 95% CI [0.095, 0.905]), recall 0.100 (Wilson 95% CI [0.018, 0.404]) and F1 0.167, far below the cascade's F1 0.9286 on the constructed diagnostic set. The cascade is not responsible for the loss: it makes the same write decision as the all-LLM arm on all 100 turns (exact paired McNemar, 0 discordant pairs, p = 1.0) while saving 34.0% of LLM calls and 23.5% of tokens, and it keeps trap false writes at 0/3. The pure-rules and balanced arms write nothing, so their precision is undefined (0/0) rather than perfect. The single false positive was a genuine personal habit statement excluded by conservative labeling, giving a true noise/wrapper false-write rate of 0/89. The misses have a clear structure: 9 of the 10 human-valued memories are not fixed biographical slots but open-ended relational and ritual anchors, such as shared codewords, inside-joke rituals, origin narratives and social-graph edges. We therefore revise our claim: structured bi-temporal fact ledgers and episodic narrative memory are complementary, not interchangeable, and fixed-slot extraction alone would miss most relationship-defining memories in real companionship. We also state the limits: one owner-labeled sample from one dyad, and the end-to-end 53-day 4-arm replay and the three-person blind human evaluation remain future work.
+
 ### Ready-to-Use Rebuttal Paragraph (English)
-> Reviewer #2 is right that 2/2 hits over 1,865 turns is recall collapse, and we present it as a negative finding: rules alone cannot replace LLM extraction. We have now measured the tiered alternative directly. In live Experiment 3 (local Ollama provider, paired shared cache, Table 5) on a 120-item diagnostic set (60 chitchat, 20 explicit-rule, 25 implicit, 15 trap negatives), pure rules reach only recall 0.3111 (F1 0.4590). The tiered cascade in its recall profile uses 39 LLM calls instead of 120 (-67.5% calls, -64.6% tokens) and improves precision from 0.9268 to 1.0000, recall from 0.8444 to 0.8667, and F1 from 0.8837 to 0.9286, while trap false writes drop from 3/15 to 0/15. The balanced profile uses 27 calls (-77.5%) at F1 0.8889 with 0/15 trap writes. We note that this diagnostic set is constructed, that the all-LLM baseline itself makes errors on it, and that an open-domain held-out evaluation on real turns remains future work.
+> Reviewer #2 is right that 2/2 hits over 1,865 turns is recall collapse, and we present it as a negative finding: rules alone cannot replace LLM extraction. We have now measured the tiered alternative directly. In live Experiment 3 (local Ollama provider, paired shared cache, Table 5) on a 120-item diagnostic set (60 chitchat, 20 explicit-rule, 25 implicit, 15 trap negatives), pure rules reach only recall 0.3111 (F1 0.4590). The tiered cascade in its recall profile uses 39 LLM calls instead of 120 (-67.5% calls, -64.6% tokens) and improves precision from 0.9268 to 1.0000, recall from 0.8444 to 0.8667, and F1 from 0.8837 to 0.9286, while trap false writes drop from 3/15 to 0/15. The balanced profile uses 27 calls (-77.5%) at F1 0.8889 with 0/15 trap writes. We note that this diagnostic set is constructed, that the all-LLM baseline itself makes errors on it, and that an open-domain held-out evaluation on real turns remains future work. [v5 update: that held-out evaluation has now been run; see the v5 Holdout-100 rebuttal paragraph above.]
 
 ---
 
-## Attack 3: Exp 2's Near-Duplicate Pairs Differ Only by Trailing Modal Particles (Jaccard ~ 0.98) — Too Easy! — [RESOLVED WITH LIVE DATA]
+## Attack 3: Exp 2's Near-Duplicate Pairs Differ Only by Trailing Modal Particles (Jaccard ~ 0.98) -- Too Easy! -- [RESOLVED WITH LIVE DATA]
 
 ### Reviewer #2's Critique
-> *"In Experiment 2 (deduplication scaling from 1k to 30k), the authors report 1.00 duplicate recall (100/100) for FTS5 2-gram prefiltering. However, if the test duplicates only differ by Chinese trailing modal particles ('啦/呀/呢', character Jaccard $\approx 0.98$), of course a 2-gram FTS5 prefilter achieves 1.00 recall! That is a trivially easy regime. What happens on semantic paraphrases where lexical overlap is 0.2--0.5?"*
+> *"In Experiment 2 (deduplication scaling from 1k to 30k), the authors report 1.00 duplicate recall (100/100) for FTS5 2-gram prefiltering. However, if the test duplicates only differ by Chinese trailing modal particles ('la/ya/ne', character Jaccard $\approx 0.98$), of course a 2-gram FTS5 prefilter achieves 1.00 recall! That is a trivially easy regime. What happens on semantic paraphrases where lexical overlap is 0.2--0.5?"*
 
 ### Severity & Why It Actually Hurts
 - **Severity (v1)**: **Medium-High.** **Status (v2)**: **Resolved for the semantic-paraphrase question** via live Exp 2B; the narrower Exp 2 threshold-boundary stress test (Jaccard $[0.70, 0.85]$) is still open as a P2 item.
@@ -119,10 +146,10 @@ Set composition: 60 chitchat / 20 explicit rules / 25 implicit / 15 trap negativ
 
 ---
 
-## Attack 5: Incomplete Section 6 — Submitting a Paper with an All-`[TBD]` Main Comparison Table
+## Attack 5: Incomplete Section 6 -- Submitting a Paper with an All-`[TBD]` Main Comparison Table
 
 ### Reviewer #2's Critique
-> *"Table 4—the paper's supposed centerpiece comparing Bare LLM, Standard RAG/Mem0, OpenFish-v1, and Xiaoyu Biomimetic across 53 days—is 100% `[TBD]`! Why should reviewers accept a paper whose primary end-to-end empirical comparison has not even been executed? Without Table 4, Sections 1 and 6 are mostly promissory notes."*
+> *"Table 4--the paper's supposed centerpiece comparing Bare LLM, Standard RAG/Mem0, OpenFish-v1, and Xiaoyu Biomimetic across 53 days--is 100% `[TBD]`! Why should reviewers accept a paper whose primary end-to-end empirical comparison has not even been executed? Without Table 4, Sections 1 and 6 are mostly promissory notes."*
 
 ### Severity & Why It Actually Hurts
 - **Severity**: **Fatal for peer-reviewed conference/workshop submission** (acceptable *only* as an internal pre-submission draft or transparent protocol preprint, NOT for ACL/ICLR camera-ready).
@@ -141,10 +168,10 @@ Set composition: 60 chitchat / 20 explicit rules / 25 implicit / 15 trap negativ
 
 ---
 
-## Attack 6: Untested Coverage-Adaptive RRF Proposal After Exp 1's Negative Ablation — [RESOLVED WITH LIVE DATA]
+## Attack 6: Untested Coverage-Adaptive RRF Proposal After Exp 1's Negative Ablation -- [RESOLVED WITH LIVE DATA]
 
 ### Reviewer #2's Critique
-> *"In Experiment 1, the authors honestly reveal that their fixed Hybrid arm (R@1 = 0.35) actually underperforms `dense_only` (R@1 = 0.56) by 21 percentage points! They then write down Equation (1) for 'Lexical-Coverage-Adaptive RRF' as the fix—but never actually run it on `low_overlap_100.json`! How do we know Equation (1) recovers `dense_only` performance on low-overlap queries without hurting high-overlap exact-name queries?"*
+> *"In Experiment 1, the authors honestly reveal that their fixed Hybrid arm (R@1 = 0.35) actually underperforms `dense_only` (R@1 = 0.56) by 21 percentage points! They then write down Equation (1) for 'Lexical-Coverage-Adaptive RRF' as the fix--but never actually run it on `low_overlap_100.json`! How do we know Equation (1) recovers `dense_only` performance on low-overlap queries without hurting high-overlap exact-name queries?"*
 
 ### Severity & Why It Actually Hurts
 - **Severity (v1)**: **High.** **Status (v2)**: **Resolved**: Equation (1) has been run with live embeddings on both query regimes (paper Table 2B, `tab:rrf-ablation`).
@@ -187,13 +214,13 @@ Set composition: 60 chitchat / 20 explicit rules / 25 implicit / 15 trap negativ
 - **Why it hurts**: Systems reviewers immediately spot "free local compute" accounting tricks, and NLP reviewers immediately suspect strawman baselines when authors re-implement Mem0 themselves.
 
 ### Hardcore Rebuttal Plan
-1. **Transparent TCO / Compute Accounting Table**: Report **both** (a) marginal cloud API cost (RMB) AND (b) local compute footprint (wall-clock seconds per night, peak RAM/VRAM, estimated local electricity/cloud-GPU-equivalent cost at e.g. $0.50/hr for an RTX-class GPU) so readers see the honest total cost of ownership—which is still orders of magnitude cheaper than per-turn cloud LLM writes.
+1. **Transparent TCO / Compute Accounting Table**: Report **both** (a) marginal cloud API cost (RMB) AND (b) local compute footprint (wall-clock seconds per night, peak RAM/VRAM, estimated local electricity/cloud-GPU-equivalent cost at e.g. $0.50/hr for an RTX-class GPU) so readers see the honest total cost of ownership--which is still orders of magnitude cheaper than per-turn cloud LLM writes.
 2. **Anti-Strawman Arm 1 Guarantee**:
    - Use **official Mem0 open-source defaults** (or explicitly version-pin the exact Mem0 library commit and prompt) rather than a hand-crippled toy RAG.
    - Give Arm 1 the **exact same static persona prompt, same chat LLM, same decoding temperature, and same $\le 450$-char memory injection budget** as Arm 3, AND include a **KV-cache-friendly Arm 1b** (placing RAG output in the dynamic tail instead of mid-prompt) so gains from static-prefix KV caching and gains from biomimetic hygiene are cleanly decoupled.
 
 ### Ready-to-Use Rebuttal Paragraph (English)
-> We agree that claiming "zero cost" without accounting for local hardware compute is incomplete, and that baseline fairness requires decoupling prompt layout from memory architecture. In the revised Section 6, we report both marginal cloud API spend (RMB) and full local compute accounting (wall-clock nocturnal runtime, peak RAM/VRAM, and equivalent cloud-GPU-hour amortization for local Ollama inference). To prevent any strawman effect in Arm 1, we use the version-pinned official Mem0 extraction/retrieval pipeline with identical chat backbone, decoding settings, and $\le 450$-char injection cap, and we add an ablated Arm 1b that moves Arm 1's retrieved block into our static-prefix dynamic tail—cleanly separating KV-cache savings from biomimetic memory hygiene gains.
+> We agree that claiming "zero cost" without accounting for local hardware compute is incomplete, and that baseline fairness requires decoupling prompt layout from memory architecture. In the revised Section 6, we report both marginal cloud API spend (RMB) and full local compute accounting (wall-clock nocturnal runtime, peak RAM/VRAM, and equivalent cloud-GPU-hour amortization for local Ollama inference). To prevent any strawman effect in Arm 1, we use the version-pinned official Mem0 extraction/retrieval pipeline with identical chat backbone, decoding settings, and $\le 450$-char injection cap, and we add an ablated Arm 1b that moves Arm 1's retrieved block into our static-prefix dynamic tail--cleanly separating KV-cache savings from biomimetic memory hygiene gains.
 
 ---
 
@@ -222,7 +249,7 @@ Set composition: 60 chitchat / 20 explicit rules / 25 implicit / 15 trap negativ
 
 ---
 
-## Attack 9: "Your Longitudinal Story Has No Deployment Telemetry, and Any Stability You Show Is Confounded" (v4) — [ADDRESSED WITH TELEMETRY + CONFOUNDER DISCLOSURE]
+## Attack 9: "Your Longitudinal Story Has No Deployment Telemetry, and Any Stability You Show Is Confounded" (v4) -- [ADDRESSED WITH TELEMETRY + CONFOUNDER DISCLOSURE]
 
 ### Reviewer #2's Critique
 > *"You claim the persona does not drift into verbose AI-assistant style, but you show no week-by-week production evidence. And if you changed code and prompts during the 53 days, any stability curve is confounded."*
@@ -238,7 +265,7 @@ Set composition: 60 chitchat / 20 explicit rules / 25 implicit / 15 trap negativ
 
 ---
 
-## Attack 10: "Grounding Was Only Tested on Chinese Short Entities" (v4) — [RESOLVED WITH LIVE DATA, SMALL-n CAVEAT]
+## Attack 10: "Grounding Was Only Tested on Chinese Short Entities" (v4) -- [RESOLVED WITH LIVE DATA, SMALL-n CAVEAT]
 
 ### Reviewer #2's Critique
 > *"Your `is_grounded()` evidence is a 7-case Chinese short-entity test plus one English persona probe. What about code-switched Chinese/English forwarding, the realistic attack for a bilingual user?"*
@@ -255,7 +282,7 @@ Set composition: 60 chitchat / 20 explicit rules / 25 implicit / 15 trap negativ
 
 ---
 
-## Attack 11: "KV Prefix-Cache Protection Is Only an LCP Anecdote" (v4) — [ADDRESSED WITH SIMULATION, NOT PROVIDER BILLING]
+## Attack 11: "KV Prefix-Cache Protection Is Only an LCP Anecdote" (v4) -- [ADDRESSED WITH SIMULATION, NOT PROVIDER BILLING]
 
 ### Reviewer #2's Critique
 > *"You report prompt LCP growing from 200 to 2,294 characters, but never quantify cache hits, cache breaks, or cost across sessions."*
@@ -277,7 +304,7 @@ Set composition: 60 chitchat / 20 explicit rules / 25 implicit / 15 trap negativ
 
 ---
 
-## Attack 12: "Scaling Results Are Python-Only and Not Portable" (v4) — [RESOLVED WITH LIVE DATA]
+## Attack 12: "Scaling Results Are Python-Only and Not Portable" (v4) -- [RESOLVED WITH LIVE DATA]
 
 ### Reviewer #2's Critique
 > *"Experiment 2 is a Python measurement. Does the prefilter speedup survive a native Node.js port, and do the two runtimes agree numerically?"*
@@ -300,24 +327,24 @@ Set composition: 60 chitchat / 20 explicit rules / 25 implicit / 15 trap negativ
 
 ---
 
-## Remaining Priority Matrix (v4)
+## Remaining Priority Matrix (v5)
 
 **Resolved: 4/8 original attacks (#1, #2, #3, #6) + 4/4 new v4 pillars (#9--#12, with stated caveats).**
 
 | Priority | Attack | Status | Concrete Action | Effort | Cost |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| — | Attack 1 ($N=1$ external validity) | **RESOLVED WITH LIVE DATA** (Table 6, $N=3$) | Done: 3 personas × 20 turns, all six invariants pass; English short-entity leak found and fixed. Scope: architectural invariants only | — | — |
-| — | Attack 2 (2/2 recall collapse) | **RESOLVED WITH LIVE DATA** (Table 5, live Exp 3) | Done: live cascade Pareto on constructed 120-item diagnostic set. Follow-up (P2): open-domain held-out evaluation on real 53-day turns | — | — |
-| — | Attack 3 (Exp 2 near-duplicates too easy) | **RESOLVED WITH LIVE DATA** (Exp 2B, Table 3B) | Done. Follow-up (P2): Exp 2 Jaccard [0.70, 0.85] boundary stress test; improve 40% conflict recall | — | — |
-| — | Attack 6 (Untested Adaptive RRF) | **RESOLVED WITH LIVE DATA** (Table 2B) | Done. Follow-up (P2): validate alpha=0.10 on held-out queries | — | — |
+| -- | Attack 1 ($N=1$ external validity) | **RESOLVED WITH LIVE DATA** (Table 6, $N=3$) | Done: 3 personas x 20 turns, all six invariants pass; English short-entity leak found and fixed. Scope: architectural invariants only | -- | -- |
+| -- | Attack 2 (2/2 recall collapse) | **RESOLVED WITH HONEST IN-THE-WILD NEGATIVE/DOMAIN-SHIFT EVIDENCE** (Table 5 + Holdout-100) | Done: live cascade Pareto on constructed 120-item diagnostic set; v5 adds the Holdout-100 audit, which shows a negative domain shift (recall 0.100; cascade identical to all-LLM, McNemar discordant = 0, p = 1.0) | -- | -- |
+| -- | Attack 3 (Exp 2 near-duplicates too easy) | **RESOLVED WITH LIVE DATA** (Exp 2B, Table 3B) | Done. Follow-up (P2): Exp 2 Jaccard [0.70, 0.85] boundary stress test; improve 40% conflict recall | -- | -- |
+| -- | Attack 6 (Untested Adaptive RRF) | **RESOLVED WITH LIVE DATA** (Table 2B) | Done. Follow-up (P2): validate alpha=0.10 on held-out queries | -- | -- |
 | **P0 (Remaining unrun item 1)** | Attack 5 ([TBD] Table 4) | **OPEN / UNRUN** | Execute 53-day 4-arm formal cloud API replay (+ Arm 1b); all 32 cells remain [TBD] | ~1 day | Cloud API budget |
 | **P1 (Method)** | Attack 4 (Train/Test Leak & Pseudonyms) | OPEN | Split Days 1--35 (dev) vs. 36--53 (held-out) + log embedding cosine shift | ~2 hrs | **0 RMB** (local) |
 | **P0 (Remaining unrun item 2)** | Attack 8 (3-person blind human evaluation) | **OPEN / UNRUN** | Use 3 independent external Chinese raters ($\kappa \ge 0.75$) | ~1 day | Rater stipend |
 | **P2 (Cost)** | Attack 7 (Local Compute Accounting) | OPEN | Add local compute TCO row (incl. local 14B inference latency) | ~1 hr | Minimal |
-| **P2 (Scope)** | Attack 2 follow-up | OPEN | Open-domain held-out recall audit for the cascade | ~3 hrs | Local |
+| -- | Attack 2 follow-up | **DONE (v5)**: Holdout-100, negative domain-shift result | Open-domain held-out recall audit for the cascade on 100 blind-labeled real turns | Done | 0 cloud fee (local Ollama) |
 | **P2 (Tuning)** | Attack 6 follow-up | OPEN | Held-out alpha validation | ~1 hr | **0 RMB** (local) |
 | **P2 (Stress)** | Attack 3 follow-up | OPEN | Jaccard $[0.70, 0.85]$ perturbations to Exp 2 | ~1 hr | **0 RMB** (local) |
-| — | Attack 9 (longitudinal telemetry) | ADDRESSED (v4 telemetry + confounder disclosure) | Done: 8-week P50/P90 stability reported as telemetry, not causal ablation | — | — |
-| — | Attack 10 (bilingual grounding) | RESOLVED WITH LIVE DATA (Bilingual-60 60/60) | Done; small-n Wilson bound stated; pre-fix 58/60 record not in JSON | — | — |
-| — | Attack 11 (KV prefix cache) | ADDRESSED (deterministic simulation) | Done; provider-measured KV hit remains in Table 4 | — | — |
-| — | Attack 12 (native Node scaling) | RESOLVED WITH LIVE DATA (Node v26.13.0) | Done: 12.91x at 30k; parity from separate test under Node v24.24.0 | — | — |
+| -- | Attack 9 (longitudinal telemetry) | ADDRESSED (v4 telemetry + confounder disclosure) | Done: 8-week P50/P90 stability reported as telemetry, not causal ablation | -- | -- |
+| -- | Attack 10 (bilingual grounding) | RESOLVED WITH LIVE DATA (Bilingual-60 60/60) | Done; small-n Wilson bound stated; pre-fix 58/60 record not in JSON | -- | -- |
+| -- | Attack 11 (KV prefix cache) | ADDRESSED (deterministic simulation) | Done; provider-measured KV hit remains in Table 4 | -- | -- |
+| -- | Attack 12 (native Node scaling) | RESOLVED WITH LIVE DATA (Node v26.13.0) | Done: 12.91x at 30k; parity from separate test under Node v24.24.0 | -- | -- |

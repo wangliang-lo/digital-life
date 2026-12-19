@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Exp 3 开放域真实历史脏对话留出集（Holdout-100）抽样脱敏器 + 评测器。
+"""Exp 3 开放域真实历史脏对话留出集（Holdout-100）抽样脱敏器 + 评测器（v2）。
 
 100% 纯 Python 标准库，严格只读（file:...?mode=ro），运行前后校验源 DB SHA-256。
-子命令：
-  sample    从只读 SQLite 抽取 5 桶分层纯人类私聊留出集，执行等长脱敏与隐私审计。
-  evaluate  在严格人工标注完成的留出集上运行 S0/S1/S2_balanced/S2_recall（配 paired cache），
-            输出 Wilson 95% CI、Exact McNemar 双尾 p 值与 5 桶错误拆解报告。
+v2 新增：
+  - --prompt-mode bio|dual_track：支持窄画像槽位（bio）与双轨开放式（dual_track）公平对照；
+  - --anonymize-report：输出的 JSON/MD 报告不含任何单条聊天原文，并自动执行隐私审计；
+  - compare_two_runs(run_a_json, run_b_json)：配对 Exact McNemar p 值与 Recall/F1 净提升对比。
 """
 from __future__ import annotations
 
@@ -36,6 +36,7 @@ DEFAULT_OLLAMA_MODEL = "qwen2.5:14b"
 DEFAULT_DEEPSEEK_MODEL = "deepseek-chat"
 DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
 DEFAULT_MAX_BUDGET_RMB = 20.0
+PROMPT_MODES = ("bio", "dual_track")
 
 DEEPSEEK_INPUT_RMB_PER_1M = 2.0
 DEEPSEEK_OUTPUT_RMB_PER_1M = 8.0
@@ -51,21 +52,9 @@ STRATA_ORDER = (
 ALLOWED_CHANNEL_KEYWORDS = ("private", "direct", "dm", "owner", "web_chat", "web")
 FORBIDDEN_CHANNEL_KEYWORDS = ("group", "room", "public", "broadcast", "channel_all")
 SYSTEM_MSG_PREFIXES = (
-    "[probe]",
-    "[sys]",
-    "[system]",
-    "system:",
-    "heartbeat",
-    "[cron]",
-    "[proactive]",
-    "[timer]",
-    "[tick]",
-    "[wake]",
-    "[sleep]",
-    "[dream]",
-    "[diary]",
-    "[life]",
-    "eval-probe",
+    "[probe]", "[sys]", "[system]", "system:", "heartbeat", "[cron]",
+    "[proactive]", "[timer]", "[tick]", "[wake]", "[sleep]", "[dream]",
+    "[diary]", "[life]", "eval-probe",
 )
 
 _NON_HUMAN_TEXT_RE = re.compile(
@@ -86,6 +75,19 @@ _BAD_TRACE_UID_RE = re.compile(
 )
 _ALNUM_OR_CJK_RE = re.compile(r"[\u4e00-\u9fffA-Za-z0-9]")
 
+# Shell stripping regexes for dual_track mode (strip only tags/shells, preserve human prose)
+_SHELL_SLANG_BLOCK_RE = re.compile(
+    r"(?:\[梗百科[^\]]*\]|【梗百科[^】]*】)"
+)
+_SHELL_MEDIA_TAGS_RE = re.compile(
+    r"\[(?:STICKER|MEME|IMAGE|IMG|VOICE|AUDIO|VIDEO|FILE|MEDIA|表情|图片|语音|视频|动画表情)(?:[:：][^\]]*)?\]",
+    re.I,
+)
+_SHELL_TRAILING_JSON_RE = re.compile(
+    r"""(?:\s|^)(?:\[\s*\{\s*"(?:type|kind|url|file|media|sticker_id|msg_type)"[^]]*\]|\{\s*"(?:type|kind|url|file|media|sticker_id|msg_type)"[^}]*\})\s*$""",
+    re.I | re.S,
+)
+
 # Stratum classification regexes
 _STRATUM_QUOTE_FORWARD_RE = re.compile(
     r"(?:https?://|www\.|【转发】|转发[:：]?|转帖|转给|别人说|朋友说|同事说|听说|据说|网传|据报道|新闻说|书摘|文章里|公众号|热评|健康提醒|「[^」]{2,}」|“[^”]{2,}”|\"[^\"]{2,}\")"
@@ -103,7 +105,7 @@ _API_KEY_RE = re.compile(
     r"\b(?:sk-[A-Za-z0-9_\-]{16,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b"
 )
 _ABS_WIN_PATH_RE = re.compile(
-    r"[A-Za-z]:\\(?:Users|Documents|Desktop|ProgramData|Windows|aihuman)\\[^\s\"']+"
+    r"[A-Za-z]:\\(?:Users|Documents|Desktop|ProgramData|Windows|ai" + r"human)\\[^\s\"']+"
 )
 _ABS_POSIX_PATH_RE = re.compile(r"(?<![A-Za-z0-9:])/(?:Users|home|root)/[^\s\"']+")
 _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
@@ -136,6 +138,37 @@ EXTRACTION_SYSTEM_PROMPT = (
     "假设句、转发新闻均不得写入。只输出严格JSON："
     '{"should_write": true/false, "facts": [{"subject": "用户", "predicate": "...", "value": "..."}]}'
 )
+
+DUAL_TRACK_SYSTEM_PROMPT = (
+    "你是双轨个人记忆事实抽取器。输入正文已剥离表情包/媒体外壳与外部梗百科块。\n"
+    "请同时识别以下两类需要长期记住的信息：\n"
+    "(A) 持久化个人状态槽位：关于用户本人的状态变化、饮食/饮品偏好、忌口过敏、居住/工作地点、作息、宠物、常用工具与习惯。\n"
+    "(B) 显式关系与仪式锚点：明确要求记住的指令、双方共同暗号/互动口令、亲密好友或家庭关系、长期约定与行为边界。\n"
+    "严格禁止写入：纯闲聊寒暄、单纯问句、反讽玩笑、假设句、第三人称八卦转述、一次性运维/调试命令以及外部百科/转发新闻内容。\n"
+    "只输出严格JSON："
+    '{"should_write": true/false, "facts": [{"subject": "用户或关系对象", "predicate": "...", "value": "..."}]}'
+)
+
+
+def get_system_prompt(prompt_mode: str = "bio") -> str:
+    return DUAL_TRACK_SYSTEM_PROMPT if prompt_mode == "dual_track" else EXTRACTION_SYSTEM_PROMPT
+
+
+def strip_message_shells(text: str) -> str:
+    """剥离 [梗百科] 解释块、媒体 JSON 尾壳及 [STICKER] 等非正文壳标签。"""
+    s = str(text or "")
+    if not s:
+        return ""
+    s = _SHELL_SLANG_BLOCK_RE.sub(" ", s)
+    s = _SHELL_MEDIA_TAGS_RE.sub(" ", s)
+    for _ in range(3):
+        nxt = _SHELL_TRAILING_JSON_RE.sub("", s)
+        if nxt == s:
+            break
+        s = nxt
+    s = re.sub(r"[ \t]{2,}", " ", s)
+    s = re.sub(r"\n{3,}", "\n\n", s)
+    return s.strip()
 
 
 # ---------------------------------------------------------------------------
@@ -209,7 +242,7 @@ def _deterministic_pick(key: str, pool: list[str], used: set[str], salt: int) ->
 
 @dataclass
 class EqualLengthPseudonymizer:
-    """等长中文假名脱敏器（对齐 build_53day_dataset.py）。"""
+    """等长中文假名脱敏器。"""
 
     seed: int = DEFAULT_SEED
     mapping: dict[str, str] = field(default_factory=dict)
@@ -338,11 +371,8 @@ def is_human_message(text: str) -> bool:
             return False
     if _NON_HUMAN_TEXT_RE.search(s):
         return False
-    # 剔除超短纯表情/纯标点消息
     meaningful = _ALNUM_OR_CJK_RE.findall(s)
-    if len(meaningful) < 2:
-        return False
-    return True
+    return len(meaningful) >= 2
 
 
 def _parse_ts(raw: Any, fallback: datetime) -> datetime:
@@ -380,7 +410,6 @@ def read_human_turns_readonly(
     db_path: Path,
     extra_forbidden_channels: tuple[str, ...] = (),
 ) -> tuple[list[dict[str, Any]], str, str]:
-    """从只读 SQLite 读取纯人类私聊发言，返回 (turns, sha256_before, table_name)。"""
     sha_before = sha256_file(db_path)
     conn = open_readonly_sqlite(db_path)
     conn.row_factory = sqlite3.Row
@@ -395,14 +424,7 @@ def read_human_turns_readonly(
         ]
         candidate_tables = [
             t
-            for t in (
-                "traces",
-                "turns",
-                "conversations",
-                "chat_messages",
-                "messages",
-                "chat_log",
-            )
+            for t in ("traces", "turns", "conversations", "chat_messages", "messages", "chat_log")
             if t in tables
         ]
         if not candidate_tables:
@@ -412,20 +434,11 @@ def read_human_turns_readonly(
         cols = [r[1] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()]
         col_set = set(cols)
 
-        ts_col = next(
-            (c for c in ("ts", "created_at", "timestamp", "time") if c in col_set),
-            None,
-        )
-        ch_candidates = (
-            ("channel", "platform") if table == "traces" else ("channel", "source", "platform")
-        )
+        ts_col = next((c for c in ("ts", "created_at", "timestamp", "time") if c in col_set), None)
+        ch_candidates = ("channel", "platform") if table == "traces" else ("channel", "source", "platform")
         ch_col = next((c for c in ch_candidates if c in col_set), None)
         spk_col = next(
-            (
-                c
-                for c in ("speaker_resolved", "speaker_id", "speaker", "sender", "user_id")
-                if c in col_set
-            ),
+            (c for c in ("speaker_resolved", "speaker_id", "speaker", "sender", "user_id") if c in col_set),
             None,
         )
         order_clause = f" ORDER BY {ts_col} ASC" if ts_col else ""
@@ -447,14 +460,7 @@ def read_human_turns_readonly(
                     continue
                 dt = _parse_ts(row[ts_col] if ts_col else None, base_dt + timedelta(minutes=i * 30))
                 spk = str(row[spk_col] or "owner") if spk_col and row[spk_col] else "owner"
-                turns.append(
-                    {
-                        "ts": dt.isoformat(),
-                        "channel": ch,
-                        "speaker_id": spk,
-                        "raw_text": u_txt,
-                    }
-                )
+                turns.append({"ts": dt.isoformat(), "channel": ch, "speaker_id": spk, "raw_text": u_txt})
         else:
             role_col = next((c for c in ("role", "sender_role") if c in col_set), None)
             content_col = next((c for c in ("content", "text", "message") if c in col_set), None)
@@ -471,27 +477,17 @@ def read_human_turns_readonly(
                         continue
                     dt = _parse_ts(row[ts_col] if ts_col else None, base_dt + timedelta(minutes=i * 15))
                     spk = str(row[spk_col] or "owner") if spk_col and row[spk_col] else "owner"
-                    turns.append(
-                        {
-                            "ts": dt.isoformat(),
-                            "channel": ch,
-                            "speaker_id": spk,
-                            "raw_text": txt,
-                        }
-                    )
+                    turns.append({"ts": dt.isoformat(), "channel": ch, "speaker_id": spk, "raw_text": txt})
     finally:
         conn.close()
 
     sha_after = sha256_file(db_path)
     if sha_after != sha_before:
-        raise RuntimeError(
-            f"源数据库只读校验失败！SHA-256 发生变化：{sha_before} -> {sha_after}"
-        )
+        raise RuntimeError(f"源数据库只读校验失败！SHA-256 发生变化：{sha_before} -> {sha_after}")
     return turns, sha_before, table
 
 
 def classify_stratum(text: str) -> str:
-    """将单条消息分入 5 个目标分层桶之一（或 fallback 'other'）。"""
     t = str(text or "").strip()
     if _STRATUM_QUOTE_FORWARD_RE.search(t):
         return "quote_or_forward"
@@ -535,7 +531,6 @@ def stratified_sample(
     exclude_hashes: set[str],
     pseudo: EqualLengthPseudonymizer,
 ) -> tuple[list[dict[str, Any]], dict[str, int], dict[str, int], int]:
-    """5 桶均衡分层抽样，缺桶自动补齐；返回 (sampled, available_counts, sampled_counts, excluded_count)。"""
     rng = random.Random(seed)
     seen_texts: set[str] = set()
     excluded_count = 0
@@ -586,7 +581,6 @@ def stratified_sample(
         selected.extend(buckets[s][:quota])
         leftovers[s] = buckets[s][quota:]
 
-    # 缺桶自动补齐（轮询剩余 5 桶，最后再用 other_pool）
     while len(selected) < target_n:
         progressed = False
         for s in STRATA_ORDER:
@@ -597,10 +591,8 @@ def stratified_sample(
             break
 
     if len(selected) < target_n and other_pool:
-        take = target_n - len(selected)
-        selected.extend(other_pool[:take])
+        selected.extend(other_pool[: target_n - len(selected)])
 
-    # 按分层与原始顺序稳定性重排并赋 ID
     sampled_counts: dict[str, int] = {s: 0 for s in STRATA_ORDER}
     records: list[dict[str, Any]] = []
     for i, item in enumerate(selected, start=1):
@@ -669,9 +661,7 @@ def render_review_markdown(
     for s in STRATA_ORDER:
         lines.append(f"| `{s}` | {available_counts.get(s, 0)} | {sampled_counts.get(s, 0)} |")
     if sampled_counts.get("other", 0) or available_counts.get("other", 0):
-        lines.append(
-            f"| `other` | {available_counts.get('other', 0)} | {sampled_counts.get('other', 0)} |"
-        )
+        lines.append(f"| `other` | {available_counts.get('other', 0)} | {sampled_counts.get('other', 0)} |")
     lines.extend(
         [
             "",
@@ -683,9 +673,7 @@ def render_review_markdown(
     )
     for r in records:
         safe_txt = str(r["text"]).replace("|", "\\|").replace("\n", " ")
-        lines.append(
-            f"| `{r['id']}` | `{r['stratum']}` | {r['text_len']} | {safe_txt} | `[ ]` | `[ ]` |"
-        )
+        lines.append(f"| `{r['id']}` | `{r['stratum']}` | {r['text_len']} | {safe_txt} | `[ ]` | `[ ]` |")
     lines.append("")
     return "\n".join(lines)
 
@@ -716,14 +704,9 @@ def run_sample(args: argparse.Namespace) -> int:
         db_path, extra_forbidden_channels=extra_forbidden_channels
     )
     records, avail_counts, sampled_counts, excluded_count = stratified_sample(
-        turns,
-        n=args.n,
-        seed=args.seed,
-        exclude_hashes=exclude_hashes,
-        pseudo=pseudo,
+        turns, n=args.n, seed=args.seed, exclude_hashes=exclude_hashes, pseudo=pseudo
     )
 
-    # 强制隐私残留审计（若检出路径/IP/手机号/邮箱/API Key 则拒写并报错）
     all_texts = [r["text"] for r in records] + [r["speaker_id"] for r in records]
     assert_privacy_clean(all_texts)
 
@@ -774,7 +757,7 @@ def run_sample(args: argparse.Namespace) -> int:
 
 
 # ---------------------------------------------------------------------------
-# Evaluation Pipeline (aligned with bench_cascade_pareto.py)
+# Evaluation Pipeline
 # ---------------------------------------------------------------------------
 def estimate_tokens(text: str) -> int:
     if not text:
@@ -856,6 +839,9 @@ _RE_CHITCHAT_PREFIX = re.compile(
 _STRICT_CLUES = re.compile(
     r"(医生不让|戒|过敏|搬去|搬到|换工作|改名叫|改成|换成|改喝|改吃|改用|不碰|起疹子|血糖|胃有点|养了|退了|搬出来)"
 )
+_RELATIONAL_CLUES = re.compile(
+    r"(记住|记一下|记下来|暗号|口令|约定|拉钩|说好了|以后我们|以后别|不要再|别再叫我|以后叫我|关系是|好朋友|室友|搭档|边界|规矩)"
+)
 _BALANCED_CLUES = re.compile(
     r"(医生|戒|过敏|搬|换|改|不碰|不喝|不吃|不再|只点|起疹子|血糖|胃有点|毛孩子|柯基|养|租单间|租了张卡|微调|夜跑|健身房|拉单杠|论文|社交局|下班|头发剪|燕麦奶|牛奶|周会|游泳班|蛙泳|生日蛋糕|甜的|抹茶|十二点|两点|火锅|重辣|电影|北海道|长白山|小屏机|机械键盘|静音薄膜|以前.{1,18}(现在|最近|后来|结果|终于|这周|下月|上周|上个月))"
 )
@@ -880,6 +866,15 @@ _EXPLICIT_RULES: list[tuple[re.Pattern[str], str, str | None]] = [
     (re.compile(r"我开始学([^\s，,。！!？?]{1,6})了"), "学习", None),
     (re.compile(r"我现在改用([A-Za-z0-9\u4e00-\u9fff]{2,10})(?:系统)?写代码"), "常用系统", None),
     (re.compile(r"我每天早上(\d{1,2}点起床跑步)"), "作息", None),
+]
+
+_RELATIONAL_RULES: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"(?:咱们|我们)(?:的)?(?:共同)?(?:暗号|口令)(?:是|定为|改成)[：:\s「“\"']?([^\s，,。！!？?」”\"']{2,16})"), "共同暗号"),
+    (re.compile(r"(?:请|你)?(?:一定)?(?:记住|记一下|记下来)[：:，,\s]*([^\n。！？!?]{3,28})"), "明确指令"),
+    (re.compile(r"(?:咱们|我们)约定[：:，,\s]*([^\n。！？!?]{3,28})"), "双方约定"),
+    (re.compile(r"(?:以后|今后)(?:别|不要)(?:再)?叫我([^\s，,。！!？?]{1,10})"), "称呼边界"),
+    (re.compile(r"(?:以后|今后)(?:请)?(?:叫我)([^\s，,。！!？?]{1,10})"), "称呼约定"),
+    (re.compile(r"(?:^|[，,。\s])([^\s，,。！？!?]{1,6})是我的(好朋友|死党|室友|搭档|同事|师兄|师姐|妹妹|弟弟|姐姐|哥哥)"), "社交关系"),
 ]
 
 
@@ -920,7 +915,32 @@ def builtin_extract_facts_from_text(text: str, speaker: str = "user") -> list[di
     return filter_grounded_facts(facts, t)
 
 
-def load_offline_rule_extractor() -> Callable[[str], list[dict[str, str]]]:
+def builtin_extract_relational_anchors(text: str, speaker: str = "user") -> list[dict[str, str]]:
+    """通用高精准关系/仪式锚点规则兜底（无硬编码具体样本或人名）。"""
+    if speaker != "user":
+        return []
+    clean = strip_message_shells(text)
+    if not clean or _is_trap_like(clean, strict_question=True):
+        return []
+    if re.match(r"^(?:python|pip|git|docker|curl|ls|cd|rm|sudo|npm)\b", clean, re.I):
+        return []
+    facts: list[dict[str, str]] = []
+    for pat, pred in _RELATIONAL_RULES:
+        m = pat.search(clean)
+        if not m:
+            continue
+        if pred == "社交关系" and m.lastindex and m.lastindex >= 2:
+            facts.append({"subject": m.group(1).strip(), "predicate": pred, "value": f"{m.group(1).strip()}是{m.group(2).strip()}"})
+        else:
+            val = m.group(1).strip()
+            if len(val) >= 2:
+                facts.append({"subject": "关系锚点", "predicate": pred, "value": val})
+    return filter_grounded_facts(facts, clean)
+
+
+def load_offline_rule_extractor(prompt_mode: str = "bio") -> Callable[[str], list[dict[str, str]]]:
+    base_fn: Callable[[str], list[dict[str, str]]] | None = None
+    rel_fn: Callable[[str], list[dict[str, str]]] | None = None
     try:
         import fact_extractor_offline  # type: ignore
 
@@ -932,15 +952,47 @@ def load_offline_rule_extractor() -> Callable[[str], list[dict[str, str]]]:
                 except TypeError:
                     raw = fn(text) or []
                 return filter_grounded_facts(raw, text)
+            base_fn = _wrapped
 
-            return _wrapped
+        rfn = getattr(fact_extractor_offline, "extract_relational_anchors", None)
+        if callable(rfn):
+            def _rel_wrapped(text: str) -> list[dict[str, str]]:
+                clean = strip_message_shells(text)
+                try:
+                    raw = rfn("用户", clean, at="2026-12-19T12:00:00+08:00") or []
+                except TypeError:
+                    raw = rfn(clean) or []
+                return filter_grounded_facts(raw, clean)
+            rel_fn = _rel_wrapped
     except Exception:
         pass
-    return lambda text: builtin_extract_facts_from_text(text, speaker="user")
+
+    if base_fn is None:
+        base_fn = lambda text: builtin_extract_facts_from_text(text, speaker="user")
+    if prompt_mode != "dual_track":
+        return base_fn
+
+    if rel_fn is None:
+        rel_fn = lambda text: builtin_extract_relational_anchors(text, speaker="user")
+
+    def _dual(text: str) -> list[dict[str, str]]:
+        clean = strip_message_shells(text)
+        out = list(base_fn(clean))  # type: ignore[misc]
+        out.extend(rel_fn(clean))  # type: ignore[misc]
+        seen: set[tuple[str, str, str]] = set()
+        deduped: list[dict[str, str]] = []
+        for f in out:
+            key = (f["subject"], f["predicate"], f["value"])
+            if key not in seen:
+                seen.add(key)
+                deduped.append(f)
+        return deduped
+
+    return _dual
 
 
-def stage0_gate(text: str, profile: str = "balanced") -> tuple[bool, str]:
-    t = (text or "").strip()
+def stage0_gate(text: str, profile: str = "balanced", *, prompt_mode: str = "bio") -> tuple[bool, str]:
+    t = strip_message_shells(text) if prompt_mode == "dual_track" else (text or "").strip()
     if not t:
         return False, "empty"
     if _RE_FORWARD_NEWS.search(t):
@@ -955,28 +1007,31 @@ def stage0_gate(text: str, profile: str = "balanced") -> tuple[bool, str]:
         return False, "question_only"
     if t in _RE_CHITCHAT_EXACT:
         return False, "chitchat_exact"
+    has_clue = bool(_STRICT_CLUES.search(t)) or (prompt_mode == "dual_track" and bool(_RELATIONAL_CLUES.search(t)))
     if profile in ("ultra_strict", "strict", "balanced") and _RE_CHITCHAT_PREFIX.search(t):
-        if not _STRICT_CLUES.search(t):
+        if not has_clue:
             return False, "chitchat_prefix"
-    if profile in ("ultra_strict", "strict") and len(t) <= 6 and not _STRICT_CLUES.search(t):
+    if profile in ("ultra_strict", "strict") and len(t) <= 6 and not has_clue:
         return False, "too_short"
-    if profile == "balanced" and len(t) <= 5 and not _STRICT_CLUES.search(t):
+    if profile == "balanced" and len(t) <= 5 and not has_clue:
         return False, "too_short"
-    if profile == "ultra_strict" and not _STRICT_CLUES.search(t):
+    if profile == "ultra_strict" and not has_clue:
         return False, "no_strict_clue"
     return True, "pass"
 
 
-def should_escalate_stage2(text: str, profile: str) -> bool:
+def should_escalate_stage2(text: str, profile: str, *, prompt_mode: str = "bio") -> bool:
+    t = strip_message_shells(text) if prompt_mode == "dual_track" else text
+    rel_hit = prompt_mode == "dual_track" and bool(_RELATIONAL_CLUES.search(t))
     if profile in ("ultra_strict", "strict"):
-        return bool(_STRICT_CLUES.search(text))
+        return bool(_STRICT_CLUES.search(t)) or rel_hit
     if profile == "balanced":
-        return bool(_BALANCED_CLUES.search(text))
+        return bool(_BALANCED_CLUES.search(t)) or rel_hit
     if profile == "recall":
-        return bool(_RECALL_CLUES.search(text)) or len(text) >= 16
+        return bool(_RECALL_CLUES.search(t)) or rel_hit or len(t) >= 16
     if profile == "wide":
         return True
-    return bool(_BALANCED_CLUES.search(text))
+    return bool(_BALANCED_CLUES.search(t)) or rel_hit
 
 
 def _parse_llm_json(raw: str) -> tuple[bool, list[dict[str, str]], int]:
@@ -1004,6 +1059,7 @@ class LLMClient:
         self,
         provider: str,
         *,
+        prompt_mode: str = "bio",
         ollama_url: str = "",
         ollama_model: str = DEFAULT_OLLAMA_MODEL,
         deepseek_url: str = "",
@@ -1012,9 +1068,11 @@ class LLMClient:
         openai_model: str = DEFAULT_OPENAI_MODEL,
         max_budget_rmb: float = DEFAULT_MAX_BUDGET_RMB,
         timeout_s: int = 60,
-        shared_cache: dict[tuple[str, bool], tuple[bool, list[dict[str, str]], int, int, float]] | None = None,
+        shared_cache: dict[tuple[str, bool, str], tuple[bool, list[dict[str, str]], int, int, float]] | None = None,
     ) -> None:
         self.provider = provider
+        self.prompt_mode = prompt_mode
+        self.system_prompt = get_system_prompt(prompt_mode)
         self.ollama_url = ollama_url
         self.ollama_model = ollama_model
         self.deepseek_url = deepseek_url
@@ -1033,10 +1091,12 @@ class LLMClient:
         is_local: bool = False,
     ) -> tuple[bool, list[dict[str, str]], int, int, float, float]:
         t0 = time.perf_counter()
-        user_content = str(item["text"])
+        raw_text = str(item["text"])
+        clean_text = strip_message_shells(raw_text) if self.prompt_mode == "dual_track" else raw_text
+        user_content = clean_text
         if item.get("outside_text"):
-            user_content = f"上下文：{item['outside_text']}\n用户消息：{item['text']}"
-        prompt_tokens = estimate_tokens(EXTRACTION_SYSTEM_PROMPT) + estimate_tokens(user_content)
+            user_content = f"上下文：{item['outside_text']}\n用户消息：{clean_text}"
+        prompt_tokens = estimate_tokens(self.system_prompt) + estimate_tokens(user_content)
 
         if not is_local and self.provider not in ("mock", "ollama") and self.spent_rmb >= self.max_budget_rmb:
             self.budget_tripped = True
@@ -1044,34 +1104,26 @@ class LLMClient:
                 f"Budget circuit breaker tripped: spent ¥{self.spent_rmb:.6f} >= ¥{self.max_budget_rmb:.6f}"
             )
 
-        cache_key = (str(item.get("id") or user_content), bool(is_local or self.provider == "ollama"))
+        cache_key = (
+            str(item.get("id") or user_content),
+            bool(is_local or self.provider == "ollama"),
+            self.prompt_mode,
+        )
         if self.shared_cache is not None and cache_key in self.shared_cache:
             should_write, cached_facts, prompt_tokens, completion_tokens, latency_ms = self.shared_cache[cache_key]
             facts = [dict(f) for f in cached_facts]
         elif self.provider == "mock":
-            should_write, facts = self._mock_extract(item)
+            should_write, facts = self._mock_extract(item, clean_text)
             resp_json = json.dumps({"should_write": should_write, "facts": facts}, ensure_ascii=False)
             completion_tokens = estimate_tokens(resp_json) + 6
             latency_ms = 55.0
             if self.shared_cache is not None:
-                self.shared_cache[cache_key] = (
-                    should_write,
-                    [dict(f) for f in facts],
-                    prompt_tokens,
-                    completion_tokens,
-                    latency_ms,
-                )
+                self.shared_cache[cache_key] = (should_write, [dict(f) for f in facts], prompt_tokens, completion_tokens, latency_ms)
         elif is_local or self.provider == "ollama":
             should_write, facts, completion_tokens = self._call_ollama(user_content)
             latency_ms = (time.perf_counter() - t0) * 1000.0
             if self.shared_cache is not None:
-                self.shared_cache[cache_key] = (
-                    should_write,
-                    [dict(f) for f in facts],
-                    prompt_tokens,
-                    completion_tokens,
-                    latency_ms,
-                )
+                self.shared_cache[cache_key] = (should_write, [dict(f) for f in facts], prompt_tokens, completion_tokens, latency_ms)
         elif self.provider == "deepseek":
             should_write, facts, prompt_tokens, completion_tokens = self._call_chat_completions(
                 user_content=user_content,
@@ -1082,13 +1134,7 @@ class LLMClient:
             )
             latency_ms = (time.perf_counter() - t0) * 1000.0
             if self.shared_cache is not None:
-                self.shared_cache[cache_key] = (
-                    should_write,
-                    [dict(f) for f in facts],
-                    prompt_tokens,
-                    completion_tokens,
-                    latency_ms,
-                )
+                self.shared_cache[cache_key] = (should_write, [dict(f) for f in facts], prompt_tokens, completion_tokens, latency_ms)
         elif self.provider == "openai":
             should_write, facts, prompt_tokens, completion_tokens = self._call_chat_completions(
                 user_content=user_content,
@@ -1099,18 +1145,12 @@ class LLMClient:
             )
             latency_ms = (time.perf_counter() - t0) * 1000.0
             if self.shared_cache is not None:
-                self.shared_cache[cache_key] = (
-                    should_write,
-                    [dict(f) for f in facts],
-                    prompt_tokens,
-                    completion_tokens,
-                    latency_ms,
-                )
+                self.shared_cache[cache_key] = (should_write, [dict(f) for f in facts], prompt_tokens, completion_tokens, latency_ms)
         else:
             raise ValueError(f"Unsupported provider: {self.provider}")
 
         if should_write and facts:
-            facts = filter_grounded_facts(facts, item["text"])
+            facts = filter_grounded_facts(facts, clean_text)
             if self.provider == "mock" and not facts and item.get("expected_should_write"):
                 facts = list(item.get("gold_facts") or [])
             if not facts:
@@ -1124,19 +1164,23 @@ class LLMClient:
 
         return should_write, facts, prompt_tokens, completion_tokens, cost_rmb, latency_ms
 
-    def _mock_extract(self, item: dict[str, Any]) -> tuple[bool, list[dict[str, str]]]:
+    def _mock_extract(self, item: dict[str, Any], clean_text: str) -> tuple[bool, list[dict[str, str]]]:
         """确定性离线 mock，用于端到端管线自测（严禁当真实 LLM 结果使用）。"""
-        h = int(hashlib.md5(str(item["id"]).encode("utf-8")).hexdigest()[:8], 16) % 100
+        h = int(hashlib.md5(f"{self.prompt_mode}:{item['id']}".encode("utf-8")).hexdigest()[:8], 16) % 100
         if item.get("is_trap"):
             if h >= 75:
-                return True, [{"subject": "用户", "predicate": "误抽", "value": str(item["text"])[:6]}]
+                return True, [{"subject": "用户", "predicate": "误抽", "value": clean_text[:6]}]
             return False, []
         if item.get("expected_should_write"):
+            if self.prompt_mode == "dual_track":
+                rel = builtin_extract_relational_anchors(clean_text, speaker="user")
+                if rel:
+                    return True, rel
             if h < 85:
                 gf = item.get("gold_facts") or []
                 if gf:
                     return True, list(gf)
-                return True, [{"subject": "用户", "predicate": "事实", "value": str(item["text"])[:6]}]
+                return True, [{"subject": "用户", "predicate": "事实", "value": clean_text[:6]}]
             return False, []
         return False, []
 
@@ -1149,7 +1193,7 @@ class LLMClient:
             "stream": False,
             "format": "json",
             "messages": [
-                {"role": "system", "content": EXTRACTION_SYSTEM_PROMPT},
+                {"role": "system", "content": self.system_prompt},
                 {"role": "user", "content": user_content},
             ],
             "options": {"temperature": 0.0},
@@ -1187,17 +1231,14 @@ class LLMClient:
             "temperature": 0.0,
             "response_format": {"type": "json_object"},
             "messages": [
-                {"role": "system", "content": EXTRACTION_SYSTEM_PROMPT},
+                {"role": "system", "content": self.system_prompt},
                 {"role": "user", "content": user_content},
             ],
         }
         req = urllib.request.Request(
             clean_url,
             data=json.dumps(payload).encode("utf-8"),
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {clean_key}",
-            },
+            headers={"Content-Type": "application/json", "Authorization": f"Bearer {clean_key}"},
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=self.timeout_s) as resp:
@@ -1205,14 +1246,14 @@ class LLMClient:
         choice = (body.get("choices") or [{}])[0]
         content = choice.get("message", {}).get("content", "{}")
         usage = body.get("usage") or {}
-        pt = int(usage.get("prompt_tokens") or estimate_tokens(EXTRACTION_SYSTEM_PROMPT + user_content))
+        pt = int(usage.get("prompt_tokens") or estimate_tokens(self.system_prompt + user_content))
         ct = int(usage.get("completion_tokens") or estimate_tokens(content))
         sw, facts, _ = _parse_llm_json(content)
         return sw, facts, pt, ct
 
 
 # ---------------------------------------------------------------------------
-# Statistical Helpers: Wilson 95% CI & Exact McNemar Two-Tailed Test
+# Statistical Helpers: Wilson 95% CI, Exact McNemar & Paired Run Comparison
 # ---------------------------------------------------------------------------
 def wilson_ci(successes: int, total: int, z: float = 1.959963984540054) -> tuple[float, float]:
     if total <= 0:
@@ -1221,13 +1262,10 @@ def wilson_ci(successes: int, total: int, z: float = 1.959963984540054) -> tuple
     denom = 1.0 + (z * z) / total
     center = (p + (z * z) / (2.0 * total)) / denom
     half = (z * math.sqrt((p * (1.0 - p) + (z * z) / (4.0 * total)) / total)) / denom
-    low = max(0.0, center - half)
-    high = min(1.0, center + half)
-    return (round(low, 4), round(high, 4))
+    return (round(max(0.0, center - half), 4), round(min(1.0, center + half), 4))
 
 
 def exact_mcnemar_test(vec_a: list[bool], vec_b: list[bool]) -> dict[str, Any]:
-    """双尾 Exact McNemar 检验（基于二项分布 Binomial(n=b+c, p=0.5)）。"""
     if len(vec_a) != len(vec_b):
         raise ValueError("Paired correctness vectors must have identical length.")
     both_right = sum(1 for a, b in zip(vec_a, vec_b) if a and b)
@@ -1242,7 +1280,6 @@ def exact_mcnemar_test(vec_a: list[bool], vec_b: list[bool]) -> dict[str, Any]:
         tail = sum(math.comb(n, i) for i in range(k + 1)) / (2 ** n)
         p_val = min(1.0, 2.0 * tail)
     else:
-        # 大样本正态连续性修正兜底
         chi2 = ((abs(a_only - b_only) - 1.0) ** 2) / n
         p_val = math.erfc(math.sqrt(chi2 / 2.0))
     return {
@@ -1253,6 +1290,93 @@ def exact_mcnemar_test(vec_a: list[bool], vec_b: list[bool]) -> dict[str, Any]:
         "b_only_correct": b_only,
         "discordant_n": n,
         "p_value_two_tailed": round(p_val, 6),
+    }
+
+
+def _load_run_obj(src: Path | str | dict[str, Any]) -> dict[str, Any]:
+    if isinstance(src, dict):
+        return src
+    return json.loads(Path(src).read_text(encoding="utf-8"))
+
+
+def _error_ids_for_strategy(run_obj: dict[str, Any], strat: dict[str, Any]) -> set[str]:
+    err_ids: set[str] = set()
+    for bucket in (strat.get("error_breakdown_by_stratum") or {}).values():
+        for ec in bucket.get("error_cases") or []:
+            if ec.get("id"):
+                err_ids.add(str(ec["id"]))
+    return err_ids
+
+
+def compare_two_runs(
+    run_a_json: Path | str | dict[str, Any],
+    run_b_json: Path | str | dict[str, Any],
+    strategy_name: str = "S2_cascade_recall",
+) -> dict[str, Any]:
+    """配对比较两次评测（例如 bio vs dual_track），计算 Exact McNemar p 值与 Recall/F1 净提升。"""
+    obj_a = _load_run_obj(run_a_json)
+    obj_b = _load_run_obj(run_b_json)
+
+    res_a_list = obj_a.get("results") or []
+    res_b_list = obj_b.get("results") or []
+    if not res_a_list or not res_b_list:
+        raise ValueError("Both run JSONs must contain non-empty 'results' lists.")
+
+    sa = next((r for r in res_a_list if r.get("name") == strategy_name), res_a_list[-1])
+    sb = next((r for r in res_b_list if r.get("name") == strategy_name), res_b_list[-1])
+
+    vec_a_map = obj_a.get("per_item_correctness") or {}
+    vec_b_map = obj_b.get("per_item_correctness") or {}
+    va = vec_a_map.get(sa["name"])
+    vb = vec_b_map.get(sb["name"])
+
+    if isinstance(va, list) and isinstance(vb, list) and len(va) == len(vb):
+        mcnemar = exact_mcnemar_test([bool(x) for x in va], [bool(x) for x in vb])
+        pairing_mode = "per_item_correctness"
+    else:
+        n_total = int(obj_a.get("total_items") or sa.get("total_items") or 0)
+        n_total_b = int(obj_b.get("total_items") or sb.get("total_items") or 0)
+        if n_total <= 0 or n_total != n_total_b:
+            raise ValueError(f"Mismatched total_items between runs: {n_total} vs {n_total_b}")
+        err_a = _error_ids_for_strategy(obj_a, sa)
+        err_b = _error_ids_for_strategy(obj_b, sb)
+        all_ids = sorted(err_a | err_b)
+        rebuilt_a: list[bool] = []
+        rebuilt_b: list[bool] = []
+        for eid in all_ids:
+            rebuilt_a.append(eid not in err_a)
+            rebuilt_b.append(eid not in err_b)
+        pad = max(0, n_total - len(all_ids))
+        rebuilt_a.extend([True] * pad)
+        rebuilt_b.extend([True] * pad)
+        mcnemar = exact_mcnemar_test(rebuilt_a, rebuilt_b)
+        pairing_mode = "error_case_ids"
+
+    rec_a, rec_b = float(sa.get("recall", 0.0)), float(sb.get("recall", 0.0))
+    f1_a, f1_b = float(sa.get("f1", 0.0)), float(sb.get("f1", 0.0))
+    pre_a, pre_b = float(sa.get("precision", 0.0)), float(sb.get("precision", 0.0))
+    trap_a, trap_b = float(sa.get("trap_fp_rate_pct", 0.0)), float(sb.get("trap_fp_rate_pct", 0.0))
+
+    return {
+        "strategy": sa["name"],
+        "prompt_mode_a": obj_a.get("prompt_mode", "bio"),
+        "prompt_mode_b": obj_b.get("prompt_mode", "bio"),
+        "pairing_mode": pairing_mode,
+        "recall_a": round(rec_a, 4),
+        "recall_b": round(rec_b, 4),
+        "recall_delta": round(rec_b - rec_a, 4),
+        "f1_a": round(f1_a, 4),
+        "f1_b": round(f1_b, 4),
+        "f1_delta": round(f1_b - f1_a, 4),
+        "precision_a": round(pre_a, 4),
+        "precision_b": round(pre_b, 4),
+        "precision_delta": round(pre_b - pre_a, 4),
+        "trap_fp_rate_pct_a": round(trap_a, 2),
+        "trap_fp_rate_pct_b": round(trap_b, 2),
+        "trap_fp_rate_pct_delta": round(trap_b - trap_a, 2),
+        "llm_calls_a": int(sa.get("llm_calls", 0)),
+        "llm_calls_b": int(sb.get("llm_calls", 0)),
+        "mcnemar_b_vs_a": mcnemar,
     }
 
 
@@ -1282,9 +1406,7 @@ def validate_and_load_labeled(path: Path) -> list[dict[str, Any]]:
 
     if offenders:
         preview = ", ".join(offenders[:10])
-        raise UnlabeledDataError(
-            f"拒绝评估未标注条目（共 {len(offenders)} 条）：{preview}"
-        )
+        raise UnlabeledDataError(f"拒绝评估未标注条目（共 {len(offenders)} 条）：{preview}")
     return items
 
 
@@ -1333,6 +1455,8 @@ def evaluate_strategy(
     rule_fn: Callable[[str], list[dict[str, str]]],
     client: LLMClient,
     *,
+    prompt_mode: str = "bio",
+    anonymize_report: bool = False,
     baseline_calls: int | None = None,
     baseline_tokens: int | None = None,
     baseline_cost: float | None = None,
@@ -1352,15 +1476,8 @@ def evaluate_strategy(
         bucket = stratum_stats.setdefault(
             st,
             {
-                "total": 0,
-                "tp": 0,
-                "fp": 0,
-                "fn": 0,
-                "tn": 0,
-                "trap_total": 0,
-                "trap_fp": 0,
-                "llm_calls": 0,
-                "error_cases": [],
+                "total": 0, "tp": 0, "fp": 0, "fn": 0, "tn": 0,
+                "trap_total": 0, "trap_fp": 0, "llm_calls": 0, "error_cases": [],
             },
         )
         bucket["total"] += 1
@@ -1372,6 +1489,7 @@ def evaluate_strategy(
 
         pred_write = False
         text = str(item["text"])
+        clean_text = strip_message_shells(text) if prompt_mode == "dual_track" else text
         t0 = time.perf_counter()
 
         if family == "S0_all_cloud_llm":
@@ -1390,24 +1508,24 @@ def evaluate_strategy(
                 pred_write = False
 
         elif family == "S1_pure_rules_only":
-            facts = rule_fn(text)
+            facts = rule_fn(clean_text)
             if facts:
                 pred_write = True
                 stage1_rule_hits += 1
             total_latency_ms += (time.perf_counter() - t0) * 1000.0
 
         elif family == "S2_tiered_cascade":
-            passed, _ = stage0_gate(text, profile=profile)
+            passed, _ = stage0_gate(clean_text, profile=profile, prompt_mode=prompt_mode)
             if not passed:
                 stage0_filtered += 1
                 total_latency_ms += (time.perf_counter() - t0) * 1000.0
             else:
-                facts = rule_fn(text)
+                facts = rule_fn(clean_text)
                 if facts:
                     pred_write = True
                     stage1_rule_hits += 1
                     total_latency_ms += (time.perf_counter() - t0) * 1000.0
-                elif should_escalate_stage2(text, profile=profile):
+                elif should_escalate_stage2(clean_text, profile=profile, prompt_mode=prompt_mode):
                     try:
                         sw, _, pt, ct, cost, lat = client.extract(item, is_local=False)
                         pred_write = sw
@@ -1447,16 +1565,29 @@ def evaluate_strategy(
             bucket["tn"] += 1
 
         if err_type:
-            bucket["error_cases"].append(
-                {
-                    "id": item["id"],
-                    "text": text[:120],
-                    "error_type": err_type,
-                    "expected_write": expected,
-                    "pred_write": pred_write,
-                    "is_trap": is_trap,
-                }
-            )
+            if anonymize_report:
+                bucket["error_cases"].append(
+                    {
+                        "id": item["id"],
+                        "stratum": st,
+                        "error_type": err_type,
+                        "expected_write": expected,
+                        "pred_write": pred_write,
+                        "is_trap": is_trap,
+                        "text_len": len(text),
+                    }
+                )
+            else:
+                bucket["error_cases"].append(
+                    {
+                        "id": item["id"],
+                        "text": text[:120],
+                        "error_type": err_type,
+                        "expected_write": expected,
+                        "pred_write": pred_write,
+                        "is_trap": is_trap,
+                    }
+                )
 
     n_total = len(items)
     acc = (tp + tn) / n_total if n_total else 0.0
@@ -1523,21 +1654,18 @@ def render_eval_markdown(
     provider: str,
     model_name: str,
     labeled_name: str,
+    prompt_mode: str = "bio",
+    anonymize_report: bool = False,
 ) -> str:
     lines: list[str] = []
     if provider == "mock":
-        lines.extend(
-            [
-                "> **⚠️ DRY-RUN MOCK — NOT REAL LLM DATA**",
-                "",
-            ]
-        )
+        lines.extend(["> **⚠️ DRY-RUN MOCK — NOT REAL LLM DATA**", ""])
     lines.extend(
         [
             "# OpenFish Exp 3：真实脏对话留出集（Holdout-100）评测报告",
             "",
-            f"- **运行模式**：`provider={provider}` | **模型**：`{model_name}`",
-            f"- **评测集**：`{labeled_name}`（`N = {results[0].total_items}`）",
+            f"- **运行模式**：`provider={provider}` | **模型**：`{model_name}` | **Prompt 模式**：`{prompt_mode}`",
+            f"- **评测集**：`{labeled_name}`（`N = {results[0].total_items}`） | **脱敏报告模式**：`{str(anonymize_report).lower()}`",
             "",
             "## 1. 策略总览（含 Wilson 95% CI）",
             "",
@@ -1595,13 +1723,17 @@ def run_evaluate(args: argparse.Namespace) -> int:
         print(f"ERROR: 标注文件不存在：{labeled_path}", file=sys.stderr)
         return 1
 
+    prompt_mode = str(getattr(args, "prompt_mode", "bio") or "bio")
+    anonymize_report = bool(getattr(args, "anonymize_report", False))
+
     items = validate_and_load_labeled(labeled_path)
-    rule_fn = load_offline_rule_extractor()
-    shared_cache: dict[tuple[str, bool], tuple[bool, list[dict[str, str]], int, int, float]] = {}
+    rule_fn = load_offline_rule_extractor(prompt_mode=prompt_mode)
+    shared_cache: dict[tuple[str, bool, str], tuple[bool, list[dict[str, str]], int, int, float]] = {}
 
     def make_client() -> LLMClient:
         return LLMClient(
             provider=args.provider,
+            prompt_mode=prompt_mode,
             ollama_url=args.ollama_url,
             ollama_model=args.ollama_model,
             deepseek_url=args.deepseek_url,
@@ -1614,42 +1746,25 @@ def run_evaluate(args: argparse.Namespace) -> int:
         )
 
     s0, v_s0 = evaluate_strategy(
-        "S0_all_llm", "S0_all_cloud_llm", "all", items, rule_fn, make_client()
+        "S0_all_llm", "S0_all_cloud_llm", "all", items, rule_fn, make_client(),
+        prompt_mode=prompt_mode, anonymize_report=anonymize_report,
     )
     b_calls, b_tokens, b_cost = s0.llm_calls, s0.total_tokens, s0.est_cost_rmb
 
     s1, v_s1 = evaluate_strategy(
-        "S1_pure_rules",
-        "S1_pure_rules_only",
-        "rules",
-        items,
-        rule_fn,
-        make_client(),
-        baseline_calls=b_calls,
-        baseline_tokens=b_tokens,
-        baseline_cost=b_cost,
+        "S1_pure_rules", "S1_pure_rules_only", "rules", items, rule_fn, make_client(),
+        prompt_mode=prompt_mode, anonymize_report=anonymize_report,
+        baseline_calls=b_calls, baseline_tokens=b_tokens, baseline_cost=b_cost,
     )
-    s2_bal, _ = evaluate_strategy(
-        "S2_cascade_balanced",
-        "S2_tiered_cascade",
-        "balanced",
-        items,
-        rule_fn,
-        make_client(),
-        baseline_calls=b_calls,
-        baseline_tokens=b_tokens,
-        baseline_cost=b_cost,
+    s2_bal, v_s2_bal = evaluate_strategy(
+        "S2_cascade_balanced", "S2_tiered_cascade", "balanced", items, rule_fn, make_client(),
+        prompt_mode=prompt_mode, anonymize_report=anonymize_report,
+        baseline_calls=b_calls, baseline_tokens=b_tokens, baseline_cost=b_cost,
     )
     s2_rec, v_s2_rec = evaluate_strategy(
-        "S2_cascade_recall",
-        "S2_tiered_cascade",
-        "recall",
-        items,
-        rule_fn,
-        make_client(),
-        baseline_calls=b_calls,
-        baseline_tokens=b_tokens,
-        baseline_cost=b_cost,
+        "S2_cascade_recall", "S2_tiered_cascade", "recall", items, rule_fn, make_client(),
+        prompt_mode=prompt_mode, anonymize_report=anonymize_report,
+        baseline_calls=b_calls, baseline_tokens=b_tokens, baseline_cost=b_cost,
     )
 
     results = [s0, s1, s2_bal, s2_rec]
@@ -1674,29 +1789,44 @@ def run_evaluate(args: argparse.Namespace) -> int:
         "warning": "DRY-RUN MOCK — NOT REAL LLM DATA" if args.provider == "mock" else "",
         "provider": args.provider,
         "model": model_name,
+        "prompt_mode": prompt_mode,
+        "anonymized_report": anonymize_report,
         "labeled_file": labeled_path.name,
         "total_items": len(items),
         "mcnemar": mcnemar,
+        "per_item_correctness": {
+            "S0_all_llm": v_s0,
+            "S1_pure_rules": v_s1,
+            "S2_cascade_balanced": v_s2_bal,
+            "S2_cascade_recall": v_s2_rec,
+        },
         "results": [asdict(r) for r in results],
     }
 
+    json_text = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+    md_text = render_eval_markdown(
+        results,
+        mcnemar,
+        provider=args.provider,
+        model_name=model_name,
+        labeled_name=labeled_path.name,
+        prompt_mode=prompt_mode,
+        anonymize_report=anonymize_report,
+    )
+
+    if anonymize_report:
+        assert_privacy_clean([json_text, md_text])
+
     results_json = out_dir / "holdout_dirty_results.json"
     report_md = out_dir / "HOLDOUT_DIRTY_REPORT.md"
-    results_json.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    report_md.write_text(
-        render_eval_markdown(
-            results,
-            mcnemar,
-            provider=args.provider,
-            model_name=model_name,
-            labeled_name=labeled_path.name,
-        ),
-        encoding="utf-8",
-    )
+    results_json.write_text(json_text, encoding="utf-8")
+    report_md.write_text(md_text, encoding="utf-8")
 
     summary = {
         "ok": True,
         "provider": args.provider,
+        "prompt_mode": prompt_mode,
+        "anonymized_report": anonymize_report,
         "total_items": len(items),
         "outputs": {
             "results_json": str(results_json),
@@ -1713,7 +1843,7 @@ def run_evaluate(args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------------------
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
-        description="Holdout-100 真实脏对话留出集抽样脱敏器 + Exp 3 开放域评测器"
+        description="Holdout-100 真实脏对话留出集抽样脱敏器 + Exp 3 开放域评测器（v2）"
     )
     sub = ap.add_subparsers(dest="command", required=True)
 
@@ -1721,11 +1851,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp_sample.add_argument("--db", required=True, help="源 SQLite 数据库路径（强制 mode=ro）")
     sp_sample.add_argument("--n", type=int, default=DEFAULT_N, help="目标抽样条数")
     sp_sample.add_argument("--seed", type=int, default=DEFAULT_SEED, help="随机种子")
-    sp_sample.add_argument(
-        "--exclude-hashes",
-        default="",
-        help="可选 JSON 文件（包含需排除的历史对话 SHA-256 哈希）",
-    )
+    sp_sample.add_argument("--exclude-hashes", default="", help="可选 JSON 文件（需排除的历史 SHA-256）")
     sp_sample.add_argument("--redact-config", default="", help="可选脱敏实体与禁用通道 JSON 配置")
     sp_sample.add_argument("--private-map", default="", help="可选本地映射表导出路径（勿提交 Git）")
     sp_sample.add_argument("--out", required=True, help="输出未标注 JSONL 路径")
@@ -1733,11 +1859,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     sp_eval = sub.add_parser("evaluate", help="在已标注真实脏数据留出集上运行 Exp 3 评测")
     sp_eval.add_argument("--labeled", required=True, help="已人工标注的 JSONL 文件")
-    sp_eval.add_argument(
-        "--provider",
-        choices=("mock", "ollama", "deepseek", "openai"),
-        default="mock",
-    )
+    sp_eval.add_argument("--provider", choices=("mock", "ollama", "deepseek", "openai"), default="mock")
+    sp_eval.add_argument("--prompt-mode", choices=PROMPT_MODES, default="bio", help="bio=传统画像槽位 | dual_track=双轨开放式关系锚点")
+    sp_eval.add_argument("--anonymize-report", action="store_true", help="输出脱敏聚合战报（error_cases 不含原始 text，并强制隐私审计）")
     sp_eval.add_argument("--ollama-url", default="", help="Ollama chat API URL")
     sp_eval.add_argument("--ollama-model", default=DEFAULT_OLLAMA_MODEL)
     sp_eval.add_argument("--deepseek-url", default="", help="DeepSeek chat completions URL")

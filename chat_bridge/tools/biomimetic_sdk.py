@@ -35,6 +35,7 @@ _persona_lint = _try_import("persona_lint")
 _attention_gate = _try_import("attention_gate")
 _emotional_residue = _try_import("emotional_residue")
 _memory_governance = _try_import("memory_governance")
+_fact_extractor = _try_import("fact_extractor_offline")
 
 DEFAULT_STATIC_PREFIX_RULES = (
     "【对话与记忆铁律（静态前缀，保持不变以命中 KV Cache）】\n"
@@ -144,6 +145,7 @@ class AfterReplyResult:
     recorded_phrases: list[str]
     emotion_updated: bool
     lint_result: dict[str, Any]
+    relational_anchors: list[dict[str, Any]] = field(default_factory=list)
 
 
 class BiomimeticMemoryEngine:
@@ -154,10 +156,12 @@ class BiomimeticMemoryEngine:
         data_dir: Path | str,
         db_path: Path | str | None = None,
         config: EngineConfig | dict[str, Any] | None = None,
+        enable_relational_anchors: bool = True,
     ) -> None:
         self.data_dir = Path(data_dir)
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.db_path = Path(db_path) if db_path is not None else (self.data_dir / "xiaoyu.db")
+        self.enable_relational_anchors = bool(enable_relational_anchors)
         if isinstance(config, EngineConfig):
             self.config = config
         elif isinstance(config, dict):
@@ -313,12 +317,38 @@ class BiomimeticMemoryEngine:
             except Exception as exc:  # noqa: BLE001
                 lint_dict = {"verdict": "ERROR", "score": 0, "hits": [], "alert": False, "error": str(exc)}
 
+        relational_anchors: list[dict[str, Any]] = []
+        if grounded and self.enable_relational_anchors and _fact_extractor is not None:
+            try:
+                candidates = _fact_extractor.extract_relational_anchors(
+                    speaker or user_id,
+                    user_message,
+                    at=ref_now.date().isoformat(),
+                    outside_text=outside_text,
+                )
+                source_quote = _fact_extractor.strip_system_wrappers(user_message)[:120]
+                for anchor in candidates:
+                    _fact_extractor._standalone_upsert_fact(
+                        self.data_dir / "bitemporal_facts.db",
+                        str(anchor["subject"]),
+                        str(anchor["predicate"]),
+                        str(anchor["value"]),
+                        valid_from=str(anchor["valid_from"]),
+                        source_quote=source_quote,
+                        confidence=float(anchor["confidence"]),
+                        ingested_at=ref_now.isoformat(timespec="seconds"),
+                    )
+                    relational_anchors.append(anchor)
+            except Exception:  # noqa: BLE001
+                pass
+
         return AfterReplyResult(
             is_grounded=grounded,
             grounding_reason=reason,
             recorded_phrases=recorded,
             emotion_updated=emotion_updated,
             lint_result=lint_dict,
+            relational_anchors=relational_anchors,
         )
 
     def enqueue_redaction(

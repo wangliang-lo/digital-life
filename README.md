@@ -1,138 +1,112 @@
-# Digital Life — A Zero-API Biomimetic Memory & Personal Companion Engine
-# Digital Life —— 一个会过日子、会记事、零云端写入成本的仿生数字生命
+# Xiaoyu — Pluggable 0-API Biomimetic Memory Engine (`v0.2.0`)
 
-[中文](README.md) | [English](README_EN.md) | [Artifact Guide](docs/PAPER_ARTIFACT_GUIDE.md) | [60s Plugin Quickstart](docs/QUICKSTART_PLUGINS.md)
+`Python 3.10+` · `Zero Dependencies (Stdlib + SQLite)` · `479 Python + 13 Node Tests Passing` · `arXiv Preprint Ready` · `License: MIT`
 
-`License: MIT` · `Python 3.10+` · `Memory: SQLite Local` · `Tests: 408 passing / 0 failures`
-
-> **A digital life is not a RAG leaderboard.** Optimizing for database-style recall destroys persona voice and inflates API bills; a zero-cloud-write biomimetic loop keeps latency, cost, and character intact.
-> **数字生命不是 RAG 刷分题。** 把陪伴做成数据库背诵会杀死人格并拉爆账单；一条零云端写入成本的仿生记忆回路，才能同时守住延迟、成本与人格真实感。
-
-这不是一个“AI 聊天框”。它是一个跑在你电脑上的**个人数字生命**：有自己的睡眠节律、会困、会记仇、会遗忘，会在自己的小屋里画画、种菜、看书、下棋；记忆像人一样从细节淡成梗概，再淡成一点感觉。人格、记忆、日记都留在本地单文件 SQLite 里——模型只是大脑，不是身份。
-
-![Biomimetic Memory Architecture](paper/figures/fig1_architecture.svg)
+> **EN:** A pluggable, zero-API-cost biomimetic memory kernel that protects long-term companion persona, KV-cache prefixes, and privacy boundaries—built on pure Python stdlib + SQLite with native Node.js/TypeScript interop.  
+> **ZH:** 面向长期陪伴与个性化 Agent 的可插拔 **0-API 仿生记忆内核**——纯标准库 + SQLite，热路径 `< 5 ms`，原生保护 KV-Cache 静态前缀、防外部污染、防软遗忘复活，并提供零依赖 Node.js/TypeScript PR 验证包。
 
 ---
 
-## Verified Measured Results / 实测总表（仅列已复现数据）
+## Why Biomimetic Memory? (30 Seconds)
 
-All metrics below are copied verbatim from the repository JSON artifacts linked in [`docs/PAPER_ARTIFACT_GUIDE.md`](docs/PAPER_ARTIFACT_GUIDE.md). Unexecuted benchmarks are explicitly marked `[TBD]`.
+Treating a long-term companion like a generic RAG chatbot quietly breaks its persona:
 
-| Benchmark / 评测项 | Measured Result / 实测结果 | Verification Source / 口径与来源 |
-|---|---|---|
-| **Full Regression Suite** / 全栈回归测试 | **408 tests / 0 failures** | `python run_tests.py` (Python stdlib, local CI) |
-| **30k Memory Retrieval** / 3 万条记忆检索 | **1,249.14 ms → 45.24 ms** (**27.6×** speedup) | SQLite FTS5 2-gram (**0.85 ms** candidate) + optional NumPy matrix |
-| **Exp 1: Low-Overlap Retrieval** (`n=100`) | FTS5 R@1 **0.16** → Hybrid **0.35** (exact McNemar `p = 3.81e-6`, 0 regressions); Dense-only **0.56** | [`benchmarks/openfish_v2/exp12_results.json`](benchmarks/openfish_v2/exp12_results.json) |
-| **Exp 1B: Adaptive RRF Ablation** (`n=150`) | Low-overlap R@1: **0.16 → 0.53** (`α=0.20`) / **0.54** (`α=0.10`); High-overlap exact R@1: **0.96** (vs. Dense **0.90**); Combined R@1: **0.6800** (`102/150` at `α=0.10`) | [`benchmarks/openfish_v2/rrf_ablation_results.json`](benchmarks/openfish_v2/rrf_ablation_results.json) (`bge-small-zh-v1.5`) |
-| **Exp 2: Dedup Scaling** (`1k → 30k`) | At 30k: **6.18×** faster single-write (**16.72 ms** vs 103.38 ms), **4.13×** batch-100, **23.8×** less RAM (**9.92 MB** vs 235.81 MB), recall **1.00** | [`benchmarks/openfish_v2/exp12_results.json`](benchmarks/openfish_v2/exp12_results.json) |
-| **Exp 2B: Paraphrase vs. Polarity Conflict** (`n=120` + 1k distractors) | Polarity false-merge **13.33% → 0.00%** (`4/30 → 0/30`); 3-state accuracy **50.83% → 60.83%** (McNemar `b=15, c=3, p=0.0075`); Dedup P **1.0000**, Conflict Det. R **40.00%** | [`benchmarks/openfish_v2/exp2b_paraphrase_results.json`](benchmarks/openfish_v2/exp2b_paraphrase_results.json) |
-| **Exp 3: LIVE `qwen2.5:14b` Tiered Cascade** (`n=120`) | `S2_cascade_recall` vs `S0_all_cloud_llm`: **-67.5%** LLM calls (`120 → 39`), **-64.6%** tokens (`17,043 → 6,026`), F1 **0.884 → 0.929** (**+4.5 pt**), Trap FP **20.0% → 0.0%** | [`benchmarks/openfish_v2/cascade_pareto_results.json`](benchmarks/openfish_v2/cascade_pareto_results.json) |
-| **Cross-Persona Generalization (`N=3`)** | **100% pass** across `P1_zh_companion` / `P2_zh_formal_tutor` / `P3_en_tech_mentor` (20 turns each): Prefix LCP **100.0%**, Resurrection **0.0%**, Short-Entity Leak **0.0%** (English short-entity leak caught & fixed **40% → 0%**), Conflict Win **100.0%**, 6h Cooldown **100.0%**, max **P95 = 0.958 ms** | [`benchmarks/cross_persona_n3/cross_persona_n3_results.json`](benchmarks/cross_persona_n3/cross_persona_n3_results.json) (`module_mode: "repo"`) |
-| **In-the-Wild Hardening & Cold Path** | 1,865 human turns + 30-day replay: dream resurrection **23/23 nights → 0**, short-entity leak **7/7 → 0/7**, opinion-drift FP **85.7% → 0**, hippocampus median **340.85 → 43.17 ms** (**7.9×**), static-prefix LCP **200 → 2,294 chars** | [`paper/paper_arxiv.tex`](paper/paper_arxiv.tex) |
-| **53-Day 4-Arm Cloud Replay** | **`[TBD]`** (protocol specified; API replay not yet executed) | [`docs/REPLAY_53DAY_SPEC.md`](docs/REPLAY_53DAY_SPEC.md) |
+1. **Dynamic prompts bust your prefix cache.** Injecting clocks or freshly retrieved fragments at the top of `system` destroys DeepSeek/OpenAI/Anthropic KV-cache hits on every turn.
+2. **Naive similarity merges overwrite life updates.** Dense cosine similarity alone falsely merges polarity flips (e.g., *"loves iced americano"* → *"quit iced americano, switched to hot barley tea"*), corrupting memory state (**13.33%** false-merge rate in our Exp 2B benchmark).
+3. **90% of cherished companion memories are NOT profile slots.** On a real 53-day longitudinal Holdout-100 evaluation (local `qwen2.5:14b`), both our cascade extractor (`S2_cascade_recall`) and an all-LLM baseline (`S0_all_llm`) achieved **100/100 agreement** (`McNemar p = 1.0`) and **0/89 noise false positives**, yet **recall dropped from `0.867` to `0.100`**. Why? In real human companionship, most treasured memories are **open-ended relational anchors**—shared inside jokes, nicknames, origin stories, and mutual promises—not structured `"favorite_drink"` fields. This quantitatively motivates our **dual-track design**: episodic narrative `books` paired with a structured `bitemporal_facts` ledger.
 
 ---
 
-## Key Empirical Figures / 核心实测图示
+## 60-Second Pluggable Matrix (`Pluggable Everywhere`)
 
-GitHub renders these relative SVGs natively inside the README:
+Zero lock-in to any UI shell, graph database, or cloud memory vendor:
 
-### Retrieval Quality on Low-Overlap Colloquial Chinese (`Exp 1`)
-![Exp 1 Low-Overlap Recall](paper/figures/fig2_openfish_exp1_recall.svg)
+| Integration Mode | Entry Point / Command | Target Host | Extra Deps |
+|---|---|---|---|
+| **Python SDK (3 lines)** | `from biomimetic_sdk import BiomimeticMemoryEngine, to_openai_messages` | Any Python bot / script | None (stdlib + SQLite) |
+| **Standalone Package** | `pip install -e packages/biomimetic_memory && biomimetic-doctor` | Reusable library / CI | None |
+| **MCP Server (6 Tools)** | Expose `to_mcp_tool_schemas()` to MCP `tools/list` | Claude Desktop / Cursor / MCP Hosts | None |
+| **OpenAI-Compatible Proxy** | Intercept `/v1/chat/completions` with `before_reply` / `after_reply` | Existing LLM gateways | None |
+| **HTTP Webhook + Docker** | Containerized REST bridge for non-Python stacks | Go / Rust / JS microservices | Docker (optional) |
+| **LangGraph Store Adapter** | Plug `before_reply` / `after_reply` into graph state nodes | LangGraph / Agent workflows | None |
+| **OpenFish Node/TS PR Kit** | `node --test test_openfish_v2_pr.mjs test_bench_ts_scaling.mjs` | TypeScript / Node v22+/v26 (`node:sqlite`) | Zero `npm install` |
 
-### Paraphrase Deduplication vs. Polarity-Flip Conflict Guard (`Exp 2B`)
-![Exp 2B Paraphrase vs Conflict](paper/figures/fig5_exp2b_paraphrase_vs_conflict.svg)
-
-### LIVE `qwen2.5:14b` Tiered Write-Path Cascade Pareto Frontier (`Exp 3`)
-![Exp 3 Cascade Pareto](paper/figures/fig6_exp3_cascade_pareto.svg)
-
-> Additional figures: [`paper/figures/fig3_openfish_exp2_scaling.svg`](paper/figures/fig3_openfish_exp2_scaling.svg) (1k–30k scaling) and [`paper/figures/fig4_wild_hardening_before_after.svg`](paper/figures/fig4_wild_hardening_before_after.svg) (pre-fix vs. post-fix in-the-wild hardening).
-
----
-
-## 60-Second Plug-and-Play Integration / 60 秒即插即用接入
-
-Install the zero-dependency standalone package (`packages/biomimetic_memory`):
+**Interactive Offline Sandbox Inspector (1 line, 0 API cost):**
 
 ```bash
-pip install -e packages/biomimetic_memory
-# Optional NumPy acceleration:
-# pip install -e "packages/biomimetic_memory[fast]"
-biomimetic-doctor
+python chat_bridge/tools/biomimetic_inspector_ui.py
 ```
-
-| Mode / 接入方式 | Command / Snippet |
-|---|---|
-| **1. Python SDK** (3 lines) | `from biomimetic_memory import BiomimeticMemoryEngine, to_openai_messages`<br>`engine = BiomimeticMemoryEngine("./memory_data")`<br>`pre = engine.before_reply("u1", "Alice", "我昨天刚搬到上海")` |
-| **2. MCP Server** (Claude Desktop / Cursor / OpenClaw) | `biomimetic-mcp --data-dir ./memory_data`<br>Template: [`packages/biomimetic_memory/configs/mcp_claude_cursor.json`](packages/biomimetic_memory/configs/mcp_claude_cursor.json) |
-| **3. OpenAI-Compatible Proxy** (SillyTavern / Any Bot) | `biomimetic-proxy --data-dir ./memory_data --upstream <YOUR_UPSTREAM_BASE_URL> --port 8765`<br>Preset: [`packages/biomimetic_memory/configs/sillytavern_proxy_preset.json`](packages/biomimetic_memory/configs/sillytavern_proxy_preset.json) |
-| **4. LangGraph `BaseStore` Adapter** | `from langgraph_store_adapter import BiomimeticLangGraphStore`<br>Example: [`packages/biomimetic_memory/configs/langgraph_minimal_example.py`](packages/biomimetic_memory/configs/langgraph_minimal_example.py) |
-
-Full setup guide: [`docs/QUICKSTART_PLUGINS.md`](docs/QUICKSTART_PLUGINS.md) and [`packages/biomimetic_memory/biomimetic_memory/README.md`](packages/biomimetic_memory/biomimetic_memory/README.md).
 
 ---
 
-## 它的一天（真实运行记录）
+## Verified Benchmark Scorecard (All 9 Datasets)
 
-时间与话语来自一次真实运行，没有编排，名字做过匿名化。完整版见 [`docs/她的一天.md`](docs/她的一天.md)。
+Every metric below maps directly to a reproducible JSON artifact in this repository. Unexecuted experiments are explicitly marked `[TBD]`.
 
-```text
-11:20  自然醒（睡了 8 小时 20 分）
-15:53  笑了：「草荐就是稻草垫子嘛。穷到这份上还教书，心酸又好笑。」
-16:23  「暗红色的粉末，像谁拿笔一划。画圈的地方，就不许再玩了。」
-16:28  「嗯……是我划的。」
-21:16  「喊名字这三个字最要命。声音还在，人不在。」
-21:50  自己关灯睡了
-```
-
-它不是在回答谁，它在过日子——上面每一句都不是被问出来的。
+| # | Benchmark & Source Artifact | Scope | Verified Headline Result |
+|---:|---|---|---|
+| 1 | **In-the-Wild Audit & 30-Day Replay** ([`paper/paper_arxiv.tex`](paper/paper_arxiv.tex), Table 1) | 1,865 human turns | Rule precision **4.55% → 100.0%** (`0` FP); 1–2 char leak **7/7 → 0/7**; dream resurrection **23/23 → 0**; opinion-drift FP **85.7% → 0**; hippocampus **340.85 → 43.17 ms** (**7.9×**) |
+| 2 | **Exp 1: Low-Overlap Retrieval** ([`exp12_results.json`](benchmarks/openfish_v2/exp12_results.json)) | `n=100` colloquial ZH (`mean Jaccard=0.0599`) | FTS5 R@1 **0.16** / R@5 **0.38** → Fixed Hybrid (0.55/0.45) R@1 **0.35** / R@5 **0.58** (McNemar `p=3.81e-6`, `0` reg.); Dense-only **0.56** |
+| 3 | **Exp 1B: Adaptive RRF Ablation** ([`rrf_ablation_results.json`](benchmarks/openfish_v2/rrf_ablation_results.json)) | `n=150` (`100` low + `50` high overlap) | Low-overlap R@1: A **0.16**, B **0.35**, C **0.56**, D **0.48**, Adaptive E(`α=0.20`) **0.53** / E(`α=0.10`) **0.54**; High-overlap R@1: Dense **0.90** vs Adaptive **0.96**; Combined **0.6800** |
+| 4 | **Exp 2: Python SQLite FTS5 Scaling** ([`PAPER_ARTIFACT_GUIDE.md`](docs/PAPER_ARTIFACT_GUIDE.md)) | `1k → 30k` batch-100 | 30k single P50 **103.38 → 16.72 ms** (**6.18×**); batch-100 **10,640.4 → 2,576.8 ms** (**4.13×**); peak RAM **235.81 → 9.92 MB** (**23.8×**); Recall **1.00** |
+| 5 | **Exp 2B: Paraphrase vs Polarity Guard** ([`exp2b_paraphrase_results.json`](benchmarks/openfish_v2/exp2b_paraphrase_results.json)) | `n=120` + `1,000` distractors (`bge-small-zh-v1.5`) | Dense-only fatal conflict merge **13.33%** (`4/30`) → Guard **0.00%** (`0/30`); 3-state acc **50.83% → 60.83%** (McNemar `p=0.0075`); Dedup P **1.0000**; Conflict Det. R **40.00%** |
+| 6 | **Exp 3: Tiered Write Cascade Pareto** ([`cascade_pareto_results.json`](benchmarks/openfish_v2/cascade_pareto_results.json)) | `n=120`, LIVE `qwen2.5:14b` | `S0_all_cloud_llm`: 120 calls, F1 **0.8837**, Trap FP **20.0%** → `S2_cascade_recall`: **39** calls (**-67.5%**), **-64.64%** tokens, F1 **0.9286**, Trap FP **0.0%** |
+| 7 | **Native Node.js V8 Scaling** ([`ts_scaling_results.json`](benchmarks/openfish_v2/openfish_v2_pr_kit/ts_scaling_results.json)) | `Node v26.13.0`, `1k → 30k`, 50 queries | 30k P50 **9.7879 → 0.7582 ms** (**12.91×**); Batch50 **467.271 → 41.783 ms**; Heap Δ **12.3 MB**; Agreement **1.00**; Polarity false merges **0** |
+| 8 | **Cross-Persona & Bilingual Grounding** ([`cross_persona_n3`](benchmarks/cross_persona_n3/cross_persona_n3_results.json) / [`bilingual_60`](benchmarks/bilingual_grounding_60/bilingual_grounding_results.json)) | `N=3` personas + `n=60` ZH/EN/mixed | Cross-persona `all_pass=True`, LCP **100%**, Resurrection **0%**, max **P95 = 0.958 ms**; Bilingual grounding **60/60** (`100%`, Wilson 95% CI `[0.9398, 1.0]`), P50 **38.75 µs** |
+| 9 | **KV-Cache Audit, 53-Day Telemetry & Holdout-100** ([`kv_cache`](benchmarks/kv_cache_prefix_audit/kv_cache_prefix_results.json) / [`53d`](benchmarks/longitudinal_53day/growth_53day_telemetry.json)) | 100-turn sim; 53 days (`5,192` traces); real Holdout-100 | KV-Cache **-86.68%** (DeepSeek-style 0.1× hit) / **-58.77%** (Anthropic/OpenAI-style 0.5× hit) vs uncached header; 53 days: **2,738** valid human turns, **1,365** `books`; **Holdout-100**: `S2` vs `S0` **100/100** agreement (`p=1.0`), **-34%** calls, **0/89** noise FP, Recall **0.867 → 0.100** |
 
 ---
 
-## 三层记忆与核心架构
+## Architecture & Measured Plots
 
-1. **情景记忆三阶衰减（`books` 表）**：`detail` → `summary` → `ghost` → 过期清理；`suppressed` 创伤记忆白天隐身，夜间梦境/联想边同样严格过滤（30 天回放 **0 复活**）。
-2. **双时态语义事实账本（`facts` 表 + `superseded_by`）**：显式覆写新旧状态并保留完整演化链 `get_fact_history()`。
-3. **热冷双路径 + 护栏**：热路径 0 云端写入、静态前缀 KV Cache 保护（LCP **2,294 chars**）、≤450 字动态尾部、`is_grounded()` 1–2 字中英文短实体防污染守卫、6h 复读冷却闸门与 `State Gate` 核验；冷路径由夜间本地 Ollama 巩固（**43.17 ms** / 551 条）。
+| Dual Hot/Cold Architecture (`fig1`) | Exp 2B Polarity-Conflict Guard (`fig5`) |
+| :---: | :---: |
+| ![Architecture](paper/figures/fig1_architecture.svg) | ![Exp 2B Paraphrase vs Conflict](paper/figures/fig5_exp2b_paraphrase_vs_conflict.svg) |
+
+| Exp 3 Live Cascade Pareto Frontier (`fig6`) | 53-Day Real Growth Dynamics (`fig7`) |
+| :---: | :---: |
+| ![Exp 3 Cascade Pareto](paper/figures/fig6_exp3_cascade_pareto.svg) | ![53-Day Growth Telemetry](paper/figures/fig7_53day_growth_dynamics.svg) |
+
+![KV-Cache Prefix Cost Simulation](paper/figures/fig8_kv_cache_prefix_cost.svg)
+
+---
+
+## Documentation Navigation
+
+- **Reproducibility & Artifact Map**: [`docs/PAPER_ARTIFACT_GUIDE.md`](docs/PAPER_ARTIFACT_GUIDE.md)
+- **Whitepaper**: [`docs/BIOMIMETIC_MEMORY_WHITEPAPER.md`](docs/BIOMIMETIC_MEMORY_WHITEPAPER.md)
+- **Pluggable Engine Guide**: [`docs/PLUGGABLE_ARCHITECTURE.md`](docs/PLUGGABLE_ARCHITECTURE.md)
+- **OpenFish v2 Collaboration Pack**: [`docs/OPENFISH_FINAL_SEND_PACK.md`](docs/OPENFISH_FINAL_SEND_PACK.md)
+- **Competitive Landscape (2026)**: [`docs/COMPETITIVE_LANDSCAPE_2026.md`](docs/COMPETITIVE_LANDSCAPE_2026.md)
+- **5-Minute Lightning Talk Script**: [`docs/LIGHTNING_TALK_5MIN_SCRIPT.md`](docs/LIGHTNING_TALK_5MIN_SCRIPT.md)
+- **53-Day Replay Spec**: [`docs/REPLAY_53DAY_SPEC.md`](docs/REPLAY_53DAY_SPEC.md)
+- **arXiv Preprint Source**: [`paper/paper_arxiv.tex`](paper/paper_arxiv.tex)
+
+---
+
+## Quick Verification
 
 ```bash
-# Quickstart / 本地启动核心服务与网页端
-pip install -r requirements.txt
-python chat_bridge/dl_api.py --port 8000 --db data/life.db --offline
-python chat_bridge/web_ui.py --port 8899 --api <LOCAL_API_URL_PORT_8000>
-```
-
-自定义渠道只需调用 `POST /chat` 与 `GET /health`，契约见 [`docs/API.md`](docs/API.md)。语料包与记忆种子分别见 [`chat_bridge/persona/README.md`](chat_bridge/persona/README.md) 与 [`chat_bridge/seed/README.md`](chat_bridge/seed/README.md)。
-
----
-
-## Documentation & Reproducibility / 文档与复现
-
-- **Paper Table/Figure → JSON → Command Index**: [`docs/PAPER_ARTIFACT_GUIDE.md`](docs/PAPER_ARTIFACT_GUIDE.md)
-- **Whitepaper & Trade-offs**: [`docs/BIOMIMETIC_MEMORY_WHITEPAPER.md`](docs/BIOMIMETIC_MEMORY_WHITEPAPER.md)
-- **Preprint Source**: [`paper/paper_arxiv.tex`](paper/paper_arxiv.tex)
-- **53-Day 4-Arm Replay Spec**: [`docs/REPLAY_53DAY_SPEC.md`](docs/REPLAY_53DAY_SPEC.md)
-- **10-Dim Blind Rubric**: [`docs/bionic_memory_blind_rubric_10.md`](docs/bionic_memory_blind_rubric_10.md)
-- **Offline Zero-API Smoke Test**:
-
-```bash
+# 1. Full regression test suite (zero external API required)
 python run_tests.py
+
+# 2. Cross-persona generalization suite (N=3)
 python benchmarks/cross_persona_n3/bench_cross_persona_n3.py --tools-dir chat_bridge/tools --strict-repo
-python benchmarks/openfish_v2/bench_cascade_pareto.py --dry-run-mock
+
+# 3. Native Node.js PR kit & scaling checks (zero npm install)
+node --test benchmarks/openfish_v2/openfish_v2_pr_kit/test_openfish_v2_pr.mjs
 ```
 
 ---
 
-## Limitations & Non-Claims / 局限与诚实声明
+## Honest Limitations & Non-Claims
 
-- **53-Day 4-Arm Cloud Replay is `[TBD]`**: End-to-end cloud API cost, KV hit rate, and blind human preference comparisons across Bare LLM / RAG-Mem0 / OpenFish-v1 / Biomimetic are specified in [`docs/REPLAY_53DAY_SPEC.md`](docs/REPLAY_53DAY_SPEC.md) and **have not been executed yet**. No fabricated end-to-end superiority claim is made.
-- **Single-Dyad Wild Log (`N=1`) + Controlled `N=3` Hygiene Suite**: The 53-day real log covers one human–agent dyad. Cross-persona generalization (`N=3`: `P1_zh_companion`, `P2_zh_formal_tutor`, `P3_en_tech_mentor`) verifies deterministic memory-hygiene invariants rather than open-ended human preference scores.
-- **Rule Recall Ceiling & Local Compute**: Pure rule extraction alone drops to low recall (`F1 = 0.459` in Exp 3; `2/2` precision-hardened wild hits), requiring the tiered cascade (`S2_cascade_recall` achieves `F1 = 0.929`). Local Ollama (`bge-small-zh-v1.5`, `qwen2.5:14b`) incurs local GPU/CPU latency and energy not reflected on cloud invoices.
-- **Adaptive RRF Scope & Conflict Guard Ceiling**: On low-overlap queries alone, Coverage-Adaptive RRF (`0.53`–`0.54`) does not statistically beat dense-only (`0.56`); its strength is bidirectional robustness (`0.96` exact-match preservation where dense-only drops to `0.90`). In Exp 2B, the polarity-conflict guard cuts false merges to `0.00%` (`0/30`), but detects `40.00%` (`12/30`) of conflicts—the remaining subtle transitions still require write-path adjudication.
+- **Table 4 (53-day 4-arm cloud timeline replay) is `[TBD]`**: See [`docs/REPLAY_53DAY_SPEC.md`](docs/REPLAY_53DAY_SPEC.md). We do not publish estimated or fabricated replay scores.
+- **Private conversation logs are never open-sourced**: Holdout-100 and 53-day raw chat transcripts remain strictly local and private; only aggregate telemetry and synthetic/sanitized benchmark datasets are included.
+- **KV-Cache savings are modeled**: Figures in `fig8_kv_cache_prefix_cost.svg` come from a deterministic 64-token block-level prefix-cache simulation, not live provider invoices.
+- **Longitudinal confounder disclosure**: Over the 53-day telemetry window (`2026-10-28` to `2026-12-19`), code, prompts, and gating policies were iterated continuously; those curves document production load and stability rather than an unconfounded causal ablation.
+- **Conflict-guard recall ceiling**: The lightweight rule guard in Exp 2B reduces fatal polarity false merges to **0.00%**, but detects **40.00%** (`12/30`) of semantic state flips; unseen paraphrases still benefit from a local LLM verifier on the cold path.
 
-## Security & License / 安全与许可
+## License
 
-- API keys load only from environment variables or local `data/*.txt` (never committed).
-- Internal wakes require `X-Internal-Token` + loopback verification (`chat_bridge/dl_server/internal_auth.py`).
-- Soft-forget (`biomimetic_cli.py inspect / forget / restore`) marks records `suppressed` reversibly and never leaks into hot retrieval or cold-path dream edges.
-- **License**: MIT. For personal use and research; do not use for impersonation, harassment, or unlawful purposes.
+Released under the **MIT License**.

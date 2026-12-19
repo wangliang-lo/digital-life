@@ -683,12 +683,165 @@ def _extract_domain_slots(
                 add_fact(subj, "键盘轴体", val, 0.82)
 
 
+_ANCHOR_JOKE_RE = re.compile(r"(?:开玩笑|开个玩笑|才怪|逗你玩|说着玩|狗头|手动滑稽|哈哈{2,})")
+_ANCHOR_PREFIX_RE = re.compile(r"^(?:请记住\s*|(?:记住|记着)(?:\s*[：:，,]\s*|\s+))(.+)$")
+_ANCHOR_SUFFIX_RE = re.compile(r"^(.+?)[，,]?\s*(?:请记住|记住|记着)(?:啦|了|一下)?\s*[。.!！]?$")
+_ANCHOR_CODEWORD_RE = re.compile(r"(?:接头)?(?:暗号|口令)\s*(?:是|为|[:：])\s*[「“\"']?([^，。！？；;\n」”\"']{1,32})")
+_ANCHOR_RELATION_RE = re.compile(
+    r"(?<![\u4e00-\u9fffA-Za-z0-9_])([\u4e00-\u9fffA-Za-z0-9_·]{1,16}?)\s*"
+    r"是我(?:的)?(?:一个|一位|个)?([\u4e00-\u9fff]{0,6}?)"
+    r"(好朋友|发小|同学|室友|同事|妹妹|姐姐|哥哥|弟弟|老师)(?![\u4e00-\u9fffA-Za-z0-9_])"
+)
+_ANCHOR_RITUAL_RE = re.compile(
+    r"有人(?:给你|跟你)?发(?:了)?\s*[「“\"']?(.+?)[」”\"']?\s*(?:你)?就(?:说|回)\s*"
+    r"[「“\"']?([^，。！？；;\n」”\"']{1,40})"
+)
+_ANCHOR_RULE_RE = re.compile(r"以后(?=[^。！？!?\n]{0,40}(?:不要|别|不能))[^。！？!?\n]{2,60}")
+_ANCHOR_PRONOUNS = frozenset({"我", "你", "您", "他", "她", "它", "这", "那", "谁", "有人", "某人"})
+
+
+def _strip_message_id_json(text: str) -> str:
+    decoder = json.JSONDecoder()
+    pieces: list[str] = []
+    cursor = 0
+    while cursor < len(text):
+        start = text.find("{", cursor)
+        if start < 0:
+            pieces.append(text[cursor:])
+            break
+        pieces.append(text[cursor:start])
+        try:
+            payload, length = decoder.raw_decode(text[start:])
+        except json.JSONDecodeError:
+            pieces.append("{")
+            cursor = start + 1
+            continue
+        if not (isinstance(payload, dict) and "messageId" in payload):
+            pieces.append(text[start : start + length])
+        cursor = start + length
+    return "".join(pieces)
+
+
+def strip_system_wrappers(text: str) -> str:
+    """Remove transport, media and sticker shells before anchor extraction."""
+    cleaned = str(text or "").strip()
+    if "【他刚发的】" in cleaned:
+        cleaned = cleaned.split("【他刚发的】", 1)[1].strip()
+    while cleaned.startswith(("[梗百科：", "[梗百科:")):
+        depth = 0
+        end = -1
+        for index, char in enumerate(cleaned):
+            if char == "[":
+                depth += 1
+            elif char == "]":
+                depth -= 1
+                if depth == 0:
+                    end = index
+                    break
+        if end < 0:
+            return ""
+        cleaned = cleaned[end + 1 :].strip()
+    cleaned = re.sub(
+        r"(?:^|\n)\s*以下图片和语音转写只属于[^\n]*(?:\n|$)",
+        "\n",
+        cleaned,
+    )
+    cleaned = _strip_message_id_json(cleaned)
+    cleaned = re.sub(
+        r"\s*[（(]\s*想发表情包就在回复最后写[\s\S]*?[）)]\s*$",
+        "",
+        cleaned,
+    )
+    cleaned = re.sub(r"^(?:对方[:：]\s*)+", "", cleaned.strip())
+    return cleaned.strip()
+
+
+def _clean_anchor_value(value: str) -> str:
+    return str(value or "").strip().strip("「」“”\"'‘’。！？!?；;，, ")
+
+
+def extract_relational_anchors(
+    speaker: str,
+    text: str,
+    *,
+    at: str = "",
+    outside_text: str = "",
+) -> list[dict[str, Any]]:
+    """Extract high-precision explicit memories, codewords, relations and rules."""
+    own = strip_system_wrappers(text)
+    if len(re.sub(r"\s+", "", own)) < 2:
+        return []
+    subject = str(speaker or "未知").strip() or "未知"
+    valid_from = str(at or _now_local().date().isoformat())[:10]
+    outside = str(outside_text or "").strip()
+    anchors: list[dict[str, Any]] = []
+    seen: set[tuple[str, str, str]] = set()
+
+    def add(anchor_type: str, predicate: str, value: str, confidence: float) -> None:
+        cleaned_value = _clean_anchor_value(value)
+        if not cleaned_value or not _is_grounded_against_outside(cleaned_value, own, outside):
+            return
+        key = (anchor_type, predicate, cleaned_value)
+        if key in seen:
+            return
+        seen.add(key)
+        anchors.append({
+            "subject": subject,
+            "predicate": predicate,
+            "value": cleaned_value,
+            "category": "relational_anchor",
+            "anchor_type": anchor_type,
+            "confidence": confidence,
+            "valid_from": valid_from,
+        })
+
+    for sentence in re.split(r"(?<=[。！？!?；;\n])", own):
+        statement = sentence.strip()
+        if not statement or _ANCHOR_JOKE_RE.search(statement):
+            continue
+        if re.search(r"[?？]\s*$", statement) or re.search(r"吗\s*[。.!！]?$", statement):
+            continue
+
+        prefix = _ANCHOR_PREFIX_RE.match(statement)
+        if prefix:
+            value = _clean_anchor_value(prefix.group(1))
+            if not re.fullmatch(r"(?:这是|这个是|那是)?(?:一个|一张)?表情包", value):
+                add("explicit_directive", "记忆指令", value, 0.96)
+        elif not statement.startswith(("记住", "记着", "请记住")):
+            suffix = _ANCHOR_SUFFIX_RE.match(statement)
+            if suffix:
+                add("explicit_directive", "记忆指令", suffix.group(1), 0.94)
+
+        codeword = _ANCHOR_CODEWORD_RE.search(statement)
+        if codeword:
+            add("shared_codeword", "共同暗号", codeword.group(1), 0.96)
+
+        for relation in _ANCHOR_RELATION_RE.finditer(statement):
+            name = relation.group(1).strip()
+            if name in _ANCHOR_PRONOUNS or len(name) < 2:
+                continue
+            relation_value = relation.group(2) + relation.group(3)
+            add("social_relation", "社交关系·" + name, relation_value, 0.93)
+
+        ritual = _ANCHOR_RITUAL_RE.search(statement)
+        if ritual:
+            trigger = re.sub(r"^(?:暗号|口令)\s*(?:是|为|[:：])?", "", ritual.group(1)).strip()
+            if trigger:
+                add("ritual_or_rule", "互动口令·" + trigger, ritual.group(2), 0.95)
+
+        for rule in _ANCHOR_RULE_RE.finditer(statement):
+            add("ritual_or_rule", "相处约定", rule.group(0), 0.92)
+
+    return anchors
+
+
 def extract_facts_from_text(
     speaker: str,
     text: str,
     *,
     at: str,
     outside_text: str = "",
+    include_relational_anchors: bool = False,
 ) -> list[dict[str, Any]]:
     """0 LLM 规则抽取中文个人事实与状态变更，带外部文本防污染守卫。"""
     own = str(text or "").strip()
@@ -782,6 +935,13 @@ def extract_facts_from_text(
     # 6. v2 12 大生活领域通用槽位归一化抽取
     _extract_domain_slots(subj, own, add_fact)
 
+    if include_relational_anchors:
+        facts.extend(extract_relational_anchors(
+            speaker,
+            text,
+            at=at,
+            outside_text=outside_text,
+        ))
     return facts
 
 

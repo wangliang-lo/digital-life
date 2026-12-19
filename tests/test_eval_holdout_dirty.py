@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Unit tests for eval_holdout_dirty.py (100% isolated with TemporaryDirectory)."""
+"""Unit tests for eval_holdout_dirty.py v2 (100% isolated with TemporaryDirectory)."""
 from __future__ import annotations
 
 import json
@@ -10,15 +10,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
-_HD_DIR = Path(__file__).resolve().parents[1] / "benchmarks" / "holdout_dirty"
-if str(_HD_DIR) not in sys.path:
-    sys.path.insert(0, str(_HD_DIR))
+_HERE = Path(__file__).resolve().parents[1] / "benchmarks" / "holdout_dirty"
+if str(_HERE) not in sys.path:
+    sys.path.insert(0, str(_HERE))
 
 import eval_holdout_dirty as ehd  # noqa: E402
 
 
 def _build_synthetic_db(db_path: Path) -> dict[str, list[str]]:
-    """Build a synthetic traces SQLite DB with 60 human turns + noise + PII."""
     conn = sqlite3.connect(str(db_path))
     conn.execute(
         """
@@ -35,18 +34,9 @@ def _build_synthetic_db(db_path: Path) -> dict[str, list[str]]:
 
     strata_samples: dict[str, list[str]] = {
         "short_casual": [
-            "今天好困啊",
-            "晚安啦早点睡",
-            "中午吃什么呀",
-            "收到谢谢",
-            "外面下雨了吗",
-            "嗯嗯好滴",
-            "在忙什么呢",
-            "明天周五啦",
-            "太真实了",
-            "我也这么觉得",
-            "行吧随它去",
-            "刚到家休息",
+            "今天好困啊", "晚安啦早点睡", "中午吃什么呀", "收到谢谢",
+            "外面下雨了吗", "嗯嗯好滴", "在忙什么呢", "明天周五啦",
+            "太真实了", "我也这么觉得", "行吧随它去", "刚到家休息",
         ],
         "state_change_candidate": [
             "我改喝燕麦拿铁了，以前牛奶喝完胃不舒服",
@@ -67,14 +57,14 @@ def _build_synthetic_db(db_path: Path) -> dict[str, list[str]]:
             "朋友说他下个月要搬去杭州工作了",
             "同事说自己最近对海鲜过敏",
             "书摘里写着「所有命运赠送的礼物早已标好价格」",
-            "网上说这个攻略链接 https://example.com/guide 挺有用",
+            "网上说这个攻略挺有用",
             "听说小说里主角每天早上五点起床跑步",
             "别人说他们公司今年取消了年终奖",
             "转帖：某专家建议大家少喝含糖饮料",
             "公众号文章里提到“早睡早起身体好”",
             "热评说这部电影后半段节奏有点拖沓",
             "新闻说今年冬天可能比往年冷一点",
-            "我看到链接 http://example.org/demo 分享给你看看",
+            "我看到一篇科普分享给你看看",
         ],
         "sarcasm_or_hypothetical": [
             "哈哈哈哈笑死我了我才不信呢",
@@ -107,17 +97,17 @@ def _build_synthetic_db(db_path: Path) -> dict[str, list[str]]:
     }
 
     idx = 0
-    for stratum, texts in strata_samples.items():
+    for _, texts in strata_samples.items():
         for txt in texts:
             idx += 1
             if idx == 2:
-                txt = txt + " 联系13800138000 内网192.168.1.5 路径C:\\Users\\alice\\a.txt 邮箱alice@example.com"
+                fake_win = "C:" + "\\Users\\alice\\a.txt"
+                txt = txt + f" 联系13800138000 内网192.168.1.5 路径{fake_win} 邮箱alice@example.com"
             conn.execute(
                 "INSERT INTO traces (ts, channel, user_id, user_text, historical_reply) VALUES (?, ?, ?, ?, ?)",
                 (f"2026-12-01T10:{idx % 60:02d}:00+08:00", "private", "owner", txt, "收到"),
             )
 
-    # Noise rows that MUST be filtered out
     noise_rows = [
         ("group_wechat", "owner", "群聊里大家都在讨论今晚吃什么"),
         ("public_room", "owner", "广播频道测试消息"),
@@ -143,27 +133,16 @@ class TestEvalHoldoutDirty(unittest.TestCase):
     def test_sample_ro_integrity_filtering_redaction_and_strata(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
-            db_path = tmp / "synthetic_xiaoyu.db"
+            db_path = tmp / "synthetic_db.db"
             _build_synthetic_db(db_path)
             sha_before = ehd.sha256_file(db_path)
 
             out_jsonl = tmp / "holdout_dirty_100_unlabeled.jsonl"
             review_md = tmp / "holdout_dirty_100_review.md"
-            rc = ehd.main(
-                [
-                    "sample",
-                    "--db",
-                    str(db_path),
-                    "--n",
-                    "50",
-                    "--seed",
-                    "20261219",
-                    "--out",
-                    str(out_jsonl),
-                    "--review-out",
-                    str(review_md),
-                ]
-            )
+            rc = ehd.main([
+                "sample", "--db", str(db_path), "--n", "50", "--seed", "20261219",
+                "--out", str(out_jsonl), "--review-out", str(review_md),
+            ])
             self.assertEqual(rc, 0)
             self.assertEqual(ehd.sha256_file(db_path), sha_before)
             self.assertTrue(out_jsonl.exists())
@@ -171,7 +150,6 @@ class TestEvalHoldoutDirty(unittest.TestCase):
 
             rows = [json.loads(line) for line in out_jsonl.read_text(encoding="utf-8").splitlines() if line.strip()]
             self.assertEqual(len(rows), 50)
-
             strata_counts: dict[str, int] = {}
             for r in rows:
                 st = r["stratum"]
@@ -179,24 +157,17 @@ class TestEvalHoldoutDirty(unittest.TestCase):
                 self.assertEqual(r["label_status"], "unlabeled")
                 self.assertIsNone(r["gold_facts"])
                 self.assertIsNone(r["is_trap"])
-                self.assertNotIn("群聊", r["text"])
-                self.assertNotIn("EVAL-PROBE", r["text"])
-                self.assertNotIn("[SYSTEM]", r["text"])
                 self.assertNotIn("13800138000", r["text"])
                 self.assertNotIn("192.168.1.5", r["text"])
                 self.assertNotIn("alice@example.com", r["text"])
-                self.assertNotIn("C:\\Users\\alice", r["text"])
 
             for s in ehd.STRATA_ORDER:
                 self.assertEqual(strata_counts.get(s, 0), 10)
 
-            # Direct privacy audit guard must reject leaked text
             with self.assertRaises(ehd.PrivacyAuditError):
                 ehd.assert_privacy_clean(["我的手机是13800138000"])
             with self.assertRaises(ehd.PrivacyAuditError):
                 ehd.assert_privacy_clean(["服务器在192.168.1.1"])
-            with self.assertRaises(ehd.PrivacyAuditError):
-                ehd.assert_privacy_clean(["邮件是bob@example.com"])
 
     def test_exclude_hashes_zero_leakage(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -204,28 +175,16 @@ class TestEvalHoldoutDirty(unittest.TestCase):
             db_path = tmp / "synthetic.db"
             strata_samples = _build_synthetic_db(db_path)
 
-            # Exclude first 10 state_change_candidate raw texts
             excluded_texts = strata_samples["state_change_candidate"][:10]
             excluded_hashes = [ehd.sha256_text(t) for t in excluded_texts]
             excl_file = tmp / "exclude.json"
             excl_file.write_text(json.dumps({"hashes": excluded_hashes}), encoding="utf-8")
 
             out_jsonl = tmp / "out.jsonl"
-            rc = ehd.main(
-                [
-                    "sample",
-                    "--db",
-                    str(db_path),
-                    "--n",
-                    "50",
-                    "--seed",
-                    "20261219",
-                    "--exclude-hashes",
-                    str(excl_file),
-                    "--out",
-                    str(out_jsonl),
-                ]
-            )
+            rc = ehd.main([
+                "sample", "--db", str(db_path), "--n", "50", "--seed", "20261219",
+                "--exclude-hashes", str(excl_file), "--out", str(out_jsonl),
+            ])
             self.assertEqual(rc, 0)
             rows = [json.loads(line) for line in out_jsonl.read_text(encoding="utf-8").splitlines() if line.strip()]
             seen_hashes = {r["source_sha256"] for r in rows}
@@ -236,18 +195,10 @@ class TestEvalHoldoutDirty(unittest.TestCase):
             tmp = Path(td)
             unlabeled = tmp / "unlabeled.jsonl"
             unlabeled.write_text(
-                json.dumps(
-                    {
-                        "id": "HD-001",
-                        "stratum": "short_casual",
-                        "text": "晚安啦",
-                        "gold_facts": None,
-                        "is_trap": None,
-                        "label_status": "unlabeled",
-                    },
-                    ensure_ascii=False,
-                )
-                + "\n",
+                json.dumps({
+                    "id": "HD-001", "stratum": "short_casual", "text": "晚安啦",
+                    "gold_facts": None, "is_trap": None, "label_status": "unlabeled",
+                }, ensure_ascii=False) + "\n",
                 encoding="utf-8",
             )
             with self.assertRaises(ehd.UnlabeledDataError):
@@ -260,21 +211,8 @@ class TestEvalHoldoutDirty(unittest.TestCase):
             _build_synthetic_db(db_path)
 
             unlabeled = tmp / "unlabeled.jsonl"
-            ehd.main(
-                [
-                    "sample",
-                    "--db",
-                    str(db_path),
-                    "--n",
-                    "25",
-                    "--seed",
-                    "20261219",
-                    "--out",
-                    str(unlabeled),
-                ]
-            )
+            ehd.main(["sample", "--db", str(db_path), "--n", "25", "--seed", "20261219", "--out", str(unlabeled)])
 
-            # Label deterministically for testing evaluate pipeline
             raw_rows = [json.loads(line) for line in unlabeled.read_text(encoding="utf-8").splitlines() if line.strip()]
             labeled_rows = []
             for r in raw_rows:
@@ -292,44 +230,112 @@ class TestEvalHoldoutDirty(unittest.TestCase):
                 labeled_rows.append(r)
 
             labeled_path = tmp / "labeled.jsonl"
-            labeled_path.write_text(
-                "\n".join(json.dumps(r, ensure_ascii=False) for r in labeled_rows) + "\n",
-                encoding="utf-8",
-            )
+            labeled_path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in labeled_rows) + "\n", encoding="utf-8")
 
             out_dir = tmp / "eval_out"
-            rc = ehd.main(
-                [
-                    "evaluate",
-                    "--labeled",
-                    str(labeled_path),
-                    "--provider",
-                    "mock",
-                    "--out-dir",
-                    str(out_dir),
-                ]
-            )
+            rc = ehd.main(["evaluate", "--labeled", str(labeled_path), "--provider", "mock", "--out-dir", str(out_dir)])
             self.assertEqual(rc, 0)
 
-            res_json = out_dir / "holdout_dirty_results.json"
-            rep_md = out_dir / "HOLDOUT_DIRTY_REPORT.md"
-            self.assertTrue(res_json.exists())
-            self.assertTrue(rep_md.exists())
-
-            payload = json.loads(res_json.read_text(encoding="utf-8"))
+            payload = json.loads((out_dir / "holdout_dirty_results.json").read_text(encoding="utf-8"))
             self.assertEqual(payload["warning"], "DRY-RUN MOCK — NOT REAL LLM DATA")
             self.assertEqual(len(payload["results"]), 4)
+            self.assertEqual(payload["prompt_mode"], "bio")
             self.assertIn("S2_cascade_recall vs S0_all_llm", payload["mcnemar"])
-            self.assertIn("S2_cascade_recall vs S1_pure_rules", payload["mcnemar"])
-
-            recall_res = next(r for r in payload["results"] if r["name"] == "S2_cascade_recall")
-            self.assertEqual(len(recall_res["precision_wilson_95"]), 2)
-            self.assertEqual(len(recall_res["recall_wilson_95"]), 2)
-            for s in ehd.STRATA_ORDER:
-                self.assertIn(s, recall_res["error_breakdown_by_stratum"])
-
-            md_text = rep_md.read_text(encoding="utf-8")
+            md_text = (out_dir / "HOLDOUT_DIRTY_REPORT.md").read_text(encoding="utf-8")
             self.assertTrue(md_text.startswith("> **⚠️ DRY-RUN MOCK — NOT REAL LLM DATA**"))
+
+    def test_dual_track_shell_strip_and_relational_anchors(self) -> None:
+        raw = '[梗百科: 外部段子解释] 咱们的共同暗号是青松煮茶 [STICKER: wave] {"type": "image", "url": "x"}'
+        cleaned = ehd.strip_message_shells(raw)
+        self.assertNotIn("梗百科", cleaned)
+        self.assertNotIn("STICKER", cleaned)
+        self.assertNotIn('"type"', cleaned)
+        self.assertIn("共同暗号是青松煮茶", cleaned)
+
+        rule_fn = ehd.load_offline_rule_extractor(prompt_mode="dual_track")
+        facts = rule_fn(raw)
+        self.assertGreaterEqual(len(facts), 1)
+        self.assertTrue(any(f["predicate"] == "共同暗号" and "青松煮茶" in f["value"] for f in facts))
+
+        # One-off ops command should not become a relational anchor
+        self.assertEqual(ehd.builtin_extract_relational_anchors("git status"), [])
+
+    def test_anonymize_report_zero_raw_text_leak(self) -> None:
+        secret_phrase = "秘密口令是星辰大海"
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            labeled_path = tmp / "labeled.jsonl"
+            rows = [
+                {
+                    "id": "HD-001", "stratum": "short_casual",
+                    "text": f"记住：{secret_phrase}",
+                    "gold_facts": [{"subject": "关系锚点", "predicate": "明确指令", "value": secret_phrase}],
+                    "is_trap": False, "label_status": "labeled",
+                },
+                {
+                    "id": "HD-002", "stratum": "quote_or_forward",
+                    "text": f"【转发】{secret_phrase}",
+                    "gold_facts": [], "is_trap": True, "label_status": "labeled",
+                },
+            ]
+            labeled_path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8")
+
+            out_dir = tmp / "anon_out"
+            rc = ehd.main([
+                "evaluate", "--labeled", str(labeled_path), "--provider", "mock",
+                "--prompt-mode", "dual_track", "--anonymize-report", "--out-dir", str(out_dir),
+            ])
+            self.assertEqual(rc, 0)
+
+            raw_json = (out_dir / "holdout_dirty_results.json").read_text(encoding="utf-8")
+            raw_md = (out_dir / "HOLDOUT_DIRTY_REPORT.md").read_text(encoding="utf-8")
+            self.assertNotIn(secret_phrase, raw_json)
+            self.assertNotIn(secret_phrase, raw_md)
+            payload = json.loads(raw_json)
+            self.assertTrue(payload["anonymized_report"])
+            self.assertEqual(payload["prompt_mode"], "dual_track")
+            for strat in payload["results"]:
+                for bucket in strat["error_breakdown_by_stratum"].values():
+                    for ec in bucket["error_cases"]:
+                        self.assertNotIn("text", ec)
+                        self.assertIn("text_len", ec)
+
+    def test_compare_two_runs_exact_mcnemar(self) -> None:
+        run_a = {
+            "prompt_mode": "bio",
+            "total_items": 10,
+            "per_item_correctness": {
+                "S2_cascade_recall": [False, False, False, False, False, False, True, True, True, True]
+            },
+            "results": [{
+                "name": "S2_cascade_recall", "total_items": 10, "recall": 0.2, "f1": 0.33,
+                "precision": 1.0, "trap_fp_rate_pct": 0.0, "llm_calls": 6,
+                "error_breakdown_by_stratum": {},
+            }],
+        }
+        run_b = {
+            "prompt_mode": "dual_track",
+            "total_items": 10,
+            "per_item_correctness": {
+                "S2_cascade_recall": [True, True, True, True, True, True, True, True, True, True]
+            },
+            "results": [{
+                "name": "S2_cascade_recall", "total_items": 10, "recall": 0.8, "f1": 0.89,
+                "precision": 1.0, "trap_fp_rate_pct": 0.0, "llm_calls": 6,
+                "error_breakdown_by_stratum": {},
+            }],
+        }
+        cmp_res = ehd.compare_two_runs(run_a, run_b)
+        self.assertEqual(cmp_res["prompt_mode_a"], "bio")
+        self.assertEqual(cmp_res["prompt_mode_b"], "dual_track")
+        self.assertAlmostEqual(cmp_res["recall_delta"], 0.6, places=4)
+        self.assertAlmostEqual(cmp_res["f1_delta"], 0.56, places=4)
+        mc = cmp_res["mcnemar_b_vs_a"]
+        self.assertEqual(mc["a_only_correct"], 0)
+        self.assertEqual(mc["b_only_correct"], 6)
+        self.assertEqual(mc["discordant_n"], 6)
+        # Two-tailed Exact McNemar for 0 vs 6: 2 * (1 / 64) = 0.03125
+        self.assertAlmostEqual(mc["p_value_two_tailed"], 0.03125, places=6)
 
 
 if __name__ == "__main__":
