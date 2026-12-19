@@ -255,7 +255,7 @@ class WebhookBridgeTests(unittest.TestCase):
         self.assertGreaterEqual(stats["p95_latency_ms"], 0.0)
 
     def test_deploy_files_and_privacy_scan(self) -> None:
-        deploy_dir = ROOT / "deploy" / "biomimetic_webhook"
+        deploy_dir = ROOT / "docker" / "biomimetic_webhook"
         dockerfile = deploy_dir / "Dockerfile"
         compose = deploy_dir / "docker-compose.yml"
         self.assertTrue(dockerfile.is_file())

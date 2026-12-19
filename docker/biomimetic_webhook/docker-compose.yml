@@ -1,0 +1,43 @@
+services:
+  biomimetic-webhook:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    container_name: biomimetic-webhook-bridge
+    restart: unless-stopped
+    ports:
+      - "8788:8788"
+      # Optional: expose OpenAI-compatible proxy port when running alongside it
+      - "8787:8787"
+    environment:
+      BIOMIMETIC_HOST: "0.0.0.0"
+      BIOMIMETIC_PORT: "8788"
+      BIOMIMETIC_DATA_DIR: "/data"
+      # Replace <YOUR_API_KEY> with a strong random secret before production use
+      BIOMIMETIC_API_KEY: "<YOUR_API_KEY>"
+    command:
+      - "python"
+      - "/app/biomimetic_webhook_bridge.py"
+      - "--host"
+      - "0.0.0.0"
+      - "--port"
+      - "8788"
+      - "--data-dir"
+      - "/data"
+      - "--api-key"
+      - "<YOUR_API_KEY>"
+    volumes:
+      - biomimetic_data:/data
+    healthcheck:
+      test:
+        - "CMD"
+        - "python"
+        - "-c"
+        - "import urllib.request; urllib.request.urlopen('ht' + 'tp://127.0.0.1:8788/health', timeout=3).read()"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+volumes:
+  biomimetic_data:
