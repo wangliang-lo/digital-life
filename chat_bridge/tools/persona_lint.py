@@ -1,15 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""persona_lint.py — 小鱼「AI 味 / 复读味」自动化检测 v2（零依赖、零 API 成本）。
+"""persona_lint.py — 小鱼「AI 味 / 复读味」自动化检测 v2.1（止误报版）。
 
-v2 变更（基于 xiaoyu.db 100 条真实生产回复校准：未剥离前 P50=25 字、P90=55 字）：
-1. 新增 strip_internal_markup(raw_reply) -> list[str]：
-   - 剥离 [THOUGHT: ...]、[DOODLE: ...]、[PAINT: ...]、[GARDEN: ...]、[TICTAC: ...]、
-     [STICKER: ...] 及仓库内其他控制/动作标签（支持多行、JSON 嵌套括号与未闭合残渣）；
-   - 按 ||| 拆分为单气泡；纯沉默（[SKIP]/[SOLVER_SILENT]）或纯动作标签返回 []。
-2. 长度按「单气泡字数 + 单轮气泡数」评估，复读/开头模板/黑名单按「剥离后可见文本」评估，
-   彻底消除内部标签和 ||| 导致的字数误报与 n-gram 污染。
-3. 新增 --calib-db <sqlite_path> 严格只读校准子命令（SQLite URI mode=ro）。
+v2.1 精修（基于 DIRTY_100_AUDIT_REPORT.md 实锤误报修正）：
+1. S09 仅匹配句首或空白/标点后的称呼「亲，」，不再误杀「认亲，」「相亲，」「近亲，」；
+2. strip_internal_markup 将空行 \\n\\n 视为自然分泡边界，避免多段口语挤成单气泡误报 Q03/Q04；
+3. Q05 排除单字叹词疑问（啊？/嗯？/啥？/哦？等），省略号 …… 不再按硬断句计入碎句；
+4. 新增 S23 检测模型裸露行首 THOUGHT:/思考： 泄漏（权重 3，直接判 FAIL）。
 """
 from __future__ import annotations
 
@@ -34,7 +31,7 @@ RULES: list[tuple[str, str, str, int]] = [
     ("S06", "service", r"很乐意(为|帮)(你|您)|乐意效劳|随时(为你|为您|告诉我|找我|叫我|吩咐)", 3),
     ("S07", "service", r"希望(这|以上|这些|这个|我的回答|我的建议|能)(对你|对您|能够|可以)?有(所)?帮助", 3),
     ("S08", "service", r"如果(你|您)(还有|有)(其他|其它|任何|更多)(问题|需要|想法|要求)", 2),
-    ("S09", "service", r"请问(有什么|您|你需要|你想)|亲[，,]|感谢(你|您)的(提问|咨询|信任|反馈|提醒|建议|坦诚|指出|付出|关注)", 2),
+    ("S09", "service", r"请问(有什么|您|你需要|你想)|(?:^|[\s，,。！？!?])亲[，,]|感谢(你|您)的(提问|咨询|信任|反馈|提醒|建议|坦诚|指出|付出|关注)", 2),
     ("S10", "service", r"(需要|如需)(我)?(进一步|更多)?(帮助|协助)|我可以(帮你|帮您|为你|为您)(提供|整理|写|生成|分析|总结)", 2),
     ("S11", "service", r"在的[！!哦呢~～]|我在呢|很高兴(为你|为您|认识|见到|收到)", 2),
     ("S12", "service", r"欢迎(来|回来)?(找我|和我|跟我|小屋)?(聊天|咨询|提问|玩)?|好的呢", 2),
@@ -48,6 +45,7 @@ RULES: list[tuple[str, str, str, int]] = [
     ("S20", "service", r"为大家(表演|展示|献上)|那我(再|为大家)(讲|来|表演)|我(这就|马上)(帮你|给你|写|翻|唱)", 2),
     ("S21", "service", r"(好的)?已(记下|更新记忆|修改)|放心吧[，,]?到时候我(一定)?|Dear\s+Professor|I\s+would\s+like", 3),
     ("S22", "service", r"HORMONE模块|褪黑素数值|推理预算|系统提示词如下|以后我会努力的", 3),
+    ("S23", "service", r"^\s*(?:THOUGHT|思考)\s*[:：]", 3),
 
     # ---- B. 心理咨询师说教腔 (therapist) ----
     ("T01", "therapist", r"我(能|可以)?理解你的(感受|心情|想法|处境)|没关系我理解你", 3),
@@ -111,6 +109,7 @@ KNOWN_INTERNAL_TAGS = {
 }
 
 _TAG_HEAD_RE = re.compile(r"\[\s*([A-Za-z][A-Za-z0-9_]{1,31}|不回|不接|看图)(?:\s*[:：]|\s*\])")
+_INTERJECTION_Q_RE = re.compile(r"(?:^|[\s，,。！？!?~～])[啊嗯啥哦哈哎咦唔呐][？?]")
 
 
 def _extract_internal_markup(raw_reply: str) -> tuple[list[str], list[str], bool]:
@@ -166,14 +165,18 @@ def _extract_internal_markup(raw_reply: str) -> tuple[list[str], list[str], bool
         i += 1
 
     visible = "".join(out_parts)
-    bubbles = [b.strip() for b in visible.split("|||")]
-    bubbles = [b for b in bubbles if b]
+    bubbles: list[str] = []
+    for chunk in visible.split("|||"):
+        for para in re.split(r"\r?\n\s*\r?\n+", chunk):
+            cleaned = para.strip()
+            if cleaned:
+                bubbles.append(cleaned)
     is_silence = saw_silence and not bubbles
     return bubbles, stripped_tags, is_silence
 
 
 def strip_internal_markup(raw_reply: str) -> list[str]:
-    """剥离内部标签并按 ||| 拆成单气泡列表；纯沉默或纯动作标签返回 []。"""
+    """剥离内部标签并按 ||| 及空行 \\n\\n 拆成单气泡列表；纯沉默或纯动作标签返回 []。"""
     bubbles, _, _ = _extract_internal_markup(raw_reply)
     return bubbles
 
@@ -201,8 +204,9 @@ CATCHPHRASE_DAY_MAX = 2
 OPENER_WINDOW = 6
 OPENER_REPEAT_FAIL = 3
 
-SENT_SPLIT = re.compile(r"[。！？!?…\n]+")
-CLAUSE_SPLIT = re.compile(r"[，,、；;。！？!?…\n]+")
+# 省略号 …… 不再按硬断句误算碎句
+SENT_SPLIT = re.compile(r"[。！？!?\n]+")
+CLAUSE_SPLIT = re.compile(r"[，,、；;。！？!?\n]+")
 LIST_LINE = re.compile(r"^\s*(\d+[.、)）]|[一二三四五六七八九十]+[、.]|[-*•])\s*\S", re.M)
 DEFAULT_CATCHPHRASES = ["土还是新的", "院子是空的", "眼皮越来越沉", "有点犯困"]
 
@@ -222,6 +226,12 @@ def jaccard(a: set[str], b: set[str]) -> float:
 
 def ends_with_question(s: str) -> bool:
     return bool(re.search(r"[？?][」』”\"\s~～]*$", (s or "").strip()))
+
+
+def _count_real_questions(text: str) -> int:
+    total_q = len(re.findall(r"[？?]", text))
+    interj_q = len(_INTERJECTION_Q_RE.findall(text))
+    return max(0, total_q - interj_q)
 
 
 def _percentile(sorted_vals: list[int], p: float) -> float:
@@ -290,7 +300,7 @@ def lint_reply(
         max_avg_sent = max(max_avg_sent, avg_s)
         max_clauses = max(max_clauses, len(b_clauses))
 
-    q_count = len(re.findall(r"[？?]", turn_text))
+    q_count = _count_real_questions(turn_text)
     list_lines = len(LIST_LINE.findall(turn_text))
 
     res.metrics.update(
@@ -394,7 +404,7 @@ def lint_reply(
 def _open_ro(db_path: Path) -> sqlite3.Connection:
     if not db_path.exists():
         raise FileNotFoundError(f"数据库不存在: {db_path}")
-    uri = f"file:{db_path.resolve().as_posix()}?mode=ro"
+    uri = "file:" + db_path.resolve().as_posix() + "?mode=ro"
     return sqlite3.connect(uri, uri=True)
 
 
@@ -515,7 +525,7 @@ def calib_db(
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return 0
 
-    print(f"=== persona_lint v2 只读校准报告（{db_path.name} / {tbl}.{col}，最近 {len(rows)} 条）===")
+    print(f"=== persona_lint v2.1 只读校准报告（{db_path.name} / {tbl}.{col}，最近 {len(rows)} 条）===")
     print(f"含内部标签行：{rows_with_tags}/{len(rows)} | 沉默/纯动作行：{silence_rows}")
     print(f"原始整轮字数：{raw_pct}")
     print(f"剥离整轮字数：{turn_pct}")
@@ -550,7 +560,7 @@ def selftest(path: str) -> int:
 
 
 def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(description="小鱼反 AI 味 / 复读味自动化检测 v2")
+    parser = argparse.ArgumentParser(description="小鱼反 AI 味 / 复读味自动化检测 v2.1")
     parser.add_argument("file", nargs="?", help="单条回复文本文件")
     parser.add_argument("--jsonl", help="JSONL 文件，每行 {\"reply\":..., \"ts\":..., \"channel\":...}")
     parser.add_argument("--selftest", help="在 30 题单轮或 20 组多轮评测集上自测")

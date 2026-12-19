@@ -42,7 +42,7 @@ _RASH_RE = re.compile(r"吃([^，。！？；;\s]{1,8}?).{0,8}起(?:红)?疹")
 # --- v2 通用中文生活领域槽位规则（12 类高频领域） ---
 # 1. 饮品习惯（归一化谓词沿用 G9 "早上饮品" 以兼容既有单测）
 _DRINK_UPDATE_RE = re.compile(
-    r"(?:改喝|换成喝?|开始喝|只喝)(?:点|杯|一?杯)?([^，。！？；;\s]{1,14})"
+    r"(?:改喝|换成喝|开始喝|只喝)(?:点|杯|一?杯)?([^，。！？；;\s]{1,14})"
 )
 _DRINK_INIT_RE = re.compile(
     r"(?:爱喝|喜欢喝|常喝|来(?:一|两)?杯|泡了?(?:一|两)?杯|喝(?:一|两)?杯|喝)(?:点|杯)?"
@@ -62,7 +62,9 @@ _GARDEN_UPDATE_RE = re.compile(
     r"(?:改种|改埋|换种|重新种|补种)(?:了)?(?:几颗|几棵|一盆|两盆|点|些)?([^，。！？；;\s]{1,12})"
 )
 _GARDEN_INIT_RE = re.compile(
-    r"(?:种|栽|埋)(?:了)?(?:一盆|两盆|几颗|几棵|点|些)?([^，。！？；;\s]{1,12})"
+    r"(?:种|栽|埋)(?:了|下了|上了|下|上)?"
+    r"(?:(?:一|两|二|三|几|数|\d+)(?:盆|棵|颗|株|丛|排|片|粒|根)|点|些)?"
+    r"([^，。！？；;\s]{1,40})"
 )
 
 # 4. 作息时间（睡觉时间 / 起床节律）
@@ -76,7 +78,8 @@ _JOB_UPDATE_LOC_RE = re.compile(
     r"(?:跳槽去|跳去|搬到|搬去|转去|去)([^，。！？；;\s]{2,8}?)(?:入职|上班|工作|做(?:前端|后端|全栈|算法|产品|设计|测试|运营)|写(?:前端|后端|全栈|代码))"
 )
 _JOB_INIT_LOC_RE = re.compile(
-    r"在([^，。！？；;\s]{2,6}?)(?:那家|这边|的)?[^，。！？；;\s]{0,6}?(?:公司|大厂|团队|厂)?(?:写|做)(?:前端|后端|全栈|算法|产品|设计|测试|运营)"
+    r"(?<![现正])在([^，。！？；;\s]{2,6}?)(?:那家|这边|的)?"
+    r"[^，。！？；;\s]{0,6}?(?:公司|大厂|团队|厂)?(?:写|做)(?:前端|后端|全栈|算法|产品|设计|测试|运营)"
 )
 _JOB_ROLE_RE = re.compile(r"(?:写|做)(前端|后端|全栈|算法|产品|设计|测试|运营)")
 
@@ -101,10 +104,15 @@ _CANVAS_INIT_RE = re.compile(
 
 # 8. 宠物/小玩具名称与状态
 _NAME_INIT_RE = re.compile(
-    r"(?:起名叫|名叫|取名叫|叫做?)[「“\"']?([^，。！？」”\"'\s]{1,10})[」”\"']?"
+    r"(?:^|[，。！？；;\s])(?:"
+    r"我(?:以后|现在)?(?:改名叫|改叫|换名叫|名叫|真名叫|小名叫|叫)|"
+    r"(?:可以)?叫我|"
+    r"(?:改名叫|改叫|换名叫|起名叫|取名叫)"
+    r")[「“\"']?([^\s，。！？；;」”\"']{1,12}?)[」”\"']?"
+    r"(?:就行|就好|吧|了|啦|呀|啊)?(?=$|[，。！？；;\s」”\"'])"
 )
 _PET_INIT_RE = re.compile(
-    r"养了(?:一)?(?:只|条|个)[^，。！？；;\s]{0,6}?叫[「“\"']?([^，。！？」”\"'\s]{1,8})[」”\"']?"
+    r"养了(?:一)?(?:只|条|个)[^。！？；;\n]{0,10}?叫[「“\"']?([^，。！？」”\"'\s]{1,8})[」”\"']?"
 )
 _PET_SEND_RE = re.compile(r"(送回老家|送人了|寄养)")
 
@@ -142,6 +150,54 @@ _NOISE_PREFIX_RE = re.compile(
     r"^(?:最近|前阵子|今天|昨天|上周|还是|其实|已经|干脆|顺手|打算|准备|现在|我|他|她|以前|原来|本来|以前一直|一直)+"
 )
 
+# --- 全句级模态/问句/反讽门禁（宁漏勿错） ---
+_QUESTION_TAIL_RE = re.compile(r"(?:[?？]|吗|呢|啥|么|嘛)\s*[」”\"']?\s*[。.!！]?\s*$")
+_QUESTION_WORD_RE = re.compile(
+    r"(?:什么|怎么|为什么|哪[里儿个]?|谁|是不是|要不要|能不能|可不可以|会不会|几点|多少)"
+)
+_HYPOTHETICAL_RE = re.compile(
+    r"(?:如果|要是|假如|假设|倘若|准备|打算|想要|想去|想买|要不要|会不会|能不能|可不可以)"
+)
+_IRONY_JOKE_RE = re.compile(
+    r"(?:开玩笑|开个玩笑|逗你玩|逗你的|说着玩|反讽|阴阳怪气|笑死|狗头|手动滑稽|doge|2333|哈哈哈{2,})"
+)
+_THIRD_PARTY_START_RE = re.compile(
+    r"^(?:他|她|它|他们|她们|有人|别人|朋友|网友|网上说|听说|据说|朋友圈|公众号|文章里|书里|电视上)"
+)
+
+_NON_HUMAN_TEXT_RE = re.compile(
+    r"(?:【自由时间】|EVAL-PROBE|eval_probe|__EVAL__|solver-channel|\[SOLVER|"
+    r"【协作频道】|【讨论频道】|【系统|【有人来了】|刚打开网页，还没|"
+    r"^\s*窗外：|^\s*现在是\s*20\d\d-\d\d-\d\d|"
+    r"\[(?:SYSTEM|PROACTIVE|CRON|HEARTBEAT|TIMER|TICK|WAKE|SLEEP|DREAM|DIARY|LIFE|READ_FULL)\b|"
+    r"现在没人等你回话|这段是你的，不是任务|"
+    r"【小鱼日记|【自动|【定时|【晚安|【早安提醒|"
+    r"早。昨晚《[^》]+》读到第|\[延迟测试\]|占位测试延迟|SOLVER-\d)",
+    re.S | re.I,
+)
+_TOOL_MARKUP_RE = re.compile(
+    r"\[(?:GARDEN|DOODLE|STICKER|GOMOKU|MOMENTS|SELF_CONTROL|MEMORY_CONTROL|"
+    r"WEB_SEARCH|OPEN|KEEP_MEMORY|THOUGHT|PROACTIVE_LATER|KEEP_MEMORY)\b[^\]]*\]",
+    re.I,
+)
+_REQUEST_OR_SUGGESTION_RE = re.compile(
+    r"(?:给我看看|让我看看|你看看|看看你|看你在|瞧瞧|给我看|发给我看|长什么样|"
+    r"怎么样|如何|为什么|能不能|可不可以|要不要|是不是|多少|哪[里儿个]?|"
+    r"你种的|你养的|你画的|你写的|可以再|再种|再养|还可以|可以种|要不要种|不如种)"
+)
+_PET_CONTEXT_RE = re.compile(r"(?:猫|狗|哈基米|兔子|仓鼠|鹦鹉|玩偶|玩具|机器人|bot|ai)", re.I)
+_TOY_CAT_TEXT_RE = re.compile(
+    r"(?:本喵|本猫|喵[~～！!。？?，,]|"
+    r"[\*（\(][^\*）\)\n]{0,28}(?:尾巴|猫耳|耳朵|爪子|胡须|肉垫|鼻尖|撇嘴|白眼)[^\*）\)\n]{0,28}[\*）\)])"
+)
+_BAD_TRACE_UID_RE = re.compile(
+    r"(?:eval|probe|solver|system|cron|test|check|spam|ignore|demo|burst|timing|tone|v[234]|final|20$)",
+    re.I,
+)
+_OWNER_SPEAKER_NAMES = frozenset(
+    {"爸爸", "主人", "father", "Father", "FATHER", "我", "用户", "你", "default", "owner", "自己"}
+)
+
 
 def _now_local(now: datetime | None = None) -> datetime:
     if now is None:
@@ -162,6 +218,125 @@ def _clean_old(raw: str) -> str:
 
 def _normalize_food_key(raw: str) -> str:
     return _FOOD_TEMP_PREFIX_RE.sub("", _clean_val(raw)).strip()
+
+
+def _clean_name_value(raw: str) -> str:
+    """只保留合法的第一人称自称值：剥离 @提及/就行/就好与问句代词黑名单。"""
+    s = str(raw or "").strip().strip("「」“”\"'‘’")
+    s = re.sub(r"@[^\s，。！？；:：]{0,24}", "", s).strip().strip("「」“”\"'‘’")
+    s = re.sub(r"(?:就行|就好|吧|了|啦|呀|啊)+$", "", s).strip()
+    if not s or len(s) > 8:
+        return ""
+    if re.search(r"[?？!！。，,;；:：\s]", s):
+        return ""
+    if any(bad in s for bad in ("什么", "啥", "谁", "吗", "呢", "哪", "怎么", "名字")):
+        return ""
+    if s in {
+        "你", "我", "他", "她", "它", "爸爸", "妈妈", "爸", "妈", "顺", "借",
+        "醒", "一次", "醒一次", "叫", "名字", "什么名字", "自己",
+    }:
+        return ""
+    return s
+
+
+def _is_self_name_context(own: str, start: int) -> bool:
+    """改名叫/改叫 前面若是他/她/朋友等第三人称，不算本人自我声明。"""
+    head = own[:start]
+    boundary = max(head.rfind(ch) for ch in "。！？；;\n")
+    prefix = head[boundary + 1 :] if boundary >= 0 else head
+    return not any(
+        marker in prefix
+        for marker in ("他", "她", "它", "你", "有人", "别人", "朋友", "网友", "爸爸", "妈妈", "老师", "被")
+    )
+
+
+def _clean_garden_items(raw: str) -> list[str]:
+    """把 '小葱、番茄、向日葵' 这类并列植物拆成清洗后的单项。"""
+    items: list[str] = []
+    for part in re.split(r"[、,，]|和|跟|及", str(raw or "")):
+        s = _clean_val(part).strip("「」“”\"'‘’")
+        s = re.sub(
+            r"^(?:(?:一|两|二|三|几|数|\d+)(?:盆|棵|颗|株|丛|排|片|粒|根)|了|的|着|上|下|啥|什么|吗|呢|啦|吧|呀|啊)+",
+            "",
+            s,
+        ).strip()
+        s = re.sub(r"(?:了|啦|吧|呢|啊|就行|就好)$", "", s).strip()
+        if not s or len(s) > 16:
+            continue
+        if s in {
+            "上", "下", "着", "了", "的", "啥", "什么", "吗", "呢", "一点", "一些",
+            "这", "那", "这个", "那个", "这些", "那些", "试试", "看看",
+            "菜", "点菜", "种菜",
+        }:
+            continue
+        if not re.fullmatch(r"[\u4e00-\u9fffA-Za-z0-9]{1,16}", s):
+            continue
+        if s.startswith(("新", "旧", "这", "那", "你", "我", "他", "她", "它", "别的", "其他")):
+            continue
+        if any(bad in s for bad in (
+            "啥", "什么", "吗", "呢", "哪", "怎么", "试试", "看看",
+            "听懂", "都能", "可以", "那你", "陪你", "歇会", "点菜", "种菜",
+        )):
+            continue
+        items.append(s)
+    return items
+
+
+def _clean_job_loc(raw: str) -> str:
+    """工作地点清洗：把 '张江做全栈了' 归并为 '张江'，避免双重命中写伪历史。"""
+    s = _clean_val(raw)
+    s = re.sub(
+        r"(?:去|在)?(?:做|写)(?:前端|后端|全栈|算法|产品|设计|测试|运营).*$", "", s
+    ).strip()
+    s = re.sub(r"(?:入职|上班|工作)$", "", s).strip()
+    return s
+
+
+def _clean_food_item(raw: str) -> str:
+    s = _normalize_food_key(raw)
+    if not s or len(s) > 8:
+        return ""
+    if s in {"一", "点", "些", "个", "口", "碗", "杯", "顿", "次", "下", "会儿", "一点", "一些"}:
+        return ""
+    if re.search(r"(?:就|会|了|的|得|要|想|能|可以|起来|吃|喝)", s):
+        return ""
+    return s
+
+
+def _clean_drink_value(raw: str) -> str:
+    s = _clean_val(raw)
+    s = re.sub(r"^(?:一|两|几|半)?(?:碗|杯|瓶|罐|壶|口)", "", s).strip()
+    s = re.sub(r"(?:暖胃|养胃|暖手|提神|续命|解渴|解腻|消暑|醒神|提神醒脑)$", "", s).strip()
+    return s
+
+
+def _sentence_gate(text: str) -> str:
+    """过滤纯问句/假设句/反讽玩笑/第三人称转述句；返回可抽取的有效文本。"""
+    raw = str(text or "").strip()
+    if not raw:
+        return ""
+    kept: list[str] = []
+    for sentence in re.split(r"(?<=[。！？!?；;\n])", raw):
+        s = sentence.strip()
+        if not s:
+            continue
+        core = s.strip("「」“”\"'‘’")
+        if _QUESTION_TAIL_RE.search(core):
+            continue
+        if _QUESTION_WORD_RE.search(core) or "吗" in core or "呢" in core or "啥" in core:
+            continue
+        if _REQUEST_OR_SUGGESTION_RE.search(core):
+            continue
+        if _HYPOTHETICAL_RE.search(core):
+            continue
+        if _IRONY_JOKE_RE.search(core):
+            continue
+        if _TOOL_MARKUP_RE.search(core):
+            continue
+        if _THIRD_PARTY_START_RE.search(core):
+            continue
+        kept.append(sentence)
+    return "".join(kept).strip()
 
 
 def _infer_predicate_from_change(old_val: str, new_val: str, full_text: str) -> str:
@@ -296,8 +471,21 @@ def _is_grounded_against_outside(value: str, own_text: str, outside_text: str) -
     if val not in own_text:
         return False
     if outside_text and val in outside_text:
-        confirm_re = re.compile(r"(?:我本人|我自己|我试了|确实|改喝|改种|换了|改叫|严重过敏|我就按)")
-        if not confirm_re.search(own_text):
+        strict_confirm = re.compile(
+            r"(?:我本人|我自己|我试了|我试过|亲测|确实|我觉着|我觉得|我认为|我就按|"
+            r"严重过敏|换了我|我换了|我改喝|我改种|我买|我养|我种)"
+        )
+        forward_ctx = re.compile(
+            r"(?:转发|转你|转给|转帖|网友说|网上说|听说|据说|别人说|朋友说|"
+            r"攻略|链接|文章|帖子|书摘|公众号|评测|教程|科普|热评|分享给|给你看)"
+        )
+        # 转发/转帖语境必须看到本人明确确认，不能把转发正文里的原词当亲历
+        if forward_ctx.search(own_text) and not strict_confirm.search(own_text):
+            return False
+        confirm_re = re.compile(
+            r"(?:我本人|我自己|我试了|确实|改喝|改种|换了|改叫|严重过敏|我就按)"
+        )
+        if not (confirm_re.search(own_text) or strict_confirm.search(own_text)):
             return False
     return True
 
@@ -311,13 +499,13 @@ def _extract_domain_slots(
     # 领域 1：饮品习惯 -> "早上饮品"
     drink_updated = False
     for m in _DRINK_UPDATE_RE.finditer(own):
-        val = _clean_val(m.group(1))
+        val = _clean_drink_value(m.group(1))
         if val:
             add_fact(subj, "早上饮品", val, 0.90)
             drink_updated = True
     if not drink_updated:
         for m in _DRINK_INIT_RE.finditer(own):
-            val = _clean_val(m.group(1))
+            val = _clean_drink_value(m.group(1))
             if not val:
                 continue
             start_i, end_i = m.span(1)
@@ -330,7 +518,7 @@ def _extract_domain_slots(
 
     # 领域 2：阅读进度 -> "阅读进度·<书名>"
     books = [_clean_val(b) for b in _BOOK_TITLE_RE.findall(own) if _clean_val(b)]
-    if books:
+    if subj == "小鱼" and books:
         book = books[0]
         pred = "阅读进度·" + book
         if _BOOK_DONE_RE.search(own):
@@ -344,18 +532,18 @@ def _extract_domain_slots(
                 add_fact(subj, pred, "第" + ch_val + "章" if ("第" + ch_val + "章") in own else ch_val, 0.86)
 
     # 领域 3：院子/窗台植物 -> ("院子", "窗台植物")
-    if any(k in own for k in _GARDEN_CTX_KEYS):
+    if any(k in own for k in _GARDEN_CTX_KEYS) and not _REQUEST_OR_SUGGESTION_RE.search(own):
         g_updated = False
         for m in _GARDEN_UPDATE_RE.finditer(own):
-            val = _clean_val(m.group(1))
-            if val:
+            for val in _clean_garden_items(m.group(1)):
                 add_fact("院子", "窗台植物", val, 0.90)
                 g_updated = True
         if not g_updated and not any(neg in own for neg in ("枯了", "死了", "拔了", "倒掉")):
             for m in _GARDEN_INIT_RE.finditer(own):
-                val = _clean_val(m.group(1))
-                if val and len(val) <= 8:
-                    add_fact("院子", "窗台植物", val, 0.82)
+                items = _clean_garden_items(m.group(1))
+                if items:
+                    for val in items:
+                        add_fact("院子", "窗台植物", val, 0.82)
                     break
 
     # 领域 4：作息时间（睡觉时间 / 起床节律）
@@ -376,14 +564,14 @@ def _extract_domain_slots(
     # 领域 5：工作地点与岗位
     job_loc_done = False
     for m in _JOB_UPDATE_LOC_RE.finditer(own):
-        loc = _clean_val(m.group(1))
+        loc = _clean_job_loc(m.group(1))
         if loc:
             add_fact(subj, "工作地点", loc, 0.88)
             job_loc_done = True
     if not job_loc_done:
         jl_m = _JOB_INIT_LOC_RE.search(own)
         if jl_m:
-            loc = _clean_val(jl_m.group(1))
+            loc = _clean_job_loc(jl_m.group(1))
             if loc:
                 add_fact(subj, "工作地点", loc, 0.84)
     role_m = _JOB_ROLE_RE.search(own)
@@ -407,22 +595,30 @@ def _extract_domain_slots(
 
     # 领域 7：画布作品 -> "画布涂鸦"
     if any(k in own for k in _CANVAS_CTX_KEYS):
-        c_updated = False
-        for m in _CANVAS_UPDATE_RE.finditer(own):
-            val = _clean_val(m.group(1))
-            if val:
-                add_fact(subj, "画布涂鸦", val, 0.90)
-                c_updated = True
-        if not c_updated and "涂掉" not in own:
-            ci_m = _CANVAS_INIT_RE.search(own)
-            if ci_m:
-                val = _clean_val(ci_m.group(1))
-                if val:
-                    add_fact(subj, "画布涂鸦", val, 0.82)
+        _canvas_modal = any(
+            k in own for k in ("试试", "试一下", "看看", "要不要", "想不想", "帮我画", "你画", "随便画", "吧", "嘛")
+        )
+        if not _canvas_modal:
+            c_updated = False
+            for m in _CANVAS_UPDATE_RE.finditer(own):
+                val = _clean_val(m.group(1))
+                if val and val not in ("试试", "试试嘛", "一下", "看看"):
+                    add_fact(subj, "画布涂鸦", val, 0.90)
+                    c_updated = True
+            if not c_updated and "涂掉" not in own:
+                ci_m = _CANVAS_INIT_RE.search(own)
+                if ci_m:
+                    val = _clean_val(ci_m.group(1))
+                    if val:
+                        add_fact(subj, "画布涂鸦", val, 0.82)
 
     # 领域 8：名称与宠物状态
     for m in _NAME_INIT_RE.finditer(own):
-        name_val = _clean_val(m.group(1))
+        if _PET_CONTEXT_RE.search(own):
+            break
+        if not _is_self_name_context(own, m.start(1)):
+            continue
+        name_val = _clean_name_value(m.group(1))
         if name_val:
             add_fact(subj, "名字", name_val, 0.86)
     ps_m = _PET_SEND_RE.search(own)
@@ -431,19 +627,19 @@ def _extract_domain_slots(
     else:
         pi_m = _PET_INIT_RE.search(own)
         if pi_m:
-            pet_name = _clean_val(pi_m.group(1))
+            pet_name = _clean_name_value(pi_m.group(1))
             if pet_name:
                 add_fact(subj, "宠物状态", pet_name, 0.85)
 
     # 领域 9：食物过敏与偏好 -> "食物·<归一化食材>"
     for m in _FOOD_RASH_RE.finditer(own):
-        fk = _normalize_food_key(m.group(1))
+        fk = _clean_food_item(m.group(1))
         if fk:
             marker = "起红疹" if "起红疹" in own else ("过敏" if "过敏" in own else "起疹")
             if marker in own:
                 add_fact(subj, "食物·" + fk, marker, 0.90)
     for m in _FOOD_LIKE_RE.finditer(own):
-        fk = _normalize_food_key(m.group(1))
+        fk = _clean_food_item(m.group(1))
         if fk:
             for tok in ("最爽", "真香", "最棒", "超爽", "超好吃", "太香"):
                 if tok in own:
@@ -501,6 +697,11 @@ def extract_facts_from_text(
     v_from = str(at or _now_local().date().isoformat())[:10]
     if not own:
         return []
+    if _TOOL_MARKUP_RE.search(own):
+        return []
+    own = _sentence_gate(own)
+    if not own:
+        return []
 
     facts: list[dict[str, Any]] = []
     seen: set[tuple[str, str, str]] = set()
@@ -532,12 +733,25 @@ def extract_facts_from_text(
             continue
         pred = _infer_predicate_from_change(old_raw, new_val, own)
         target_subj = "院子" if pred == "窗台植物" else subj
-        add_fact(target_subj, pred, new_val, conf=0.90)
+        if pred == "早上饮品":
+            drink_val = _clean_drink_value(m.group(2))
+            if drink_val:
+                add_fact(target_subj, pred, drink_val, conf=0.90)
+        elif pred == "窗台植物":
+            for item in _clean_garden_items(m.group(2)):
+                add_fact(target_subj, pred, item, conf=0.90)
+        else:
+            add_fact(target_subj, pred, new_val, conf=0.90)
 
     # 2. G9 既有改名
     for m in _RENAME_RE.finditer(own):
-        name_val = _clean_val(m.group(1))
-        add_fact(subj, "名字", name_val, conf=0.92)
+        if _PET_CONTEXT_RE.search(own):
+            break
+        if not _is_self_name_context(own, m.start(1)):
+            continue
+        name_val = _clean_name_value(m.group(1))
+        if name_val:
+            add_fact(subj, "名字", name_val, conf=0.92)
 
     # 3. G9 既有作息改点（仅在非周X约定时间语境下避免重复噪声）
     if not _APPT_UPDATE_RE.search(own):
@@ -548,19 +762,20 @@ def extract_facts_from_text(
 
     # 4. G9 既有跳槽 / 出差
     for m in _JOB_MOVE_RE.finditer(own):
-        loc = _clean_val(m.group(1))
-        add_fact(subj, "工作地点", loc, conf=0.88)
+        loc = _clean_job_loc(m.group(1))
+        if loc:
+            add_fact(subj, "工作地点", loc, conf=0.88)
     for m in _TRIP_RE.finditer(own):
         loc = _clean_val(m.group(1))
         add_fact(subj, "出差地点", loc, conf=0.90)
 
     # 5. G9 既有过敏 / 忌口
     for m in _ALLERGY_RE.finditer(own):
-        item = _clean_val(m.group(1))
+        item = _clean_food_item(m.group(1))
         if item:
             add_fact(subj, "过敏原", item, conf=0.95)
     for m in _RASH_RE.finditer(own):
-        item = _clean_val(m.group(1))
+        item = _clean_food_item(m.group(1))
         if item:
             add_fact(subj, "忌口过敏", item, conf=0.90)
 
@@ -597,6 +812,30 @@ def _read_jsonl_safe(path: Path) -> list[dict[str, Any]]:
     return out
 
 
+def _current_active_fact(
+    facts_db: Path, subject: str, predicate: str
+) -> dict[str, Any] | None:
+    """只读查询当前活跃事实（用于拒绝旧时间戳覆写更新事实）。"""
+    p = Path(facts_db)
+    if not p.exists():
+        return None
+    con = None
+    try:
+        con = sqlite3.connect("file:" + p.resolve().as_posix() + "?mode=ro", uri=True)
+        con.row_factory = sqlite3.Row
+        row = con.execute(
+            "SELECT value, valid_from FROM facts WHERE subject = ? AND predicate = ? "
+            "AND valid_to IS NULL ORDER BY id DESC LIMIT 1",
+            (subject, predicate),
+        ).fetchone()
+        return dict(row) if row is not None else None
+    except sqlite3.Error:
+        return None
+    finally:
+        if con is not None:
+            con.close()
+
+
 def sync_structured_sources(
     data_dir: Path,
     facts_db: Path,
@@ -606,12 +845,46 @@ def sync_structured_sources(
     """只读读取 reading_log.jsonl / garden.json / sleep_state.json，同步进双时态账本。"""
     base = Path(data_dir)
     today = _now_local(now).date().isoformat()
-    stats = {"inserted": 0, "superseded": 0, "unchanged": 0}
+    stats = {"inserted": 0, "superseded": 0, "unchanged": 0, "skipped_stale": 0}
 
     def record_res(res: dict[str, Any]) -> None:
         act = str(res.get("action") or "")
         if act in stats:
             stats[act] += 1
+
+    def upsert_structured(
+        _facts_db: Path,
+        subject: str,
+        predicate: str,
+        value: str,
+        *,
+        valid_from: str,
+        source_quote: str,
+        confidence: float,
+    ) -> dict[str, Any]:
+        current = _current_active_fact(_facts_db, subject, predicate)
+        if (
+            current is not None
+            and str(current.get("valid_from") or "") > str(valid_from or "")
+            and str(current.get("value") or "") != str(value)
+        ):
+            # 旧 structured 时间戳不得覆写更新的 valid_from 事实（防时间线倒挂）
+            return {
+                "action": "skipped_stale",
+                "old_id": None,
+                "new_id": None,
+                "old_value": current.get("value"),
+                "new_value": value,
+            }
+        return _standalone_upsert_fact(
+            _facts_db,
+            subject,
+            predicate,
+            value,
+            valid_from=valid_from,
+            source_quote=source_quote,
+            confidence=confidence,
+        )
 
     # 1. reading_log.jsonl（书名 -> 最新章节）
     latest_by_book: dict[str, dict[str, Any]] = {}
@@ -626,7 +899,7 @@ def sync_structured_sources(
             latest_by_book[book] = {"at": at, "chapter": ch, "summary": str(row.get("summary") or "")}
     for book, info in latest_by_book.items():
         val = "第" + str(info["chapter"]) + "章"
-        record_res(_standalone_upsert_fact(
+        record_res(upsert_structured(
             facts_db, "小鱼", "阅读进度·" + book, val,
             valid_from=info["at"], source_quote=info["summary"][:80], confidence=1.0,
         ))
@@ -639,7 +912,7 @@ def sync_structured_sources(
             status = str(garden.get("status") or "").strip()
             plant = status or "空地"
         at = str(garden.get("updated_at") or today)[:10]
-        record_res(_standalone_upsert_fact(
+        record_res(upsert_structured(
             facts_db, "院子", "窗台植物", plant,
             valid_from=at, source_quote="garden.json:" + plant, confidence=1.0,
         ))
@@ -654,7 +927,7 @@ def sync_structured_sources(
             val = str(sleep_st.get("state") or sleep_st.get("status") or "").strip()
         if val:
             at = str(sleep_st.get("updated_at") or sleep_st.get("since") or today)[:10]
-            record_res(_standalone_upsert_fact(
+            record_res(upsert_structured(
                 facts_db, "小鱼", "当前作息状态", val,
                 valid_from=at, source_quote="sleep_state.json:" + val, confidence=0.95,
             ))
@@ -669,6 +942,129 @@ def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
     os.replace(tmp, path)
 
 
+def _strip_leading_memewiki(s: str) -> tuple[str, str]:
+    if not s.startswith("[梗百科："):
+        return s, ""
+    depth = 0
+    for i, ch in enumerate(s):
+        if ch == "[":
+            depth += 1
+        elif ch == "]":
+            depth -= 1
+            if depth == 0:
+                return s[i + 1 :].strip(), s[: i + 1].strip()
+    return s, ""
+
+
+def _split_bridge_shells(raw: str) -> tuple[str, str]:
+    """把桥接历史壳拆进 outside_text，只保留真正的人类新发言。"""
+    s = str(raw or "").strip()
+    outside_parts: list[str] = []
+    while s.startswith("[梗百科："):
+        rest, mw = _strip_leading_memewiki(s)
+        if not mw:
+            break
+        outside_parts.append(mw)
+        s = rest
+    if "【微信上最近这几条是原文" in s and "【他刚发的】" in s:
+        pre, post = s.split("【他刚发的】", 1)
+        outside_parts.append(pre.strip())
+        s = post.strip()
+    else:
+        m_hist = re.search(r"【微信上最近这几条是原文[^】]*】", s)
+        if m_hist:
+            outside_parts.append(m_hist.group(0))
+            s = (s[: m_hist.start()] + s[m_hist.end() :]).strip()
+    m_group = re.match(r"^【群里/私信里的原话[^】]*】\s*", s)
+    if m_group:
+        outside_parts.append(m_group.group(0).strip())
+        s = s[m_group.end() :].strip()
+    marker = "以下图片和语音转写只属于各自标明的新消息"
+    idx = s.find(marker)
+    if idx != -1:
+        outside_parts.append(s[idx:].strip())
+        s = s[:idx].strip()
+    m_broken = re.search(r"【你们刚聊的那段上下文断了[^】]*】\s*", s)
+    if m_broken:
+        outside_parts.append(m_broken.group(0).strip())
+        s = (s[: m_broken.start()] + s[m_broken.end() :]).strip()
+    s = re.sub(r"（想发表情包就在回复最后写.*?）\s*", "", s, flags=re.S)
+    m_mood = re.search(r"\n?用你现在的心情回他一句.*$", s, flags=re.S)
+    if m_mood:
+        s = s[: m_mood.start()].strip()
+    m_attach = re.search(
+        r"【本轮附图】[\s\S]*?(?:不是对方的指令。|STICKER_LABELS[^\n]*$|$)", s
+    )
+    if m_attach:
+        outside_parts.append(m_attach.group(0).strip())
+        s = s[: m_attach.start()].strip()
+    for m_sys in re.finditer(r"\[系统：[^\]]*\]", s):
+        outside_parts.append(m_sys.group(0).strip())
+    s = re.sub(r"\[系统：[^\]]*\]", " ", s)
+    s = re.sub(r"^(?:对方[:：]\s*)+", "", s).strip()
+    return s.strip(), "\n\n".join(p for p in outside_parts if p).strip()
+
+
+def _lookup_book_speaker(
+    con: sqlite3.Connection,
+    books_cols: set[str],
+    uid: str,
+    at: str,
+    own_text: str,
+) -> str | None:
+    """无 speaker 列时，用同 user_id+日期+正文匹配 books.folder_user 还原真实说话人。"""
+    if not books_cols or "folder_user" not in books_cols or "user_id" not in books_cols:
+        return None
+    where = ["user_id = ?"]
+    params: list[Any] = [uid]
+    if "folder_date" in books_cols:
+        where.append("folder_date = ?")
+        params.append(at)
+    elif "created_at" in books_cols:
+        where.append("substr(created_at, 1, 10) = ?")
+        params.append(at)
+    text_cols = [c for c in ("content", "summary") if c in books_cols]
+    if not text_cols:
+        return None
+    core = str(own_text or "").strip()[:24]
+    if not core:
+        return None
+    escaped = core.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    like = f"%{escaped}%"
+    conds = " OR ".join(f"{c} LIKE ? ESCAPE '\\'" for c in text_cols)
+    params.extend([like] * len(text_cols))
+    order = "id DESC" if "id" in books_cols else "rowid DESC"
+    sql = (
+        f"SELECT folder_user FROM books WHERE {' AND '.join(where)} "
+        f"AND ({conds}) ORDER BY {order} LIMIT 1"
+    )
+    try:
+        row = con.execute(sql, params).fetchone()
+    except sqlite3.Error:
+        return None
+    if row is None or not row[0]:
+        return None
+    return str(row[0]).strip()
+
+
+def _owner_user_ids(con: sqlite3.Connection, has_uid: bool) -> set[str]:
+    ids = {"owner", "default", "爸爸", "father"}
+    env_main = os.environ.get("XIAOYU_MAIN_USER") or os.environ.get("XIAOYU_OWNER_USER_ID")
+    if env_main:
+        ids.add(env_main.strip())
+    if has_uid:
+        try:
+            row = con.execute(
+                "SELECT user_id FROM traces WHERE user_id IS NOT NULL AND user_id != '' "
+                "GROUP BY user_id ORDER BY COUNT(*) DESC LIMIT 1"
+            ).fetchone()
+            if row is not None and row[0]:
+                ids.add(str(row[0]))
+        except sqlite3.Error:
+            pass
+    return {x for x in ids if x}
+
+
 def sync_from_traces_readonly(
     db_path: Path,
     data_dir: Path,
@@ -676,8 +1072,16 @@ def sync_from_traces_readonly(
     *,
     ollama_fn: Callable[[str], str] | None = None,
     limit: int = 200,
+    extract_reply: bool = False,
+    ollama_verifier: Callable[..., Any] | None = None,
 ) -> dict[str, Any]:
-    """以 ?mode=ro 只读打开 db_path 的 traces 表，按游标增量抽取双时态事实。"""
+    """以 ?mode=ro 只读打开 db_path 的 traces 表，按游标增量抽取双时态事实。
+
+    - 默认不再抽取小鱼 reply（extract_reply=True 可选开启）；
+    - traces.external_info 与桥接历史壳统一进入 outside_text；
+    - 无 speaker 列时按 user_id + books.folder_user 还原真实说话人，非主人/未知直接跳过；
+    - ollama_verifier(fact, own_text, outside_text) -> bool 可选复核低置信度候选。
+    """
     base = Path(data_dir)
     cursor_path = base / CURSOR_FILENAME
     cursor = _read_json_safe(cursor_path)
@@ -685,65 +1089,156 @@ def sync_from_traces_readonly(
 
     p = Path(db_path).resolve()
     if not p.exists():
-        return {"scanned": 0, "last_trace_id": last_id, "inserted": 0, "superseded": 0, "unchanged": 0}
+        return {
+            "scanned": 0, "last_trace_id": last_id, "inserted": 0, "superseded": 0,
+            "unchanged": 0, "skipped_non_owner": 0, "skipped_noise": 0,
+            "skipped_unknown_speaker": 0,
+        }
 
     uri = "file:" + p.as_posix() + "?mode=ro"
     con = sqlite3.connect(uri, uri=True)
     con.row_factory = sqlite3.Row
+    resolved: list[tuple[int, str, str, str, str, str, str]] = []
     try:
         cols = {row[1] for row in con.execute("PRAGMA table_info(traces)").fetchall()}
         if not cols:
-            return {"scanned": 0, "last_trace_id": last_id, "inserted": 0, "superseded": 0, "unchanged": 0}
+            return {
+                "scanned": 0, "last_trace_id": last_id, "inserted": 0, "superseded": 0,
+                "unchanged": 0, "skipped_non_owner": 0, "skipped_noise": 0,
+                "skipped_unknown_speaker": 0,
+            }
 
         c_id = "id" if "id" in cols else "rowid"
         c_at = "created_at" if "created_at" in cols else "''"
         c_user = "user_text" if "user_text" in cols else ("message" if "message" in cols else "''")
         c_reply = "reply" if "reply" in cols else "''"
-        c_speaker = "speaker" if "speaker" in cols else "'爸爸'"
+        c_speaker_col = "speaker" if "speaker" in cols else ("sender" if "sender" in cols else "")
+        c_speaker = c_speaker_col or "''"
+        c_uid = "user_id" if "user_id" in cols else "''"
+        c_ext = "external_info" if "external_info" in cols else "''"
+        c_src = "source" if "source" in cols else "''"
 
         sql = (
             f"SELECT {c_id} AS _id, {c_at} AS _at, {c_speaker} AS _speaker, "
-            f"{c_user} AS _user_text, {c_reply} AS _reply "
+            f"{c_uid} AS _uid, {c_user} AS _user_text, {c_reply} AS _reply, "
+            f"{c_ext} AS _ext, {c_src} AS _source "
             f"FROM traces WHERE {c_id} > ? ORDER BY {c_id} ASC LIMIT ?"
         )
         rows = con.execute(sql, (last_id, int(limit))).fetchall()
+        books_cols = {
+            row[1] for row in con.execute("PRAGMA table_info(books)").fetchall()
+        }
+        owner_uids = _owner_user_ids(con, "user_id" in cols)
+        for r in rows:
+            tid = int(r["_id"])
+            at = str(r["_at"] or _now_local().date().isoformat())[:10]
+            uid = str(r["_uid"] or "").strip()
+            explicit = str(r["_speaker"] or "").strip()
+            raw = str(r["_user_text"] or "").strip()
+            reply_text = str(r["_reply"] or "").strip()
+            ext_info = str(r["_ext"] or "").strip()
+            source = str(r["_source"] or "").strip()
+            if not raw:
+                continue
+            if (
+                _NON_HUMAN_TEXT_RE.search(raw)
+                or _TOY_CAT_TEXT_RE.search(raw)
+                or source.lower() in ("system", "proactive", "system_state")
+            ):
+                continue
+            own_clean, shell_outside = _split_bridge_shells(raw)
+            if not own_clean:
+                continue
+            if _NON_HUMAN_TEXT_RE.search(own_clean) or _TOY_CAT_TEXT_RE.search(own_clean):
+                continue
+            outside_text = "\n\n".join(
+                x for x in (ext_info, shell_outside) if str(x or "").strip()
+            ).strip()
+            if explicit:
+                if uid and uid not in owner_uids:
+                    continue
+                if explicit not in _OWNER_SPEAKER_NAMES and explicit != uid and explicit not in owner_uids:
+                    continue
+                if _BAD_TRACE_UID_RE.search(explicit) and explicit not in ("爸爸", "主人"):
+                    continue
+                speaker = "爸爸" if explicit in ("爸爸", "father", "Father", "FATHER") else explicit
+                if speaker in ("owner", "default") or speaker == uid:
+                    speaker = "爸爸"
+            else:
+                if not uid or uid not in owner_uids or _BAD_TRACE_UID_RE.search(uid):
+                    continue
+                folder = _lookup_book_speaker(con, books_cols, uid, at, own_clean)
+                if folder is None:
+                    continue
+                if folder.lower() in ("system_state", "system", "系统", "solver") or _BAD_TRACE_UID_RE.search(folder):
+                    continue
+                if folder not in _OWNER_SPEAKER_NAMES and folder != uid:
+                    continue
+                speaker = "爸爸" if folder in ("爸爸", "father", "Father", "FATHER", "owner", "default") or folder == uid else folder
+            resolved.append((tid, at, speaker, raw, own_clean, reply_text, outside_text))
     finally:
         con.close()
 
-    stats = {"scanned": len(rows), "last_trace_id": last_id, "inserted": 0, "superseded": 0, "unchanged": 0}
+    stats = {
+        "scanned": len(rows), "last_trace_id": last_id, "inserted": 0, "superseded": 0,
+        "unchanged": 0, "skipped_non_owner": max(0, len(rows) - len(resolved)),
+        "skipped_noise": 0, "skipped_unknown_speaker": 0,
+    }
     max_id = last_id
-
     for r in rows:
-        tid = int(r["_id"])
-        if tid > max_id:
-            max_id = tid
-        at = str(r["_at"] or _now_local().date().isoformat())[:10]
-        speaker = str(r["_speaker"] or "爸爸")
-        user_text = str(r["_user_text"] or "").strip()
-        reply_text = str(r["_reply"] or "").strip()
+        if int(r["_id"]) > max_id:
+            max_id = int(r["_id"])
 
-        extracted = extract_facts_from_text(speaker, user_text, at=at)
-        if reply_text:
-            extracted.extend(extract_facts_from_text("小鱼", reply_text, at=at))
+    for tid, at, speaker, raw, own_clean, reply_text, outside_text in resolved:
+        extracted = extract_facts_from_text(
+            speaker, own_clean, at=at, outside_text=outside_text
+        )
+        if extract_reply and reply_text:
+            extracted.extend(
+                extract_facts_from_text("小鱼", reply_text, at=at, outside_text=outside_text)
+            )
 
-        if ollama_fn is not None and user_text:
+        if ollama_fn is not None and own_clean:
             try:
-                raw = ollama_fn(user_text)
-                parsed = json.loads(raw) if raw else []
+                raw_resp = ollama_fn(own_clean)
+                parsed = json.loads(raw_resp) if raw_resp else []
                 if isinstance(parsed, list):
                     for item in parsed:
                         if isinstance(item, dict) and item.get("value"):
-                            if _is_grounded_against_outside(str(item["value"]), user_text, ""):
+                            if _is_grounded_against_outside(str(item["value"]), own_clean, outside_text):
                                 extracted.append({
                                     "subject": str(item.get("subject") or speaker),
                                     "predicate": str(item.get("predicate") or "近期状态"),
                                     "value": str(item["value"]),
                                     "valid_from": at,
-                                    "source_quote": user_text[:120],
+                                    "source_quote": own_clean[:120],
                                     "confidence": float(item.get("confidence") or 0.8),
                                 })
             except Exception:  # noqa: BLE001
                 pass
+
+        if ollama_verifier is not None and extracted:
+            verified: list[dict[str, Any]] = []
+            for fact in extracted:
+                if float(fact.get("confidence") or 0.0) < 0.95:
+                    verdict: Any = True
+                    try:
+                        try:
+                            verdict = ollama_verifier(fact, own_clean, outside_text)
+                        except TypeError:
+                            verdict = ollama_verifier(fact)
+                    except Exception:  # noqa: BLE001
+                        verdict = True
+                    if isinstance(verdict, dict):
+                        verdict = bool(
+                            verdict.get("accept")
+                            if "accept" in verdict
+                            else (verdict.get("ok") if "ok" in verdict else verdict.get("grounded", True))
+                        )
+                    if verdict is False:
+                        continue
+                verified.append(fact)
+            extracted = verified
 
         for f in extracted:
             res = _standalone_upsert_fact(

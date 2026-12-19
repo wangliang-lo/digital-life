@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sqlite3
 from collections import Counter
 from datetime import datetime, timedelta
@@ -96,6 +97,87 @@ def _read_json_safe(path: Path) -> dict[str, Any]:
         return obj if isinstance(obj, dict) else {}
     except (OSError, json.JSONDecodeError):
         return {}
+
+
+def _atomic_write_text(path: Path, text: str) -> None:
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _cleanup_forgotten_sidecars(audit_dir: Path, forgotten_ids: list[int]) -> dict[str, Any]:
+    """软遗忘后清理 memory_links.jsonl 与 hippocampus_retention.json 中的僵尸引用。
+
+    两个副产物各自独立 try/except；文件不存在或只读时静默跳过，不影响软遗忘主流程。
+    """
+    result: dict[str, Any] = {"links_removed": 0, "retention_removed": 0, "errors": []}
+    forgotten = {int(x) for x in forgotten_ids}
+    if not forgotten:
+        return result
+    base = Path(audit_dir)
+
+    links_path = base / "memory_links.jsonl"
+    if links_path.exists():
+        try:
+            kept_lines: list[str] = []
+            removed = 0
+            for line in links_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+                s = line.strip()
+                if not s:
+                    continue
+                try:
+                    obj = json.loads(s)
+                except json.JSONDecodeError:
+                    kept_lines.append(s)
+                    continue
+                if isinstance(obj, dict):
+                    try:
+                        u = int(obj.get("src_id"))
+                        v = int(obj.get("dst_id"))
+                    except (TypeError, ValueError):
+                        kept_lines.append(s)
+                        continue
+                    if u in forgotten or v in forgotten:
+                        removed += 1
+                        continue
+                kept_lines.append(s)
+            if removed:
+                _atomic_write_text(
+                    links_path,
+                    ("\n".join(kept_lines) + "\n") if kept_lines else "",
+                )
+            result["links_removed"] = removed
+        except Exception as exc:  # noqa: BLE001
+            result["errors"].append(f"memory_links:{type(exc).__name__}")
+
+    retention_path = base / "hippocampus_retention.json"
+    if retention_path.exists():
+        try:
+            payload = json.loads(retention_path.read_text(encoding="utf-8", errors="ignore"))
+            items = payload.get("items") if isinstance(payload, dict) else None
+            if isinstance(items, dict):
+                removed_ids: list[int] = []
+                for mid in forgotten:
+                    key = str(mid)
+                    if key in items:
+                        del items[key]
+                        removed_ids.append(mid)
+                if removed_ids:
+                    counts = {"vivid": 0, "fading": 0, "dormant": 0}
+                    for info in items.values():
+                        tier = str(info.get("tier") or "") if isinstance(info, dict) else ""
+                        if tier in counts:
+                            counts[tier] += 1
+                    payload["summary"] = counts
+                    payload["total"] = len(items)
+                    _atomic_write_text(
+                        retention_path,
+                        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+                    )
+                result["retention_removed"] = len(removed_ids)
+        except Exception as exc:  # noqa: BLE001
+            result["errors"].append(f"hippocampus_retention:{type(exc).__name__}")
+    return result
 
 
 def _count_jsonl_safe(path: Path) -> int:
@@ -278,7 +360,17 @@ def soft_forget(
     for entry in audit_entries:
         _append_audit(audit_dir, entry)
 
-    return {"dry_run": False, "matched": len(rows), "updated": updated, "records": audit_entries}
+    # 软遗忘联动清理副产物：斩断 memory_links 引用与 retention 僵尸条目
+    sidecar_cleanup = _cleanup_forgotten_sidecars(
+        audit_dir, [int(e["memory_id"]) for e in audit_entries]
+    )
+    return {
+        "dry_run": False,
+        "matched": len(rows),
+        "updated": updated,
+        "records": audit_entries,
+        "sidecar_cleanup": sidecar_cleanup,
+    }
 
 
 def restore_forgotten(

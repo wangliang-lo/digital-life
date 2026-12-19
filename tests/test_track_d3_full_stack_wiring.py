@@ -261,6 +261,7 @@ class NightlyOrchestratorD3Test(unittest.TestCase):
                 "4_attention_nightly_forget",
                 "5_weekly_rollup",
                 "6_daily_health_report",
+                "7_social_impression_refresh",
             })
             self.assertTrue(all(step["ok"] for step in captured["steps"].values()), captured)
             self.assertTrue((data / "bitemporal_facts.db").exists(), captured)

@@ -263,7 +263,7 @@ class UnfinishedStateTrackDTest(unittest.TestCase):
             )
             context = unfinished_state.build_free_time_context(data_dir=data, now=now)
             self.assertNotIn("\u5fc3\u613f", context)
-            self.assertEqual(context.count(phrase), 1)
+            self.assertEqual(context.count(phrase), 0)
 
     def test_blank_turn_still_returns_empty_context(self) -> None:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:

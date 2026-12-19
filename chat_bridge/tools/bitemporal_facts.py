@@ -29,6 +29,40 @@ _STOPWORDS = {
     "早上", "晚上", "下午", "中午", "刚才", "最近", "是不是", "猜我",
 }
 
+# 查询口语 → 双时态谓词的同义词映射（谓词/值命中高分，主语命中只给低基础分）
+_PREDICATE_QUERY_SYNONYMS: dict[str, tuple[str, ...]] = {
+    "早上饮品": ("喝", "饮品", "饮料", "咖啡", "茶", "美式", "拿铁", "豆浆", "奶", "水"),
+    "窗台植物": ("植物", "花", "种", "院子", "窗台", "阳台", "薄荷", "番茄", "多肉", "绿萝", "盆栽"),
+    "作息": ("睡", "熬夜", "几点", "起床", "作息", "休息"),
+    "睡觉时间": ("睡", "熬夜", "几点", "作息", "入睡"),
+    "起床节律": ("醒", "起床", "起不来", "作息", "闹钟"),
+    "工作地点": ("工作", "上班", "在哪儿", "哪里", "公司", "岗位", "地点", "跳去", "离职"),
+    "工作岗位": ("工作", "岗位", "做什么", "职位", "角色", "前端", "后端", "全栈", "算法"),
+    "出差地点": ("出差", "去哪儿", "城市", "地点"),
+    "键盘轴体": ("键盘", "轴", "外设", "青轴", "红轴"),
+    "画布涂鸦": ("画", "涂鸦", "涂掉", "画布", "作品"),
+    "游戏战绩": ("游戏", "战绩", "赢", "输", "连胜", "连败", "棋"),
+    "天气态度": ("天气", "下雨", "晴天", "下雪", "喜欢", "讨厌"),
+    "忌口过敏": ("不能吃", "忌口", "过敏", "不吃", "忌", "反胃", "红疹", "忌嘴"),
+    "过敏原": ("不能吃", "忌口", "过敏", "不吃", "忌", "反胃", "红疹", "忌嘴"),
+    "食物": ("吃", "食物", "不能吃", "忌口", "过敏", "喜欢", "不吃"),
+}
+
+
+def _predicate_query_score(pred: str, q: str) -> int:
+    """谓词/语义关键词命中给高分（+8 直接谓词/谓词片段，+6 同义词）。"""
+    if not pred or not q:
+        return 0
+    if pred in q:
+        return 8
+    parts = [p for p in re.split(r"[·/\s]+", pred) if len(p) >= 2]
+    if any(part in q for part in parts):
+        return 8
+    for key, synonyms in _PREDICATE_QUERY_SYNONYMS.items():
+        if key in pred and any(syn in q for syn in synonyms):
+            return 6
+    return 0
+
 
 def _now_iso(now: datetime | None = None) -> str:
     dt = now if now is not None else datetime.now().astimezone()
@@ -299,25 +333,27 @@ def render_conflict_aware_block(
             [subj, pred] + [f"{x['value']} {x['source_quote']}" for x in chain]
         )
         score = 0
-        if hint and subj == hint:
-            score += 3
-        if subj in q:
-            score += 3
-        if pred in q:
-            score += 4
-        for x in chain:
-            if x["value"] and x["value"] in q:
-                score += 5
+        # 主语命中只给低基础分：所有 subject=='爸爸' 的事实不再同等高分
+        subject_hit = bool((hint and subj == hint) or (subj and subj in q))
+        if subject_hit:
+            score += 1
+        # 谓词 / 同义关键词 / 值命中 = 高相关（+6~+8）
+        pred_score = _predicate_query_score(pred, q)
+        score += pred_score
+        value_hit = any(x["value"] and x["value"] in q for x in chain)
+        if value_hit:
+            score += 8
         h_bg = _cn_bigrams(history_text)
         overlap = len(q_bg & h_bg)
         if overlap > 0:
             score += min(4, overlap)
 
-        # 若既无实体/值直接命中，也没有任何词法重叠，不强行注入
-        direct_hit = (subj in q) or (pred in q) or any(x["value"] in q for x in chain if x["value"])
-        if not direct_hit and overlap < 2:
+        # 仅主语命中、完全没有谓词/值/词法证据的无关事实不注入；
+        # 谓词/值命中足以让 Day 1 的低频硬事实在 Day 30 仍排进 Top-3。
+        strong_hit = bool(pred_score > 0 or value_hit)
+        if not strong_hit and overlap < 2:
             continue
-        if hint and subj != hint and not direct_hit:
+        if hint and subj != hint and not strong_hit and overlap < 2:
             continue
         if score >= 2:
             scored.append((score, current["valid_from"], chain))

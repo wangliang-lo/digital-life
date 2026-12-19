@@ -38,7 +38,12 @@ _STOPWORDS = {
     "所以", "虽然", "但是", "如果", "而且", "已经", "我们", "你们", "他们",
     "出来", "进去", "起来", "下去", "一个", "两个", "有点", "觉得", "晚上",
     "早上", "下午", "中午", "天气", "日记",
+    # 高频泛词/情绪衬词：压掉伪主题配对（如"最近/感觉/天真"）
+    "最近", "感觉", "天真", "实在", "真的", "好像", "可能", "或者", "然后",
+    "比较", "非常", "特别", "挺", "太", "很", "更", "最", "也", "都", "还",
+    "没意思", "意思", "开心", "舒服", "安静", "吵闹", "节奏",
 }
+_FILLER_PHRASES = tuple(sorted((w for w in _STOPWORDS if len(w) >= 2), key=len, reverse=True))
 
 _NEG_MARKERS = (
     "讨厌", "烦", "不想", "卡住", "卡在", "枯了", "枯透", "输了", "憋屈",
@@ -110,6 +115,11 @@ def _parse_dt(raw: Any, fallback: datetime) -> datetime:
 def _extract_tokens(text: str) -> list[str]:
     """抽取过滤停用词后的中文 2-gram 与英文/数字词作为主题锚点。"""
     s = str(text or "")
+    # 先剔除"最近/感觉/天真/第N天"等高频衬词，避免相邻停用词拼出
+    # "近感/四天/第四"这类伪主题锚点（仅按 2-gram 过滤是拦不住的）。
+    s = re.sub(r"第[0-9一二三四五六七八九十百]+天?", " ", s)
+    for phrase in _FILLER_PHRASES:
+        s = s.replace(phrase, " ")
     tokens: list[str] = []
     for chunk in re.findall(r"[\u4e00-\u9fa5]{2,}", s):
         if len(chunk) == 2:
@@ -177,25 +187,39 @@ def load_books_readonly(db_path: Path) -> list[dict[str, Any]]:
             return None
 
         c_id = pick("id", "rowid")
-        c_text = pick("content", "text", "body", "summary", "memory", "title")
+        c_content = pick("content", "text", "body", "memory", "title")
+        c_summary = pick("summary")
+        # summary 书 content 已清空：回退用 summary 参与保留率与主题分层
+        if "content" in col_set and "summary" in col_set:
+            text_expr = "CASE WHEN TRIM(COALESCE(content, '')) != '' THEN content ELSE summary END"
+        elif c_content:
+            text_expr = c_content
+        elif c_summary:
+            text_expr = c_summary
+        else:
+            return []
         c_at = pick("last_accessed", "updated_at", "created_at", "at", "ts")
         c_created = pick("created_at", "at", "ts", "last_accessed", "updated_at")
         c_reh = pick("rehearsal_count", "access_count", "hits", "recall_count")
         c_imp = pick("mv", "importance", "weight", "salience")
         c_emb = pick("embedding", "emb", "vector")
 
-        if not c_text:
-            return []
         select_exprs = [
             f"{c_id or 'rowid'} AS _id",
-            f"{c_text} AS _text",
+            f"{text_expr} AS _text",
             f"{c_at or 'NULL'} AS _last_at",
             f"{c_created or 'NULL'} AS _created_at",
             f"{c_reh or '0'} AS _rehearsal",
             f"{c_imp or '0'} AS _importance",
             f"{c_emb or 'NULL'} AS _embedding",
         ]
-        rows = con.execute(f"SELECT {', '.join(select_exprs)} FROM books").fetchall()
+        # 软遗忘/被覆写的书不参与任何保留率与联想边构建（防止僵尸复活）
+        where_sql = ""
+        if "status" in col_set:
+            where_sql = " WHERE COALESCE(status, 'active') NOT IN ('suppressed', 'superseded')"
+        rows = con.execute(
+            f"SELECT {', '.join(select_exprs)} FROM books{where_sql}"
+        ).fetchall()
         out: list[dict[str, Any]] = []
         for mid, txt, last_at, created_at, reh, imp, emb in rows:
             s_txt = str(txt or "").strip()
@@ -280,7 +304,7 @@ def build_retention_snapshot(
 
 
 def retention_multiplier(memory_id: int, snapshot: dict[str, Any]) -> float:
-    """纯函数：返回检索微调乘数（vivid=1.0, fading=0.72~0.92, dormant=0.45）。"""
+    """纯函数：返回检索微调乘数（vivid=1.0, fading=0.80~0.95, dormant=0.60）。"""
     items = snapshot.get("items") if isinstance(snapshot, dict) else None
     if not isinstance(items, dict):
         return 1.0
@@ -292,8 +316,8 @@ def retention_multiplier(memory_id: int, snapshot: dict[str, Any]) -> float:
     if tier == "vivid":
         return 1.0
     if tier == "fading":
-        return round(0.70 + 0.25 * max(0.0, min(1.0, (r - 0.20) / 0.35)), 4)
-    return 0.45
+        return round(0.80 + 0.15 * max(0.0, min(1.0, (r - 0.20) / 0.35)), 4)
+    return 0.60
 
 
 # ---------------------------------------------------------------------------
@@ -333,6 +357,13 @@ def build_memory_links(
         })
 
     idf = {t: math.log((n_docs + 1.0) / (c + 1.0)) + 1.0 for t, c in df.items()}
+    idf_sq = {t: v * v for t, v in idf.items()}
+    # 高 DF 泛词剪枝：df > 15% 文档的词没有区分度，直接不进倒排索引/相似度
+    max_df = max(3, int(n_docs * 0.15))
+    for p in parsed:
+        link_toks = {t for t in p["tokens"] if df.get(t, 0) <= max_df}
+        p["link_tokens"] = link_toks
+        p["link_norm"] = math.sqrt(sum(idf_sq.get(t, 1.0) for t in link_toks))
     recent = [p for p in parsed if p["dt"] >= cutoff]
 
     # 若全部新记忆都有向量且可用 numpy，批量矩阵计算余弦；否则逐对 IDF 加权 Jaccard
@@ -349,7 +380,7 @@ def build_memory_links(
     # 倒排索引加速纯词法扫描，确保 500 条记忆 << 0.1s
     inverted: dict[str, list[int]] = defaultdict(list)
     for idx, p in enumerate(parsed):
-        for t in p["tokens"]:
+        for t in p["link_tokens"]:
             inverted[t].append(idx)
 
     links: list[dict[str, Any]] = []
@@ -357,7 +388,7 @@ def build_memory_links(
 
     for src in recent:
         s_idx = id_to_idx[src["id"]]
-        s_toks = src["tokens"]
+        s_toks = src["link_tokens"]
         if not s_toks and src["embedding"] is None:
             continue
 
@@ -380,7 +411,7 @@ def build_memory_links(
             if dst["date"] == src["date"]:
                 continue
 
-            shared = s_toks & dst["tokens"]
+            shared = s_toks & dst["link_tokens"]
             if use_emb_all:
                 if emb_matrix is not None:
                     score = float(np.dot(emb_matrix[s_idx], emb_matrix[ci]))
@@ -389,11 +420,11 @@ def build_memory_links(
             else:
                 if not shared:
                     continue
-                w_inter = sum(idf.get(t, 1.0) ** 2 for t in shared)
-                norm_s = math.sqrt(sum(idf.get(t, 1.0) ** 2 for t in s_toks))
-                norm_d = math.sqrt(sum(idf.get(t, 1.0) ** 2 for t in dst["tokens"]))
+                w_inter = sum(idf_sq.get(t, 1.0) for t in shared)
+                norm_s = src["link_norm"]
+                norm_d = dst["link_norm"]
                 cosine = (w_inter / (norm_s * norm_d)) if (norm_s * norm_d) > 0 else 0.0
-                min_len = min(len(s_toks), len(dst["tokens"]))
+                min_len = min(len(s_toks), len(dst["link_tokens"]))
                 overlap = (len(shared) / min_len) if min_len > 0 else 0.0
                 score = 0.5 * cosine + 0.5 * overlap
 
@@ -530,6 +561,7 @@ def detect_opinion_drifts(
             "date": dt_obj.date(),
             "quote": quote,  # 原话 100% 逐字保留
             "anchors": anchors,
+            "explicit_topics": bool(topics),
             "polarity": _sentiment_polarity(quote),
         })
 
@@ -548,6 +580,10 @@ def detect_opinion_drifts(
                 continue
             shared = sorted(old["anchors"] & new["anchors"])
             if not shared:
+                continue
+            # 无显式 topics 的自动 2-gram 主题：至少 2 个共享锚点才算真反转
+            if (not old.get("explicit_topics") and not new.get("explicit_topics")
+                    and len(shared) < 2):
                 continue
             key = (old["quote"], new["quote"])
             if key in seen_pairs:
@@ -578,10 +614,17 @@ def recall_drift_block(query: str, drift_path: Path, limit: int = 2) -> str:
         anchors = [str(a) for a in (d.get("topic_anchors") or []) if str(a)]
         if any(a in q for a in anchors):
             hits.append(d)
-        if len(hits) >= limit:
-            break
     if not hits:
         return ""
+    # 最新立场反转优先（原实现正序扫到最老一条就 break）
+    hits.sort(
+        key=lambda d: (
+            str((d.get("new") or {}).get("at") or ""),
+            str((d.get("old") or {}).get("at") or ""),
+        ),
+        reverse=True,
+    )
+    hits = hits[:limit]
 
     lines = ["【你以前的看法后来变了（原话对比，聊天碰到再自然提）】"]
     for h in hits:
@@ -623,7 +666,49 @@ def run_sleep_consolidation(
     # 2. 跨天联想边
     links = build_memory_links(memories, now=ref_now, window_days=window_days, top_k=top_k)
     links_path = base / "memory_links.jsonl"
-    _atomic_write_jsonl(links_path, links)
+    # 增量保留历史高分跨天边（剔除已 suppressed/superseded/消失节点），
+    # 不再每晚全量覆盖抹掉 >window_days 的老跨天联想。
+    active_ids = {int(m["id"]) for m in memories}
+    merged_links: dict[tuple[int, int], dict[str, Any]] = {}
+
+    def _consider_link(row: Any) -> None:
+        if not isinstance(row, dict):
+            return
+        try:
+            u = int(row["src_id"])
+            v = int(row["dst_id"])
+            sc = float(row.get("score") or 0.0)
+        except (KeyError, TypeError, ValueError):
+            return
+        if u == v or u not in active_ids or v not in active_ids:
+            return
+        key = (min(u, v), max(u, v))
+        prev = merged_links.get(key)
+        if prev is None or sc > float(prev.get("score") or 0.0):
+            merged = dict(row)
+            merged["src_id"] = u
+            merged["dst_id"] = v
+            merged["score"] = round(sc, 4)
+            merged_links[key] = merged
+
+    for old_row in _read_jsonl_safe(links_path):
+        _consider_link(old_row)
+    for new_row in links:
+        _consider_link(new_row)
+    by_src: dict[int, list[dict[str, Any]]] = defaultdict(list)
+    for merged in merged_links.values():
+        by_src[int(merged["src_id"])].append(merged)
+    kept_links: list[dict[str, Any]] = []
+    for src_rows in by_src.values():
+        src_rows.sort(
+            key=lambda r: (float(r.get("score") or 0.0), -int(r.get("dst_id") or 0)),
+            reverse=True,
+        )
+        kept_links.extend(src_rows[: max(1, int(top_k))])
+    kept_links.sort(
+        key=lambda r: (int(r["src_id"]), -float(r.get("score") or 0.0), int(r["dst_id"]))
+    )
+    _atomic_write_jsonl(links_path, kept_links)
 
     # 3. 原话立场漂移配对（增量去重）
     opinions_path = base / "her_opinions.jsonl"
@@ -635,7 +720,8 @@ def run_sleep_consolidation(
     return {
         "memories_scanned": len(memories),
         "retention_summary": snapshot["summary"],
-        "links_written": len(links),
+        "links_written": len(kept_links),
+        "links_new": len(links),
         "drifts_total": len(merged_drifts),
         "drifts_added": len(merged_drifts) - len(existing_drifts),
         "numpy_used": _HAS_NUMPY,

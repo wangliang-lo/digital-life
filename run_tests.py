@@ -124,7 +124,13 @@ def main(argv: list[str] | None = None) -> int:
         "tests.test_wave9_multiturn_eval",
         "tests.test_memory_track_b",
         "tests.test_memory_track_b2",
+        "tests.test_memory_p0_fixes",
+        "tests.test_p0_p1_coldpath_fixes",
         "tests.test_biomimetic_cli",
+        "tests.test_biomimetic_orchestrator_v2",
+        "tests.test_unfinished_state_v2",
+        "tests.test_persona_lint_v21",
+        "tests.test_biomimetic_sdk",
     ]
     loader = unittest.defaultTestLoader
     suite = unittest.TestSuite(loader.loadTestsFromName(name) for name in names)

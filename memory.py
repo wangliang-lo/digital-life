@@ -518,6 +518,12 @@ def is_grounded(
     if not outside_norm:
         return True
     own_norm = _grounding_normalize(own_text)
+    if (
+        1 <= len(candidate_norm) <= 2
+        and candidate_norm in outside_norm
+        and candidate_norm not in own_norm
+    ):
+        return False
     run = max(1, int(max_outside_only_run))
     short_run = max(1, run - 1)
 
@@ -682,7 +688,7 @@ class LibraryMemory:
         ghost 超过 14 天未被命中 -> DELETE。
 
     创伤隔离：
-        status='suppressed' 的书白天检索完全不可见，只在夜间梦境中被抽取。
+        status='suppressed' 的书在白天检索和夜间梦境中都不可见。
     """
 
     def __init__(
@@ -1569,9 +1575,9 @@ class LibraryMemory:
         if mv < GHOST_MV_THRESHOLD:
             with self.conn:
                 self.conn.execute(
-                    "UPDATE books SET content = '', summary = '', status = 'ghost', "
-                    "last_accessed = ? WHERE id = ? AND user_id = ?",
-                    (dt_to_str(now), int(row["id"]), self.user_id),
+                    "UPDATE books SET content = '', summary = '', status = 'ghost' "
+                    "WHERE id = ? AND user_id = ?",
+                    (int(row["id"]), self.user_id),
                 )
             return {
                 "book_id": int(row["id"]),
@@ -1583,9 +1589,9 @@ class LibraryMemory:
         if mv < SUMMARY_MV_THRESHOLD and status == "detail":
             with self.conn:
                 self.conn.execute(
-                    "UPDATE books SET content = '', status = 'summary', last_accessed = ? "
+                    "UPDATE books SET content = '', status = 'summary' "
                     "WHERE id = ? AND user_id = ?",
-                    (dt_to_str(now), int(row["id"]), self.user_id),
+                    (int(row["id"]), self.user_id),
                 )
             return {
                 "book_id": int(row["id"]),
@@ -2831,7 +2837,7 @@ class LibraryMemory:
         try:
             stamp = now.isoformat() if hasattr(now, "isoformat") else str(now)
             for hit in hits[:8]:
-                book_id = getattr(hit, "id", None)
+                book_id = getattr(hit, "book_id", None) or getattr(hit, "id", None)
                 if not book_id:
                     continue
                 self.conn.execute(
@@ -2848,15 +2854,12 @@ class LibraryMemory:
     # ---------- 梦境素材 ----------
 
     def sample_dream_books(self, limit: int = DREAM_SAMPLE_LIMIT) -> list[dict[str, Any]]:
-        """
-        夜间抽取：压抑记忆优先，其次是低 MV 的 summary/ghost/detail。
-        """
+        """夜间只从低 MV 的 detail/summary/ghost 抽样，不复活软遗忘或已替代记忆。"""
         rows = self.conn.execute(
             "SELECT * FROM books "
-            "WHERE user_id = ? AND (status = 'suppressed' "
-            "   OR (status != 'suppressed' AND mv < 40)) "
-            "ORDER BY CASE status WHEN 'suppressed' THEN 0 ELSE 1 END, "
-            "         mv ASC, RANDOM() LIMIT ?",
+            "WHERE user_id = ? AND status NOT IN ('suppressed', 'superseded') "
+            "AND status IN ('ghost', 'summary', 'detail') AND mv < 40 "
+            "ORDER BY mv ASC, RANDOM() LIMIT ?",
             (self.user_id, int(limit)),
         ).fetchall()
         return [dict(row) for row in rows]

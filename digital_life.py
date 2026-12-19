@@ -5937,8 +5937,8 @@ class DigitalLifeV3Test(unittest.TestCase):
         dream = self.life.dream(force=True)
 
         self.assertTrue(dream["triggered"])
-        self.assertGreaterEqual(dream["suppressed_used"], 1)
-        self.assertTrue("被压抑" in self.dream_prompts[-1] or "这一段" in self.dream_prompts[-1] or "梦的类型" in self.dream_prompts[-1])
+        self.assertEqual(dream["suppressed_used"], 0)
+        self.assertNotIn("摔碎的杯子和骂声", self.dream_prompts[-1])
         self.assertEqual(dream["dream"]["is_discussed"], 0)
         self.assertIsNotNone(dream["diary"])
         self.assertEqual(self.life.library.count_dreams(), 1)
