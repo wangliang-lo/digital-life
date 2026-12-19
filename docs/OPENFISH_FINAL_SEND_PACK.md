@@ -28,12 +28,12 @@ The prefilter is faster from N = 1,000 in this Node run, and decision agreement 
 
 **Polarity.** Dense-only dedup falsely merged 13.33% (4/30) of polarity/state-flip pairs; a small conflict guard brings this to 0.00%. Caveat: the guard detects only 40% (12/30) of conflicts.
 
-**Write path.** On a constructed 120-item diagnostic set (local Ollama), a tiered cascade cut model calls by 67.5% (120 to 39) while F1 went from 0.8837 to 0.9286, and trap false writes from 3/15 to 0/15.
+**Write path.** On a constructed 120-item diagnostic set (local `qwen2.5:14b`), a tiered cascade cut model calls by 67.5% (120 to 39) while F1 went from 0.8837 to 0.9286, and trap false writes from 3/15 to 0/15. On 100 real human-labeled turns from 53 days of logs (90% noise/wrappers), switching to a dual-track prompt raised recall 6x (0.10 to 0.60), and balanced cascade gating cut calls by 86.0% (100 to 14) while beating all-LLM F1 (0.421 vs 0.273, 2.5x precision) because deterministic pre-filtering stops LLM over-extraction on chitchat.
 
-To verify the prototypes locally (12 tests, no npm install):
+To verify the prototypes locally — including native `node:sqlite` FTS5 `mem_item` E2E (13 tests, zero `npm install`):
 
 ```bash
-node --test test_openfish_v2_pr.mjs test_bench_ts_scaling.mjs
+node --test test_openfish_v2_pr.mjs test_bench_ts_scaling.mjs test_e2e_mem_item_sqlite.mjs
 ```
 
 Thanks for your time.

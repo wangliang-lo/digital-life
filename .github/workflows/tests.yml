@@ -14,7 +14,14 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
       - name: Install test dependencies
         run: python -m pip install -r requirements.txt -r requirements-dev.txt
-      - name: Run test suite and HTTP contract smoke tests
+      - name: Run Python test suite and HTTP contract smoke tests
         run: python run_tests.py
+      - name: Run native Node.js OpenFish v2 PR & SQLite FTS5 E2E tests
+        run: node --test benchmarks/openfish_v2/openfish_v2_pr_kit/test_openfish_v2_pr.mjs benchmarks/openfish_v2/openfish_v2_pr_kit/test_bench_ts_scaling.mjs benchmarks/openfish_v2/openfish_v2_pr_kit/test_e2e_mem_item_sqlite.mjs
+      - name: Verify zero paper number drift (strict CI gate)
+        run: python paper/verify_paper_numbers.py --strict
