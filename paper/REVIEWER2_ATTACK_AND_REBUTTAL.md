@@ -1,9 +1,9 @@
-# Reviewer #2 Attack & Rebuttal Playbook v5 (Final Academic Release) (Target: Score 4 / Weak Reject -> Accept)
+# Reviewer #2 Attack & Rebuttal Playbook v6 (Final Camera-Ready arXiv Release) (Target: Score 4 / Weak Reject -> Accept)
 
-**Target Manuscript**: *Beyond RAG-Lobotomy: In-the-Wild Failure Analysis, Zero-API Biomimetic Memory Hygiene, and Longitudinal Evaluation for Personal Companion Agents* (`/workspace/slot_grok_v5/paper_arxiv.tex`, v5, with `/workspace/slot_grok_appendix/appendix_arxiv.tex` included after the bibliography)  
+**Target Manuscript**: *Beyond RAG-Lobotomy: In-the-Wild Failure Analysis, Zero-API Biomimetic Memory Hygiene, and Longitudinal Evaluation for Personal Companion Agents* (`/workspace/slot_grok_v6/paper_arxiv.tex`, v6, with `/workspace/slot_grok_appendix/appendix_arxiv.tex` included after the bibliography)  
 **Simulated Reviewer Persona**: Harsh ACL / EMNLP / ICLR Workshop Reviewer #2 (empiricist, skeptical of system papers, intolerant of small-$N$ claims, untested proposals, and missing tables).  
 **Simulated Initial Score**: **4 / 10 (Borderline Reject / Weak Reject)** -- *"Valuable engineering post-mortem and honest negative ablations, but suffers from severe $N=1$ external validity limits, an empty main comparison table, a 2/2 precision claim that looks like total recall collapse, and an untested RRF fix."*  
-**v4 status**: 4/8 original attacks remain **[RESOLVED WITH LIVE DATA]**: #1 (cross-persona $N=3$, Table 6), #2 (live Exp 3 tiered cascade, Table 5), #3 (Exp 2B, Table 3B), #6 (Adaptive RRF, Table 2B). v4 adds four new empirical pillars (Attacks 9--12 below): 53-day 8-week anti-drift telemetry, Bilingual-60 grounding, a deterministic KV prefix-cache simulation, and native Node.js V8 scaling. **Empirically closed in v4**: Attacks 1, 2, 3, 6 and the new Attacks 9--12 (with the caveats stated in each). **v5 status**: Attack 2 is upgraded to **[RESOLVED WITH HONEST IN-THE-WILD NEGATIVE/DOMAIN-SHIFT EVIDENCE]** by the Holdout-100 in-the-wild audit (Section "v5 Resolution" under Attack 2): the cascade and the all-LLM arm both fall to recall 0.100 on real production turns, with identical decisions (McNemar discordant = 0, p = 1.0), because 9/10 human-valued memories are relational rather than fixed biographical slots. **Only remaining unrun items**: (a) the Section 6 Table 4 53-day 4-arm cloud API replay (all 32 cells `[TBD]`), and (b) the 3-person external blind human evaluation (Attack 8). Open method/cost items: #4 and #7.
+**v4 status**: 4/8 original attacks remain **[RESOLVED WITH LIVE DATA]**: #1 (cross-persona $N=3$, Table 6), #2 (live Exp 3 tiered cascade, Table 5), #3 (Exp 2B, Table 3B), #6 (Adaptive RRF, Table 2B). v4 adds four new empirical pillars (Attacks 9--12 below): 53-day 8-week anti-drift telemetry, Bilingual-60 grounding, a deterministic KV prefix-cache simulation, and native Node.js V8 scaling. **Empirically closed in v4**: Attacks 1, 2, 3, 6 and the new Attacks 9--12 (with the caveats stated in each). **v5 status**: Attack 2 is upgraded to **[RESOLVED WITH HONEST IN-THE-WILD NEGATIVE/DOMAIN-SHIFT EVIDENCE]** by the Holdout-100 in-the-wild audit (Section "v5 Resolution" under Attack 2): the cascade and the all-LLM arm both fall to recall 0.100 on real production turns, with identical decisions (McNemar discordant = 0, p = 1.0), because 9/10 human-valued memories are relational rather than fixed biographical slots. **v6 status**: Attack 2 is upgraded to **[RESOLVED WITH DIAGNOSE-FIX-VERIFY HOLDOUT-100 EVIDENCE]**. The Holdout-100 audit now forms a diagnose-fix-verify loop: diagnose (`bio`, recall falls from 0.8667 on the constructed set to 0.100 on real turns) -> fix (`dual_track`: open relational anchors plus system-wrapper stripping) -> real-world verify on the same 100 turns (recall 0.600; 0-API `S1_pure_rules` F1 0.333 > `S0_all_llm` 0.273; `S2_cascade_balanced` uses 86.0% fewer calls and reaches F1 0.421 vs 0.273, exact McNemar on correctness 23 vs 2, p = 1.9e-5). Ceiling caveat: 0.421 remains far below the diagnostic-set 0.9286, and the fix was designed after the diagnosis on the same sample. **Only remaining unrun items**: (a) the Section 6 Table 4 53-day 4-arm cloud API replay (all 32 cells `[TBD]`), and (b) the 3-person external blind human evaluation (Attack 8). Open method/cost items: #4 and #7.
 
 ---
 
@@ -39,7 +39,7 @@ Three personas x 20 turns each, run against the repository modules:
 
 ---
 
-## Attack 2: "4.55% -> 100.0% on Only 2/2 Hits? That's Total Recall Collapse!" -- [RESOLVED WITH HONEST IN-THE-WILD NEGATIVE/DOMAIN-SHIFT EVIDENCE]
+## Attack 2: "4.55% -> 100.0% on Only 2/2 Hits? That's Total Recall Collapse!" -- [RESOLVED WITH DIAGNOSE-FIX-VERIFY HOLDOUT-100 EVIDENCE]
 
 ### Reviewer #2's Critique
 > *"In Table 1, the authors celebrate raising their rule-based bi-temporal extractor's precision from 4.55% (2/44) to 100.0% (2/2, 0 FP) across 1,865 real human turns. Extracting only 2 facts out of 1,865 turns is not a 'fix'--it is catastrophic recall collapse! Why didn't you report Recall and F1? A dummy rule that never fires also achieves 0 FP."*
@@ -90,6 +90,44 @@ Notes on conventions and rounding (independently recomputed in Python):
 3. **Architectural corollary.** Structured bi-temporal fact ledgers (`bitemporal_facts`) and episodic narrative memory (`books` + offline hippocampus association) are complementary, not interchangeable. Replacing episodic narrative memory with fixed-slot structured extraction alone (Mem0-style) would miss 9/10 of the relationship-defining memories in this sample.
 
 **Remaining scope limits.** Holdout-100 is one owner-labeled sample of 100 turns from one dyad; 10 positives give wide intervals (recall 0.100 has Wilson 95% CI [0.018, 0.404]). It audits write-path extraction, not end-to-end conversation quality. The Table 4 53-day 4-arm cloud API replay and the 3-person blind human evaluation remain unrun.
+
+### v6 Resolution: Holdout-100 Diagnose -> Fix -> Real-World Verify [RESOLVED WITH DIAGNOSE-FIX-VERIFY HOLDOUT-100 EVIDENCE]
+Source: `holdout_dirty_dual_track_results.json` (provider `ollama`, model `qwen2.5:14b`, `prompt_mode = dual_track`, `anonymized_report = true`, N = 100), checked against its Markdown report. Every metric, Wilson interval, token saving and reported McNemar value below was recomputed in Python from the JSON with 0 mismatches. The `bio` block is the verified v5 aggregate. Only aggregate counts are used; no raw chat text appears here or in the paper.
+
+| Config. | Arm | LLM calls | Calls saved | Tokens saved | TP/FP/FN/TN | Precision [Wilson 95% CI] | Recall [Wilson 95% CI] | F1 | Trap FP |
+| :--- | :--- | ---: | ---: | ---: | :--- | :--- | :--- | ---: | :--- |
+| `bio` | `S0_all_llm` | 100 | 0.0% | 0.0% | 1/1/9/89 | 0.500 [0.095, 0.905] | 0.100 [0.018, 0.404] | 0.167 | 0.0% (0/3) |
+| `bio` | `S1_pure_rules` | 0 | 100.0% | 100.0% | 0/0/10/90 | n/a (0/0, 0 writes) | 0.000 [0.000, 0.278] | 0.000 | 0.0% (0/3) |
+| `bio` | `S2_cascade_balanced` | 12 | 88.0% | n/r | 0/0/10/90 | n/a (0/0, 0 writes) | 0.000 [0.000, 0.278] | 0.000 | 0.0% (0/3) |
+| `bio` | `S2_cascade_recall` | 66 | 34.0% | 23.5% | 1/1/9/89 | 0.500 [0.095, 0.905] | 0.100 [0.018, 0.404] | 0.167 | 0.0% (0/3) |
+| `dual_track` | `S0_all_llm` | 100 | 0.0% | 0.0% | 6/28/4/62 | 0.176 [0.084, 0.335] | 0.600 [0.313, 0.832] | 0.273 | 0.0% (0/3) [0.0%, 56.1%] |
+| `dual_track` | `S1_pure_rules` | 0 | 100.0% | 100.0% | 2/0/8/90 | 1.000 [0.342, 1.000] | 0.200 [0.057, 0.510] | 0.333 | 0.0% (0/3) [0.0%, 56.1%] |
+| `dual_track` | `S2_cascade_balanced` | 14 | 86.0% | 85.9% | 4/5/6/85 | 0.444 [0.189, 0.733] | 0.400 [0.168, 0.687] | 0.421 | 0.0% (0/3) [0.0%, 56.1%] |
+| `dual_track` | `S2_cascade_recall` | 65 | 35.0% | 27.1% | 6/26/4/64 | 0.188 [0.089, 0.353] | 0.600 [0.313, 0.832] | 0.286 | 0.0% (0/3) [0.0%, 56.1%] |
+
+**Exact paired McNemar on per-item correctness (`dual_track`).**
+
+| Comparison (A vs B) | A only correct | B only correct | Discordant | Two-tailed p | Source |
+| :--- | ---: | ---: | ---: | ---: | :--- |
+| `S2_cascade_recall` vs `S0_all_llm` | 2 | 0 | 2 | 0.500 | JSON |
+| `S2_cascade_recall` vs `S1_pure_rules` | 4 | 26 | 30 | 5.9e-5 | JSON |
+| `S2_cascade_balanced` vs `S0_all_llm` | 23 | 2 | 25 | 1.9e-5 | computed from `per_item_correctness` |
+| `S1_pure_rules` vs `S0_all_llm` | 28 | 4 | 32 | 1.9e-5 | computed from `per_item_correctness` |
+| `S2_cascade_balanced` vs `S1_pure_rules` | 2 | 5 | 7 | 0.453 | computed from `per_item_correctness` |
+| `S2_cascade_balanced` vs `S2_cascade_recall` | 21 | 2 | 23 | 6.6e-5 | computed from `per_item_correctness` |
+
+**Narrative.**
+1. **Diagnose (`bio`).** F1 0.9286 (recall 0.8667) on the constructed diagnostic set `cascade_gold_120.json` drops to recall 0.100 on real turns for both `S2_cascade_recall` and `S0_all_llm` (identical decisions, discordant = 0, p = 1.0). 9/10 human-valued memories are open relational and ritual anchors outside fixed biographical slots.
+2. **Fix (`dual_track`).** Keep biographical slots, add open relational anchors, strip system/wrapper shells (`strip_system_wrappers`), and add a deterministic relational-anchor rule extractor (`extract_relational_anchors`) for the 0-API arm.
+3. **Verify: 6x recall jump.** `S0_all_llm` and `S2_cascade_recall` recall rises from 0.100 to 0.600.
+4. **Verify: all-LLM false writes.** `S0_all_llm` writes 28 false positives on the 90 non-target turns; precision falls to 0.176 and F1 is only 0.273. `S2_cascade_recall`: 26 FP, F1 0.286.
+5. **Verify: 0-API rules.** `S1_pure_rules` (0 LLM calls) has precision 1.000 (0 FP), recall 0.200, F1 0.333 > 0.273, and beats `S2_cascade_recall` on correctness (26 vs 4 discordant, p = 5.9e-5). Caveat: with 90/100 negatives, correctness mostly rewards not writing, so this is mainly a precision result.
+6. **Verify: cascade gating as precision filter.** `S2_cascade_balanced` uses 14 LLM calls (-86.0% calls, -85.9% tokens) and reaches the best F1, 0.421 (+0.148 absolute, +54.4% relative over 0.273), precision 0.444 (about 2.5x `S0_all_llm`), trap FP 0/3. Computed exact McNemar vs `S0_all_llm`: 23 vs 2 discordant, p = 1.9e-5. Against `S1_pure_rules` the correctness difference is not significant (p = 0.453); the balanced cascade's advantage over the rules is F1 (0.421 vs 0.333) and recall (0.400 vs 0.200).
+
+**Honest ceiling and design caveat.** The best real-world F1 after the fix is 0.421, far below 0.9286 on the constructed diagnostic set; with only 10 positives all intervals are wide. The dual-track fix was designed in response to the `bio` diagnosis on the same 100 turns, so the `dual_track` block is a check on the development sample, not an independent held-out confirmation. Structured bi-temporal fact ledgers and episodic narrative memory (`books`) remain complementary.
+
+### Ready-to-Use Rebuttal Paragraph (English, v6 Diagnose-Fix-Verify)
+> We agree that results on constructed sets need an in-the-wild check, and we now report a complete diagnose-fix-verify loop on Holdout-100, 100 blind-labeled real production turns from our 53-day log, evaluated live with local qwen2.5:14b. Diagnose: the cascade that reaches F1 0.9286 on the constructed biographical diagnostic set falls to recall 0.100 on real turns, with decisions identical to the all-LLM arm (exact McNemar, 0 discordant pairs, p = 1.0), because 9 of the 10 memories the owner values are open relational and ritual anchors rather than fixed biographical slots. Fix: we added open relational anchors next to the biographical slots, stripped system and wrapper shells, and gave the rule arm a deterministic relational-anchor extractor. Verify: recall rises six-fold to 0.600, but the all-LLM arm then writes 28 false positives on noise (precision 0.176, F1 0.273). The zero-API rule arm makes no LLM calls, writes no false positives, and reaches F1 0.333; it is correct on more turns than the recall-profile cascade (26 vs 4 discordant, exact McNemar p = 5.9e-5), largely because it avoids false writes. The balanced cascade is the best operating point: 14 LLM calls (86.0% fewer calls, 85.9% fewer tokens), F1 0.421, which is 0.148 absolute and 54.4% relative above the all-LLM arm, precision 0.444, and 0/3 trap false writes; on per-item correctness it beats the all-LLM arm 23 vs 2 discordant turns (exact McNemar p = 1.9e-5, computed from the per-item records). We state two limits plainly. The best real-world F1, 0.421, is still far below 0.9286 on the constructed set, and the fix was designed after diagnosing this same sample, so an independent fresh holdout is still needed. We therefore keep our conclusion that structured fact ledgers and episodic narrative memory are complementary.
 
 ### Ready-to-Use Rebuttal Paragraph (English, v5 Holdout-100)
 > We thank Reviewer #2 for questioning whether results on constructed sets generalize. We have now run an in-the-wild holdout audit and report its negative result in the paper (Section 5, Holdout-100). We drew 100 real production turns read-only from the 53-day deployment log, balanced across five strata of 20, blind-labeled by the owner and never used for tuning, and evaluated them live with local qwen2.5:14b. Only 10/100 turns contain memories the human judge considers worth long-term retention. On this sample the all-LLM arm and the recall-profile cascade both reach precision 0.500 (Wilson 95% CI [0.095, 0.905]), recall 0.100 (Wilson 95% CI [0.018, 0.404]) and F1 0.167, far below the cascade's F1 0.9286 on the constructed diagnostic set. The cascade is not responsible for the loss: it makes the same write decision as the all-LLM arm on all 100 turns (exact paired McNemar, 0 discordant pairs, p = 1.0) while saving 34.0% of LLM calls and 23.5% of tokens, and it keeps trap false writes at 0/3. The pure-rules and balanced arms write nothing, so their precision is undefined (0/0) rather than perfect. The single false positive was a genuine personal habit statement excluded by conservative labeling, giving a true noise/wrapper false-write rate of 0/89. The misses have a clear structure: 9 of the 10 human-valued memories are not fixed biographical slots but open-ended relational and ritual anchors, such as shared codewords, inside-joke rituals, origin narratives and social-graph edges. We therefore revise our claim: structured bi-temporal fact ledgers and episodic narrative memory are complementary, not interchangeable, and fixed-slot extraction alone would miss most relationship-defining memories in real companionship. We also state the limits: one owner-labeled sample from one dyad, and the end-to-end 53-day 4-arm replay and the three-person blind human evaluation remain future work.
@@ -327,21 +365,21 @@ Notes on conventions and rounding (independently recomputed in Python):
 
 ---
 
-## Remaining Priority Matrix (v5)
+## Remaining Priority Matrix (v6)
 
-**Resolved: 4/8 original attacks (#1, #2, #3, #6) + 4/4 new v4 pillars (#9--#12, with stated caveats).**
+**Resolved: 4/8 original attacks (#1, #2, #3, #6) + 4/4 new v4 pillars (#9--#12, with stated caveats).** v6 adds the `dual_track` fix and real-world verify step to Attack 2. **Still OPEN / UNRUN**: the Table 4 53-day 4-arm cloud API replay and the 3-person blind human evaluation. Suggested new follow-up (P2): rerun `dual_track` on a fresh, untouched holdout sample.
 
 | Priority | Attack | Status | Concrete Action | Effort | Cost |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | -- | Attack 1 ($N=1$ external validity) | **RESOLVED WITH LIVE DATA** (Table 6, $N=3$) | Done: 3 personas x 20 turns, all six invariants pass; English short-entity leak found and fixed. Scope: architectural invariants only | -- | -- |
-| -- | Attack 2 (2/2 recall collapse) | **RESOLVED WITH HONEST IN-THE-WILD NEGATIVE/DOMAIN-SHIFT EVIDENCE** (Table 5 + Holdout-100) | Done: live cascade Pareto on constructed 120-item diagnostic set; v5 adds the Holdout-100 audit, which shows a negative domain shift (recall 0.100; cascade identical to all-LLM, McNemar discordant = 0, p = 1.0) | -- | -- |
+| -- | Attack 2 (2/2 recall collapse) | **[RESOLVED WITH DIAGNOSE-FIX-VERIFY HOLDOUT-100 EVIDENCE]** (Table 5 + Holdout-100 `bio` and `dual_track`) | Done: live cascade Pareto on constructed 120-item diagnostic set; v5 adds the Holdout-100 audit, which shows a negative domain shift (recall 0.100; cascade identical to all-LLM, McNemar discordant = 0, p = 1.0) | -- | -- |
 | -- | Attack 3 (Exp 2 near-duplicates too easy) | **RESOLVED WITH LIVE DATA** (Exp 2B, Table 3B) | Done. Follow-up (P2): Exp 2 Jaccard [0.70, 0.85] boundary stress test; improve 40% conflict recall | -- | -- |
 | -- | Attack 6 (Untested Adaptive RRF) | **RESOLVED WITH LIVE DATA** (Table 2B) | Done. Follow-up (P2): validate alpha=0.10 on held-out queries | -- | -- |
 | **P0 (Remaining unrun item 1)** | Attack 5 ([TBD] Table 4) | **OPEN / UNRUN** | Execute 53-day 4-arm formal cloud API replay (+ Arm 1b); all 32 cells remain [TBD] | ~1 day | Cloud API budget |
 | **P1 (Method)** | Attack 4 (Train/Test Leak & Pseudonyms) | OPEN | Split Days 1--35 (dev) vs. 36--53 (held-out) + log embedding cosine shift | ~2 hrs | **0 RMB** (local) |
 | **P0 (Remaining unrun item 2)** | Attack 8 (3-person blind human evaluation) | **OPEN / UNRUN** | Use 3 independent external Chinese raters ($\kappa \ge 0.75$) | ~1 day | Rater stipend |
 | **P2 (Cost)** | Attack 7 (Local Compute Accounting) | OPEN | Add local compute TCO row (incl. local 14B inference latency) | ~1 hr | Minimal |
-| -- | Attack 2 follow-up | **DONE (v5)**: Holdout-100, negative domain-shift result | Open-domain held-out recall audit for the cascade on 100 blind-labeled real turns | Done | 0 cloud fee (local Ollama) |
+| -- | Attack 2 follow-up | **DONE (v5 diagnose, v6 fix + verify)**: Holdout-100 diagnose-fix-verify loop | Open-domain held-out recall audit for the cascade on 100 blind-labeled real turns | Done | 0 cloud fee (local Ollama) |
 | **P2 (Tuning)** | Attack 6 follow-up | OPEN | Held-out alpha validation | ~1 hr | **0 RMB** (local) |
 | **P2 (Stress)** | Attack 3 follow-up | OPEN | Jaccard $[0.70, 0.85]$ perturbations to Exp 2 | ~1 hr | **0 RMB** (local) |
 | -- | Attack 9 (longitudinal telemetry) | ADDRESSED (v4 telemetry + confounder disclosure) | Done: 8-week P50/P90 stability reported as telemetry, not causal ablation | -- | -- |
