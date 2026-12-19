@@ -214,6 +214,94 @@ def set_internal_turn(value: bool) -> None:
     _internal_turn_setter(value)
 
 
+def _shadow_gate_observe(
+    message: str,
+    *,
+    channel: str = "private",
+    speaker_id: str = "",
+    mentioned: bool = False,
+    data_dir: Path | None = None,
+    is_internal: bool = False,
+) -> dict[str, Any]:
+    if is_internal:
+        return {
+            "decision": "llm",
+            "effective": "llm",
+            "reason": "internal_wake",
+            "shadow": True,
+            "skipped": True,
+        }
+    try:
+        _tools_dir = str(_BRIDGE_DIR / "tools")
+        if _tools_dir not in sys.path:
+            sys.path.insert(0, _tools_dir)
+        import attention_gate  # noqa: PLC0415
+
+        live = os.environ.get("XIAOYU_ATTENTION_GATE_LIVE", "0").strip().lower() in ("1", "true", "yes", "on")
+        shadow = not live
+        decision = attention_gate.evaluate_attention_gate(
+            message,
+            channel=channel or "private",
+            mentioned=bool(mentioned),
+            hour=datetime.now().hour,
+            shadow=shadow,
+        )
+        decision["msg"] = str(message or "")[:80]
+        attention_gate.LifeEventLog((Path(data_dir) if data_dir else _DATA_DIR) / "life_events.db").append(
+            "shadow_gate" if shadow else "gate",
+            channel or "private",
+            speaker_id or "unknown",
+            decision,
+        )
+        return decision
+    except Exception:  # noqa: BLE001
+        log.debug("Shadow attention gate observation failed", exc_info=True)
+        return {
+            "decision": "llm",
+            "effective": "llm",
+            "reason": "observer_error",
+            "shadow": True,
+        }
+
+
+def _post_reply_biomimetic_hooks(
+    message: str,
+    reply: str,
+    *,
+    data_dir: Path | None = None,
+) -> None:
+    reply_text = str(reply or "").strip()
+    if not reply_text:
+        return
+    base = Path(data_dir) if data_dir else _DATA_DIR
+    try:
+        _tools_dir = str(_BRIDGE_DIR / "tools")
+        if _tools_dir not in sys.path:
+            sys.path.insert(0, _tools_dir)
+        import attention_gate  # noqa: PLC0415
+
+        attention_gate.record_spoken_phrases(base, reply_text)
+    except Exception:  # noqa: BLE001
+        log.debug("Record spoken phrase cooldown failed", exc_info=True)
+    try:
+        _tools_dir = str(_BRIDGE_DIR / "tools")
+        if _tools_dir not in sys.path:
+            sys.path.insert(0, _tools_dir)
+        import emotional_residue  # noqa: PLC0415
+
+        event = emotional_residue.detect_residue_from_turn(message, reply_text)
+        if event is not None:
+            kind, intensity = event
+            emotional_residue.record_event(
+                base,
+                kind,
+                intensity,
+                trigger=str(message or "")[:40],
+            )
+    except Exception:  # noqa: BLE001
+        log.debug("Record emotional residue failed", exc_info=True)
+
+
 def set_runtime(
     *,
     namespace: dict[str, Any] | None = None,
@@ -507,6 +595,18 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
 
             # 群里就按"谁说的"处理；私聊里 user_id 是主人，那就是爸爸本人。
             # IM 里所有会话共用一个 user_id，所以主人要看说话人名字，不能只看 user_id。
+            try:
+                _shadow_gate_observe(
+                    message,
+                    channel=channel or "private",
+                    speaker_id=user_id,
+                    mentioned=bool(body.get("mentioned") or body.get("mention")),
+                    data_dir=_auth_data_dir,
+                    is_internal=_is_internal,
+                )
+            except Exception:  # noqa: BLE001
+                log.debug("Shadow attention gate call failed", exc_info=True)
+
             if channel.startswith("chat"):
                 is_owner = (
                     bool(owner_id)
@@ -1670,6 +1770,14 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
                 "error": result.get("error"),
                 "elapsed": round(time.time() - started, 2),
             }
+            try:
+                _post_reply_biomimetic_hooks(
+                    message,
+                    str(payload.get("reply") or ""),
+                    data_dir=_auth_data_dir,
+                )
+            except Exception:  # noqa: BLE001
+                log.debug("Post-reply biomimetic hooks failed", exc_info=True)
             log.info(
                 "chat user=%s %.1fs src=%s err=%s | %s -> %s",
                 user_id,                payload["elapsed"],

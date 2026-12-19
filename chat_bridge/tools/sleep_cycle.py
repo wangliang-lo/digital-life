@@ -140,36 +140,52 @@ def users() -> list[str]:
     return [str(rows[0][0])] if rows else []
 
 
-def _run_biomimetic_consolidation(sleep_hours: float = 7.5) -> None:
+def _run_biomimetic_consolidation(
+    sleep_hours: float = 7.5,
+    now: datetime | None = None,
+) -> None:
     data_dir = ROOT / "data"
     try:
-        import sleep_hippocampus  # noqa: PLC0415
+        ref_now = now or datetime.now().astimezone()
+        import biomimetic_orchestrator  # noqa: PLC0415
 
-        summary = sleep_hippocampus.run_sleep_consolidation(DB, data_dir)
-        log(f"Hippocampus consolidation completed: {summary}")
-    except Exception as exc:  # noqa: BLE001
-        log(f"Hippocampus consolidation failed: {type(exc).__name__}: {exc}")
-    try:
-        import emotional_residue  # noqa: PLC0415
+        weekly = biomimetic_orchestrator.weekly_rollup
+        residue = biomimetic_orchestrator.emotional_residue
+        original_weekly = weekly.generate_weekly_rollup
+        original_reset = residue.apply_sleep_reset
 
-        result = emotional_residue.apply_sleep_reset(data_dir, sleep_hours=sleep_hours)
-        log(f"Emotional residue sleep reset completed: {result}")
-    except Exception as exc:  # noqa: BLE001
-        log(f"Emotional residue sleep reset failed: {type(exc).__name__}: {exc}")
-    try:
-        now = datetime.now().astimezone()
-        if now.weekday() != 6:
-            return
-        iso = now.date().isocalendar()
-        week_path = data_dir / "weekly_milestones" / f"{iso.year:04d}-W{iso.week:02d}.json"
-        if week_path.exists():
-            return
-        import weekly_rollup  # noqa: PLC0415
+        def _generate_weekly_once(base: Path, **kwargs):
+            today = kwargs.get("today") or ref_now.date()
+            iso = today.isocalendar()
+            week_id = f"{iso.year:04d}-W{iso.week:02d}"
+            week_path = Path(base) / "weekly_milestones" / f"{week_id}.json"
+            if week_path.exists():
+                try:
+                    return json.loads(week_path.read_text(encoding="utf-8"))
+                except Exception:  # noqa: BLE001
+                    return {"week_id": week_id, "mode": "existing", "prompt_digest": ""}
+            return original_weekly(base, **kwargs)
 
-        artifact = weekly_rollup.generate_weekly_rollup(data_dir)
-        log(f"Weekly milestone rollup completed: {artifact.get('week_id', '')}")
+        def _reset_residue_compatible(base: Path, *, sleep_hours: float, now=None):
+            return original_reset(base, sleep_hours=sleep_hours)
+
+        # D2 keeps its call signature; the weekly adapter makes the orchestrator idempotent.
+        weekly.generate_weekly_rollup = _generate_weekly_once
+        residue.apply_sleep_reset = _reset_residue_compatible
+        try:
+            summary = biomimetic_orchestrator.run_nightly_biomimetic_cycle(
+                DB,
+                data_dir,
+                sleep_hours=sleep_hours,
+                now=ref_now,
+                use_ollama=False,
+            )
+        finally:
+            weekly.generate_weekly_rollup = original_weekly
+            residue.apply_sleep_reset = original_reset
+        log(f"Biomimetic nightly cycle completed: {summary}")
     except Exception as exc:  # noqa: BLE001
-        log(f"Weekly milestone rollup failed: {type(exc).__name__}: {exc}")
+        log(f"Biomimetic nightly cycle failed: {type(exc).__name__}: {exc}")
 
 
 def run_dreams(sleep_hours: float = 7.5) -> str:
