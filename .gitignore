@@ -41,3 +41,5 @@ _traces.json
 !docs/charts/
 !docs/charts/*.png
 *.bak-*
+
+jieba.cache
