@@ -43,3 +43,5 @@ _traces.json
 *.bak-*
 
 jieba.cache
+
+!benchmarks/holdout_dirty/holdout_200_public_sanitized.jsonl
