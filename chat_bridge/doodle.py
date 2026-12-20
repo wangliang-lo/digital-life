@@ -52,6 +52,8 @@ SHAPES = {
     "圆": "circle", "圆形": "circle", "圈": "ring", "圈圈": "ring",
     "方块": "square", "方": "square", "方形": "square",
     "三角": "triangle", "三角形": "triangle",
+    "下雪": "snow", "落雪": "snow", "积雪": "snow", "雪花": "snow", "雪": "snow",
+    "烟囱": "chimney", "炊烟": "smoke", "烟雾": "smoke", "青烟": "smoke", "白烟": "smoke", "烟": "smoke",
     "星": "star", "星星": "star", "心": "heart", "心形": "heart",
     "线": "line", "直线": "line", "波浪": "wave", "波浪线": "wave",
     "云": "cloud", "点": "dots", "点点": "dots", "涂": "wash",
@@ -104,7 +106,7 @@ PLACES = {
     "左上": (0.24, 0.24), "中上": (0.5, 0.22), "右上": (0.76, 0.24),
     "左": (0.24, 0.5), "中": (0.5, 0.5), "中间": (0.5, 0.5), "右": (0.76, 0.5),
     "左下": (0.24, 0.76), "中下": (0.5, 0.78), "右下": (0.76, 0.76),
-    "上": (0.5, 0.26), "下": (0.5, 0.74),
+    "上": (0.5, 0.26), "下": (0.5, 0.74), "地上": (0.5, 0.78),
 }
 
 
@@ -370,6 +372,67 @@ def _draw_rain(draw, cx, cy, radius, color):
         _hand_line(draw, [(x, cy - radius * 0.5), (x - radius * 0.2, cy + radius * 0.5)], color, width=3)
 
 
+def _draw_snow(draw, cx, cy, radius, color):
+    """雪/雪花：飘落的雪点与小雪花晶，落在下面时顺带铺一层浅雪坡。"""
+    is_white = color == DEFAULT_COLOR or color == COLORS["白"]
+    flake_fill = (252, 253, 255) if is_white else tuple(min(255, v + 55) for v in color)
+    flake_edge = (164, 192, 218) if is_white else color
+    spread_x = radius * 1.45
+    spread_y = radius * 0.95
+    if cy >= CANVAS * 0.65:
+        drift_top = max(CANVAS * 0.76, cy - radius * 0.12)
+        draw.pieslice(
+            [cx - radius * 1.9, drift_top, cx + radius * 1.9, CANVAS + radius * 0.6],
+            start=180, end=360, fill=flake_fill, outline=flake_edge, width=2,
+        )
+    for _ in range(14):
+        fx = cx + random.uniform(-spread_x, spread_x)
+        fy = cy + random.uniform(-spread_y, spread_y * 0.85)
+        fr = random.uniform(3.5, 7.5)
+        draw.ellipse([fx - fr, fy - fr, fx + fr, fy + fr], fill=flake_fill, outline=flake_edge, width=1)
+    for idx in range(4):
+        sx = cx + (idx - 1.5) * radius * 0.62 + random.uniform(-8, 8)
+        sy = cy - radius * 0.25 + (idx % 2) * radius * 0.36 + random.uniform(-6, 6)
+        arm = max(6.0, radius * 0.14)
+        for deg in (0, 60, 120):
+            rad = math.radians(deg)
+            dx, dy = math.cos(rad) * arm, math.sin(rad) * arm
+            draw.line([(sx - dx, sy - dy), (sx + dx, sy + dy)], fill=flake_edge, width=2)
+
+
+def _draw_smoke(draw, cx, cy, radius, color):
+    """烟/炊烟：往上飘的几团软烟和两缕卷线。"""
+    base_c = (146, 150, 158) if color == DEFAULT_COLOR else color
+    fill_c = tuple(min(255, int(v * 0.55 + 255 * 0.45)) for v in base_c)
+    puffs = (
+        (-0.08, 0.32, 0.24),
+        (0.08, 0.04, 0.30),
+        (-0.06, -0.28, 0.34),
+        (0.14, -0.58, 0.26),
+    )
+    for dx, dy, rf in puffs:
+        px, py, pr = cx + radius * dx, cy + radius * dy, max(6.0, radius * rf)
+        draw.ellipse([px - pr, py - pr * 0.82, px + pr, py + pr * 0.82], fill=fill_c, outline=base_c, width=2)
+    _hand_line(
+        draw,
+        [(cx - radius * 0.08, cy + radius * 0.55), (cx + radius * 0.12, cy + radius * 0.1),
+         (cx - radius * 0.10, cy - radius * 0.35), (cx + radius * 0.16, cy - radius * 0.78)],
+        base_c, width=2, passes=2,
+    )
+
+
+def _draw_chimney(draw, cx, cy, radius, color):
+    """烟囱：小砖烟囱顶着往上冒的烟。"""
+    brick_c = (168, 96, 78) if color == DEFAULT_COLOR else color
+    brick_fill = tuple(min(255, v + 38) for v in brick_c)
+    w, h = radius * 0.34, radius * 0.44
+    top_y = cy + radius * 0.12
+    draw.rectangle([cx - w, top_y, cx + w, top_y + h], fill=brick_fill, outline=brick_c, width=3)
+    draw.rectangle([cx - w * 1.18, top_y - radius * 0.10, cx + w * 1.18, top_y + radius * 0.06],
+                   fill=brick_fill, outline=brick_c, width=3)
+    _draw_smoke(draw, cx + radius * 0.06, top_y - radius * 0.52, radius * 0.72, DEFAULT_COLOR)
+
+
 def _draw_lightning(draw, cx, cy, radius, color):
     """闪电：一个折线。"""
     _hand_line(draw, [(cx - radius * 0.2, cy - radius), (cx + radius * 0.25, cy - radius * 0.1),
@@ -615,6 +678,9 @@ COMPOSITES = {
     "fish": _draw_fish,
     "bird": _draw_bird,
     "rain": _draw_rain,
+    "snow": _draw_snow,
+    "smoke": _draw_smoke,
+    "chimney": _draw_chimney,
     "lightning": _draw_lightning,
     "moon": _draw_moon,
     "rainbow": _draw_rainbow,
@@ -709,7 +775,7 @@ SHAPE_LABELS = {
     "oval": "椭圆", "rect": "矩形", "arc": "弧线",
     "sun": "太阳", "house": "房子", "stickman": "小人", "tree": "树", "flower": "花",
     "cat": "猫", "smile": "笑脸", "mountain": "山", "sky": "天空", "grass": "草地",
-    "dog": "狗", "fish": "鱼", "bird": "鸟", "rain": "雨", "lightning": "闪电",
+    "dog": "狗", "fish": "鱼", "bird": "鸟", "rain": "雨", "snow": "雪", "smoke": "烟", "chimney": "烟囱", "lightning": "闪电",
     "moon": "月亮", "rainbow": "彩虹", "mushroom": "蘑菇", "balloon": "气球",
     "tomato": "番茄", "apple": "苹果", "basket": "篮子",
     "mint": "薄荷", "leaf": "叶子", "bush": "绿丛", "droplet": "雨珠",

@@ -2566,9 +2566,26 @@ class DigitalLifeV2:
         ranked.sort(key=lambda item: (item[0], int(item[1].get("id") or 0)), reverse=True)
         return ranked
 
-    def _say_obsession(self, body: str) -> str:
+    @staticmethod
+    def _clean_obsession_source(book: dict[str, Any]) -> tuple[str, bool]:
+        """清洗执念源文本，剥除「待办｜」和气泡分隔符「|||」，并标记是否来自待办账本。"""
+        summary = str(book.get("summary") or "").strip()
+        content = str(book.get("content") or "").strip()
+        is_todo = bool(re.match(r"^\s*待办[｜|]", summary))
+        raw = content if (is_todo and content) else (summary or content)
+        raw = re.sub(r"</?(?:user_turn|assistant_turn)>", "", raw)
+        raw = re.sub(r"^\s*待办[｜|]\s*", "", raw)
+        raw = re.sub(r"\s*\|{2,}\s*", "，", raw)
+        raw = re.sub(r"\s{2,}", " ", raw).strip("，。 \t\r\n")
+        return raw, is_todo
+
+    def _say_obsession(self, body: str, *, suppress_raw_fallback: bool = False) -> str:
         """把一条没放下的旧记忆，用她自己的口气说成一句话。"""
-        text = str(body or "").strip()
+        raw_body = str(body or "").strip()
+        if re.match(r"^\s*待办[｜|]", raw_body):
+            suppress_raw_fallback = True
+        text = re.sub(r"^\s*待办[｜|]\s*", "", raw_body)
+        text = re.sub(r"\s*\|{2,}\s*", "，", text).strip()
         if not text:
             return ""
         prompt = (
@@ -2583,11 +2600,15 @@ class DigitalLifeV2:
                 [{"role": "user", "content": prompt}],
                 temperature=0.8,
                 max_tokens=120,
-                timeout=min(30.0, self.llm_timeout),
+                timeout=min(30.0, float(getattr(self, "llm_timeout", 30.0))),
             ).strip()
         except Exception:  # noqa: BLE001
+            if suppress_raw_fallback:
+                return ""
             return short_text(text, 60)
         said = said.strip().strip('"\u201c\u201d')
+        said = re.sub(r"^\s*待办[｜|]\s*", "", said)
+        said = re.sub(r"\s*\|{2,}\s*", "，", said).strip()
         # 她选择不说：什么都不发
         if not said or "[SILENT]" in said.upper() or said in ("沉默", "不想说", "算了"):
             return ""
@@ -5473,10 +5494,10 @@ class DigitalLifeV2:
 
         obsession = self.extract_obsession(now)
         if obsession:
-            body = str(obsession["book"].get("summary") or obsession["book"].get("content") or "").strip()
+            body, is_todo = self._clean_obsession_source(obsession["book"])
             self._save_state()
             # 2026-11-10：不拼模板——让她用自己的话说；她不想说就跳过
-            said = self._say_obsession(str(body))
+            said = self._say_obsession(body, suppress_raw_fallback=is_todo)
             if not said:
                 return None
             return f"[OBSESSION] {said}"

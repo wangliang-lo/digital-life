@@ -1083,6 +1083,7 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
                 except Exception:  # noqa: BLE001
                     log.debug("激素事件写入失败", exc_info=True)
                 attach_drawing_data(result)
+                result["_history_ref"] = getattr(life, "history", None)
                 return result
 
             try:
@@ -1208,6 +1209,7 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
                             result["drawing"]["send_error"] = str(_sent.get("error") or "")[:80]
                     except Exception as exc:  # noqa: BLE001
                         result["drawing"]["send_error"] = f"{type(exc).__name__}: {exc}"[:80]
+            _hist_ref = result.pop("_history_ref", None)
             raw_reply, doodle_result = maybe_doodle(raw_reply)
             if doodle_result is not None:
                 result["doodle"] = doodle_result
@@ -1217,6 +1219,20 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
                         "name": str(doodle_result["name"]),
                         "caption": str(doodle_result.get("caption") or "刚画的"),
                     }
+                # 2026-12-21：若涂鸦有未认出的词或失败，同步写进她自己的近期对话历史，
+                # 避免下一轮她以为已经画上去了。
+                try:
+                    _d_err = str(doodle_result.get("error") or "").strip()
+                    _d_skip = [str(x).strip() for x in (doodle_result.get("skipped") or []) if str(x).strip()]
+                    if (_d_err or _d_skip) and isinstance(_hist_ref, list) and _hist_ref and _hist_ref[-1].get("role") == "assistant":
+                        _note = (
+                            f"\n（系统回执：涂鸦没画成：{_d_err}）"
+                            if _d_err
+                            else f"\n（系统回执：实际只画了「{doodle_result.get('caption') or ''}」，没认出「{'、'.join(_d_skip[:4])}」，这几笔实际没画上去）"
+                        )
+                        _hist_ref[-1]["content"] = str(_hist_ref[-1].get("content") or "") + _note
+                except Exception:  # noqa: BLE001
+                    pass
             # 2026-11-14：她画完了想发给对方（爸爸："让她把这张发过去"）。
             # 她写 [SEND_DRAWING] 就附上她最近画好的那张图，网页上会直接显示。
             # 另外支持"这一条指定要发某张"（爸爸让她发时写进 data/pending_art.txt）。
@@ -1467,10 +1483,12 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
                                 _where = f"没发出去（{type(exc).__name__}）"
                         _skipped = [str(x).strip() for x in (_doodle.get("skipped") or []) if str(x).strip()]
                         _line = f"（涂鸦画好了：{_cap}"
-                        if _skipped:
-                            _line += f"；没认出「{'、'.join(_skipped[:4])}」没画上去"
                         _line += f"，{_where}）" if _where else "）"
                         bubbles = list(bubbles) + [_line]
+                        if _skipped:
+                            bubbles = list(bubbles) + [
+                                f"（⚠️ 涂鸦漏画：没认出「{'、'.join(_skipped[:4])}」，这几笔实际没画上去）"
+                            ]
             except Exception:  # noqa: BLE001
                 log.debug("涂鸦结果拼接失败", exc_info=True)
             # 画布操作回执：让 [PAINT] / [LOOK_CANVAS] / 自动收工的反馈直接进当前气泡
@@ -1513,6 +1531,10 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
             # IM 里偶尔只留第一句，剩下的咽回去。
             # 2026-11-03 爸爸："她发的每条信息都好长啊，可以有短有长。"
             # IM 里大多数时候只留第一句（短），偶尔全发（长），别每次都两三段。
+            _doodle_alerts = [
+                b for b in bubbles
+                if "涂鸦没画成：" in b or "⚠️ 涂鸦漏画：" in b
+            ]
             if str(channel or "").startswith("chat") and len(bubbles) > 1:
                 roll = random.random()
                 if roll < 0.6:
@@ -1530,6 +1552,9 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
                     bubbles = bubbles[:2]
             if not (_is_internal and str(sender or "") == "solver-channel") and len(bubbles) > 1 and sum(len(b) for b in bubbles) > 150:
                 bubbles = bubbles[:1]
+            for _alert in _doodle_alerts:
+                if _alert not in bubbles:
+                    bubbles = list(bubbles) + [_alert]
             # 她想主动给IM 里的某人发一条（[IM_SEND: 名字 | 内容]）：
             # 真发，发完如实告诉她结果；失败就直说没发出去。
             chat_sends = [
@@ -2434,6 +2459,17 @@ def build_handler(executor: LifeExecutor, enricher: MediaEnricher,
                                  "elapsed": round(time.time() - started, 2)})
                 return
             if tag and tag.group(1) == "OBSESSION" and clean:
+                # 2026-12-21：拦截内部账本格式（如「待办｜...」「|||」「<user_turn>」），防止外泄到信道
+                if (
+                    re.match(r"^\s*(?:待办[｜|]|\[?(?:MEMORY_CONTROL|SELF_CONTROL)\b|<user_turn>|<assistant_turn>)", clean)
+                    or "|||" in clean
+                ):
+                    log.warning("proactive: 拦截内部账本格式，不写进信道: %s", clean[:80])
+                    self._send(200, {"ok": True, "user_id": user_id, "reply": None,
+                                     "replies": [], "sent": False, "delay_ms": 0,
+                                     "routed": "blocked_internal",
+                                     "elapsed": round(time.time() - started, 2)})
+                    return
                 # 执念是"她想跟你说话"，仍然进信道
                 try:
                     record = {

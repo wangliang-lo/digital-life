@@ -19,7 +19,7 @@ if str(BRIDGE) not in sys.path:
 import doodle  # noqa: E402
 
 OLD_KEYWORDS = ["圆", "圈", "方块", "三角", "星", "心", "线", "波浪", "云", "点", "涂"]
-NEW_WHOLE_THINGS = ["太阳", "月亮", "树", "花", "房子", "小人", "猫", "狗", "鱼", "鸟", "雨", "闪电", "彩虹", "蘑菇", "气球", "笑脸", "山", "草地", "天空", "薄荷", "叶子", "绿丛", "雨珠", "阳光", "藤椅", "圆钟", "橘子", "窗户", "小桌", "碗"]
+NEW_WHOLE_THINGS = ["太阳", "月亮", "树", "花", "房子", "小人", "猫", "狗", "鱼", "鸟", "雨", "雪", "雪花", "烟", "烟囱", "炊烟", "闪电", "彩虹", "蘑菇", "气球", "笑脸", "山", "草地", "天空", "薄荷", "叶子", "绿丛", "雨珠", "阳光", "藤椅", "圆钟", "橘子", "窗户", "小桌", "碗"]
 NEW_PRIMITIVES = ["椭圆", "矩形", "弧线", "海", "沙滩"]
 
 
@@ -74,3 +74,18 @@ def test_render_writes_only_inside_out_dir(tmp_path: Path) -> None:
     render("绿草 下", tmp_path)
     after = set((BRIDGE / "data" / "drawn").glob("*.png"))
     assert before == after, "render(out_dir=...) 仍然往 data/drawn 里写了文件"
+
+
+def test_snow_smoke_chimney_and_ground_place(tmp_path: Path) -> None:
+    strokes, skipped = doodle.parse_with_skipped(
+        "雪 下；雪 下 大；雪 地上；烟 右下 小；烟囱冒烟；灰烟 烟囱 上 小"
+    )
+    assert skipped == [], f"不应再跳过雪/烟相关词：{skipped}"
+    shapes = [s["shape"] for s in strokes]
+    assert shapes == ["snow", "snow", "snow", "smoke", "chimney", "smoke"]
+    assert strokes[2]["place"] == "地上"
+    assert doodle.PLACES["地上"][1] > 0.7
+    result = render("天空 上；雪 下 大；房子 右下 小；烟囱冒烟", tmp_path)
+    assert result and result["skipped"] == []
+    assert Path(result["path"]).exists()
+    assert "雪" in result["caption"] and "烟囱" in result["caption"]
