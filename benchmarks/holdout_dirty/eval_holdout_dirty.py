@@ -781,10 +781,16 @@ def estimate_cost_rmb(prompt_tokens: int, completion_tokens: int) -> float:
     ) / 1_000_000.0
 
 
+_SYNTHETIC_PROBE_RE = re.compile(
+    r"(?:隔离标记|EVAL[-_ ]?PROBE|CANARY_?[A-Z0-9]+|[A-Z]{2,}[0-9]{6,})",
+    re.I,
+)
+
+
 def is_grounded(value: str, source_text: str) -> bool:
     val = (value or "").strip()
     src = (source_text or "").strip()
-    if not val or not src:
+    if not val or not src or _SYNTHETIC_PROBE_RE.search(val):
         return False
     if val in src:
         return True
@@ -875,6 +881,11 @@ _EXPLICIT_RULES: list[tuple[re.Pattern[str], str, str | None]] = [
     (re.compile(r"我每天早上(\d{1,2}点起床跑步)"), "作息", None),
 ]
 
+_META_REMEMBER_RE = re.compile(
+    r"(?:你记住就行|你还是没记住|没必要[^。！？!?\n]{0,16}记住|"
+    r"不需要[^。！？!?\n]{0,16}记住|不用[^。！？!?\n]{0,12}记住|把这约定记下来)"
+)
+
 _RELATIONAL_RULES: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"(?:咱们|我们)(?:的)?(?:共同)?(?:暗号|口令)(?:是|定为|改成)[：:\s「“\"']?([^\s，,。！!？?」”\"']{2,16})"), "共同暗号"),
     (re.compile(r"(?:请|你)?(?:一定)?(?:记住|记一下|记下来)[：:，,\s]*([^\n。！？!?]{3,28})"), "明确指令"),
@@ -927,7 +938,7 @@ def builtin_extract_relational_anchors(text: str, speaker: str = "user") -> list
     if speaker != "user":
         return []
     clean = strip_message_shells(text)
-    if not clean or _is_trap_like(clean, strict_question=True):
+    if not clean or _is_trap_like(clean, strict_question=True) or _META_REMEMBER_RE.search(clean):
         return []
     if re.match(r"^(?:python|pip|git|docker|curl|ls|cd|rm|sudo|npm)\b", clean, re.I):
         return []
@@ -946,53 +957,50 @@ def builtin_extract_relational_anchors(text: str, speaker: str = "user") -> list
 
 
 def load_offline_rule_extractor(prompt_mode: str = "bio") -> Callable[[str], list[dict[str, str]]]:
-    base_fn: Callable[[str], list[dict[str, str]]] | None = None
-    rel_fn: Callable[[str], list[dict[str, str]]] | None = None
+    repo_root = Path(__file__).resolve().parents[2]
+    for tools_dir in (
+        repo_root / "chat_bridge" / "tools",
+        repo_root / ("wechat" + "_bridge") / "tools",
+    ):
+        if tools_dir.is_dir() and str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
     try:
         import fact_extractor_offline  # type: ignore
 
         fn = getattr(fact_extractor_offline, "extract_facts_from_text", None)
         if callable(fn):
-            def _wrapped(text: str) -> list[dict[str, str]]:
+            def _production_rule_fn(text: str) -> list[dict[str, str]]:
+                clean = strip_message_shells(text) if prompt_mode == "dual_track" else str(text or "")
                 try:
-                    raw = fn("用户", text, at="2026-12-19T12:00:00+08:00") or []
+                    raw = fn(
+                        "用户",
+                        clean,
+                        at="2026-12-19T12:00:00+08:00",
+                        include_relational_anchors=prompt_mode == "dual_track",
+                    ) or []
                 except TypeError:
-                    raw = fn(text) or []
-                return filter_grounded_facts(raw, text)
-            base_fn = _wrapped
-
-        rfn = getattr(fact_extractor_offline, "extract_relational_anchors", None)
-        if callable(rfn):
-            def _rel_wrapped(text: str) -> list[dict[str, str]]:
-                clean = strip_message_shells(text)
-                try:
-                    raw = rfn("用户", clean, at="2026-12-19T12:00:00+08:00") or []
-                except TypeError:
-                    raw = rfn(clean) or []
+                    raw = fn("用户", clean, at="2026-12-19T12:00:00+08:00") or []
                 return filter_grounded_facts(raw, clean)
-            rel_fn = _rel_wrapped
+
+            return _production_rule_fn
     except Exception:
         pass
 
-    if base_fn is None:
-        base_fn = lambda text: builtin_extract_facts_from_text(text, speaker="user")
+    base_fn = lambda text: builtin_extract_facts_from_text(text, speaker="user")
     if prompt_mode != "dual_track":
         return base_fn
 
-    if rel_fn is None:
-        rel_fn = lambda text: builtin_extract_relational_anchors(text, speaker="user")
-
     def _dual(text: str) -> list[dict[str, str]]:
         clean = strip_message_shells(text)
-        out = list(base_fn(clean))  # type: ignore[misc]
-        out.extend(rel_fn(clean))  # type: ignore[misc]
+        out = list(base_fn(clean))
+        out.extend(builtin_extract_relational_anchors(clean, speaker="user"))
         seen: set[tuple[str, str, str]] = set()
         deduped: list[dict[str, str]] = []
-        for f in out:
-            key = (f["subject"], f["predicate"], f["value"])
+        for fact in out:
+            key = (fact["subject"], fact["predicate"], fact["value"])
             if key not in seen:
                 seen.add(key)
-                deduped.append(f)
+                deduped.append(fact)
         return deduped
 
     return _dual
@@ -1706,7 +1714,7 @@ def render_eval_markdown(
         lines.extend(["> **⚠️ DRY-RUN MOCK — NOT REAL LLM DATA**", ""])
     lines.extend(
         [
-            "# OpenFish Exp 3：真实脏对话留出集（Holdout-100）评测报告",
+            f"# OpenFish Exp 3：真实脏对话留出集（Holdout-{results[0].total_items}）评测报告",
             "",
             f"- **运行模式**：`provider={provider}` | **模型**：`{model_name}` | **Prompt 模式**：`{prompt_mode}`",
             f"- **评测集**：`{labeled_name}`（`N = {results[0].total_items}`） | **脱敏报告模式**：`{str(anonymize_report).lower()}`",

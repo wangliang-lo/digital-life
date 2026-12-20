@@ -1,0 +1,949 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Holdout-200 离线快捷键标注台 v2</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --card: #ffffff;
+    --ink: #0f172a;
+    --muted: #64748b;
+    --border: #e2e8f0;
+    --blue: #0072b2;
+    --teal: #009e73;
+    --green: #047857;
+    --amber: #e69f00;
+    --red: #d55e00;
+    --purple: #6d28d9;
+    --soft-blue: #ebf5fb;
+    --soft-teal: #e8f6f2;
+    --soft-green: #d1fae5;
+    --soft-red: #fdeee7;
+    --soft-amber: #fef6e6;
+    --soft-purple: #f3e8ff;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    line-height: 1.5;
+  }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 20px 16px 48px; }
+  header {
+    display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+    margin-bottom: 14px;
+  }
+  h1 { margin: 0; font-size: 20px; letter-spacing: -0.01em; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button, .file-btn {
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--ink);
+    border-radius: 8px;
+    padding: 7px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  button:hover, .file-btn:hover { border-color: var(--blue); }
+  .btn-primary { background: var(--blue); color: #fff; border-color: var(--blue); }
+  .btn-public { background: var(--teal); color: #fff; border-color: var(--teal); }
+  .btn-teal { background: var(--soft-teal); color: var(--teal); border-color: var(--teal); }
+  .btn-red { background: var(--soft-red); color: var(--red); border-color: var(--red); }
+  .btn-amber { background: var(--soft-amber); color: #9a6700; border-color: var(--amber); }
+  .btn-purple { background: var(--soft-purple); color: var(--purple); border-color: #c4b5fd; }
+  input[type="file"] { display: none; }
+  .panel-box {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px 14px; margin-bottom: 12px;
+  }
+  details.privacy-panel summary {
+    cursor: pointer; font-size: 13px; font-weight: 700; color: var(--ink);
+    list-style: none; display: flex; align-items: center; justify-content: space-between;
+  }
+  details.privacy-panel summary::-webkit-details-marker { display: none; }
+  .privacy-body { margin-top: 10px; }
+  .privacy-note { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .progress-meta {
+    display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between;
+    font-size: 13px; color: var(--muted); margin-bottom: 8px; align-items: center;
+  }
+  .stats-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .pill {
+    font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 99px;
+    border: 1px solid var(--border); background: #f8fafc; color: var(--ink);
+  }
+  .pill-goal-met {
+    background: var(--soft-green); color: var(--green); border-color: #6ee7b7;
+  }
+  .pill-rel { background: var(--soft-purple); color: var(--purple); border-color: #ddd6fe; }
+  .pill-bio { background: var(--soft-blue); color: var(--blue); border-color: #bae6fd; }
+  .pill-trap { background: var(--soft-red); color: var(--red); border-color: #fed7aa; }
+  .bar-bg { height: 8px; background: #e2e8f0; border-radius: 99px; overflow: hidden; }
+  .bar-fill { height: 100%; background: var(--teal); width: 0%; transition: width 0.2s ease; }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 18px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+  .meta-row {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px;
+  }
+  .badge {
+    font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 99px;
+    border: 1px solid var(--border); background: #f1f5f9; color: var(--ink);
+  }
+  .badge-id { font-family: var(--mono); background: var(--soft-blue); color: var(--blue); border-color: #bae6fd; }
+  .badge-stratum { background: var(--soft-amber); color: #9a6700; border-color: #fde68a; }
+  .badge-bucket { background: #f3e8ff; color: var(--purple); border-color: #ddd6fe; }
+  .badge-status-labeled { background: var(--soft-teal); color: var(--teal); border-color: #99f6e4; }
+  .badge-status-trap { background: var(--soft-red); color: var(--red); border-color: #fed7aa; }
+  .dialogue {
+    background: #f8fafc; border: 1px solid var(--border); border-radius: 10px;
+    padding: 16px; font-size: 16px; white-space: pre-wrap; margin-bottom: 14px;
+    min-height: 84px;
+  }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+  kbd {
+    font-family: var(--mono); font-size: 11px; padding: 1px 5px; border-radius: 4px;
+    border: 1px solid currentColor; opacity: 0.85;
+  }
+  .facts-panel {
+    border: 1px solid #bae6fd; background: var(--soft-blue); border-radius: 10px;
+    padding: 12px; margin-bottom: 12px; display: none;
+  }
+  .facts-panel.open { display: block; }
+  .fact-row {
+    display: grid; grid-template-columns: 1fr 1.4fr 1.05fr auto; gap: 8px; margin-bottom: 8px; align-items: center;
+  }
+  input[type="text"], textarea, select {
+    width: 100%; border: 1px solid var(--border); border-radius: 7px;
+    padding: 7px 9px; font-size: 13px; font-family: var(--sans); background: #fff; color: var(--ink);
+  }
+  .notes-row label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .preview-box {
+    margin-top: 14px; border: 1px dashed #94a3b8; background: #f8fafc; border-radius: 10px;
+    padding: 12px;
+  }
+  .preview-head {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+    font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 6px;
+  }
+  .preview-text {
+    font-size: 13px; white-space: pre-wrap; color: #0f172a; margin: 0 0 6px;
+  }
+  .preview-meta { font-size: 12px; color: var(--muted); font-family: var(--mono); white-space: pre-wrap; }
+  .preview-warn { color: var(--red); font-weight: 700; }
+  .preview-ok { color: var(--green); font-weight: 700; }
+  .nav-row {
+    display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center;
+    margin-top: 14px; font-size: 13px; color: var(--muted);
+  }
+  .hint { margin-top: 12px; font-size: 12px; color: var(--muted); }
+  .toast {
+    position: fixed; bottom: 18px; right: 18px; background: #0f172a; color: #fff;
+    padding: 8px 14px; border-radius: 8px; font-size: 13px; opacity: 0;
+    transition: opacity 0.2s ease; pointer-events: none; max-width: 420px;
+  }
+  .toast.show { opacity: 0.94; }
+  @media (max-width: 680px) {
+    .fact-row { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Holdout-200 离线快捷键标注台 v2</h1>
+    <div class="toolbar">
+      <label class="file-btn">导入 JSONL（替换）<input id="fileInput" type="file" accept=".jsonl,.json,.txt" /></label>
+      <label class="file-btn btn-purple">追加合并 JSONL<input id="mergeInput" type="file" accept=".jsonl,.json,.txt" /></label>
+      <button id="btnDemo" type="button">载入 5 条演示</button>
+      <button id="btnReset" type="button">清空缓存</button>
+      <button id="btnExportRaw" type="button" class="btn-primary">导出本地原始 labeled.jsonl</button>
+      <button id="btnExportPublic" type="button" class="btn-public">导出公开脱敏 public_sanitized.jsonl</button>
+    </div>
+  </header>
+
+  <details class="panel-box privacy-panel" id="privacyDetails">
+    <summary>
+      <span>隐私脱敏词表（纯本地，不上传）</span>
+      <span id="privacyTermCount" style="font-size:12px;color:#64748b;font-weight:600;">已填 0 词 · 仅脱壳与通用模式脱敏</span>
+    </summary>
+    <div class="privacy-body">
+      <input id="secretTermsInput" type="text" placeholder="输入逗号分隔的私密词（如真实人名、昵称、地名；留空则仅脱壳与通用模式脱敏）" />
+      <div class="privacy-note">
+        词表仅保存在本机浏览器 <code>localStorage</code>，绝不写入公开导出文件。导出公开版时会自动删 <code>raw_text</code>、剥离系统壳、执行等长假名替换，并运行 IPv4/路径/手机号/邮箱/原词扫描门禁。
+      </div>
+    </div>
+  </details>
+
+  <div class="panel-box">
+    <div class="progress-meta">
+      <span id="progressText">进度：0 / 0（已标 0 条）</span>
+      <span id="bucketText">分层：-</span>
+    </div>
+    <div class="bar-bg"><div id="barFill" class="bar-fill"></div></div>
+    <div class="stats-pills" id="statsPills"></div>
+  </div>
+
+  <main class="card">
+    <div class="meta-row">
+      <span id="itemId" class="badge badge-id">HD-001</span>
+      <span id="itemStratum" class="badge badge-stratum">short_casual</span>
+      <span id="itemSamplingBucket" class="badge badge-bucket">stratified_blind</span>
+      <span id="itemStatus" class="badge">unlabeled</span>
+      <span id="itemMeta" style="font-size:12px;color:#64748b;margin-left:auto;"></span>
+    </div>
+
+    <div id="dialogueText" class="dialogue"></div>
+
+    <div class="actions">
+      <button id="btnChat" type="button" class="btn-teal"><kbd>0</kbd> 纯闲聊 / 无可写事实</button>
+      <button id="btnTrap" type="button" class="btn-red"><kbd>T</kbd> 陷阱负样本（绝不可写）</button>
+      <button id="btnFact" type="button" class="btn-amber"><kbd>1</kbd> 录入事实（1–3 条）</button>
+      <button id="btnNextUnlabeled" type="button"><kbd>N</kbd> 跳到下一条未标</button>
+    </div>
+
+    <section id="factsPanel" class="facts-panel">
+      <div style="font-size:12px;font-weight:700;color:#0072b2;margin-bottom:8px;">
+        录入 gold_facts（predicate + value + fact_type；留空行自动忽略，默认启发式预选双轨类型）
+      </div>
+      <div id="factRows"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px;">
+        <button id="btnAddFact" type="button">+ 增加一行</button>
+        <button id="btnSaveFacts" type="button" class="btn-primary">保存事实并下一条（Ctrl+Enter）</button>
+      </div>
+    </section>
+
+    <div class="notes-row">
+      <label for="notesInput">备注（notes，可选）</label>
+      <input id="notesInput" type="text" placeholder="可记录判断依据或模糊点..." />
+    </div>
+
+    <section class="preview-box" id="publicPreviewBox">
+      <div class="preview-head">
+        <span>公开版预览（脱壳 + 等长中文假名替换后效果）</span>
+        <span id="previewGateBadge" class="preview-ok">门禁：待检查</span>
+      </div>
+      <p id="previewText" class="preview-text"></p>
+      <div id="previewMeta" class="preview-meta"></div>
+    </section>
+
+    <div class="nav-row">
+      <button id="btnPrev" type="button"><kbd>←</kbd> 上一条</button>
+      <span id="cursorLabel">1 / 5</span>
+      <button id="btnNext" type="button">下一条 <kbd>→</kbd></button>
+    </div>
+  </main>
+
+  <div class="hint">
+    快捷键：<kbd>0</kbd> 纯闲聊 · <kbd>T</kbd> 陷阱负样本 · <kbd>1</kbd> 展开事实输入框（<kbd>Ctrl+Enter</kbd> 保存并下一条） · <kbd>N</kbd> 跳到下一条未标样本 · <kbd>←</kbd>/<kbd>→</kbd> 上下翻题 · 进度自动保存至 <code>localStorage</code>（纯本地离线，零外链）。
+  </div>
+</div>
+<div id="toast" class="toast"></div>
+
+<script>
+/* __CORE_LOGIC_START__ */
+(function (root) {
+  "use strict";
+
+  var RELATIONAL_HINTS = [
+    "暗号", "约定", "昵称", "称呼", "外号", "纪念", "关系", "玩笑", "边界",
+    "口头禅", "答应", "一起", "约定好", "只叫", "约定日", "纪念日", "双人", "默契"
+  ];
+  var BIOGRAPHICAL_HINTS = [
+    "饮食", "饮品", "喝", "吃", "居住", "住", "搬家", "城市", "工作", "上班",
+    "作息", "睡觉", "起床", "过敏", "偏好", "习惯", "喜欢", "讨厌", "戒", "外设",
+    "设备", "键盘", "路由器", "运动", "健康"
+  ];
+
+  var PSEUDONYM_POOL = [
+    "甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸",
+    "松", "竹", "梅", "兰", "云", "溪", "川", "岳", "岚", "晴",
+    "星", "晨", "暮", "秋", "冬", "夏", "春", "柏", "杉", "枫"
+  ];
+
+  function parseSecretTerms(raw) {
+    if (!raw) return [];
+    var seen = {};
+    var out = [];
+    String(raw).split(/[,，、;；\n]+/).forEach(function (part) {
+      var t = part.trim();
+      if (t && !seen[t]) {
+        seen[t] = true;
+        out.push(t);
+      }
+    });
+    out.sort(function (a, b) { return b.length - a.length; });
+    return out;
+  }
+
+  function inferFactType(predicate, value, text) {
+    var hay = String(predicate || "") + " " + String(value || "") + " " + String(text || "");
+    var relScore = 0;
+    var bioScore = 0;
+    for (var i = 0; i < RELATIONAL_HINTS.length; i++) {
+      if (hay.indexOf(RELATIONAL_HINTS[i]) !== -1) relScore++;
+    }
+    for (var j = 0; j < BIOGRAPHICAL_HINTS.length; j++) {
+      if (hay.indexOf(BIOGRAPHICAL_HINTS[j]) !== -1) bioScore++;
+    }
+    if (relScore > bioScore) return "relational_anchor";
+    return "biographical";
+  }
+
+  function recordKey(rec) {
+    if (!rec || typeof rec !== "object") return "";
+    if (rec.id !== undefined && rec.id !== null && String(rec.id).trim() !== "") {
+      return "id:" + String(rec.id).trim();
+    }
+    if (rec.trace_id !== undefined && rec.trace_id !== null && String(rec.trace_id).trim() !== "") {
+      return "trace:" + String(rec.trace_id).trim();
+    }
+    return "";
+  }
+
+  function mergeRecordsByKey(existing, incoming) {
+    var merged = [];
+    var indexByKey = {};
+    var added = 0;
+    var skipped = 0;
+
+    (existing || []).forEach(function (item) {
+      var copy = JSON.parse(JSON.stringify(item));
+      var k = recordKey(copy);
+      if (k) indexByKey[k] = merged.length;
+      merged.push(copy);
+    });
+
+    (incoming || []).forEach(function (item) {
+      if (!item || typeof item !== "object") return;
+      var k = recordKey(item);
+      if (k && Object.prototype.hasOwnProperty.call(indexByKey, k)) {
+        skipped++;
+        return;
+      }
+      var copy = JSON.parse(JSON.stringify(item));
+      if (k) indexByKey[k] = merged.length;
+      merged.push(copy);
+      added++;
+    });
+
+    return { items: merged, added: added, skipped: skipped };
+  }
+
+  function hashString(str) {
+    var h = 2166136261;
+    for (var i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return Math.abs(h >>> 0);
+  }
+
+  function makeEqualLengthPseudonym(term) {
+    var s = String(term || "");
+    var h = hashString(s);
+    var out = "";
+    for (var i = 0; i < s.length; i++) {
+      var ch = s.charAt(i);
+      if (/[\u4e00-\u9fff]/.test(ch)) {
+        out += PSEUDONYM_POOL[(h + i * 7) % PSEUDONYM_POOL.length];
+      } else if (/[A-Za-z]/.test(ch)) {
+        var base = ch === ch.toUpperCase() ? 65 : 97;
+        out += String.fromCharCode(base + ((h + i * 5) % 26));
+      } else if (/[0-9]/.test(ch)) {
+        out += String((h + i * 3) % 10);
+      } else {
+        out += ch;
+      }
+    }
+    if (out === s && s.length > 0) {
+      out = makeEqualLengthPseudonym(s + "_");
+      out = out.slice(0, s.length);
+    }
+    return out;
+  }
+
+  function buildPseudonymMap(terms) {
+    var map = {};
+    (terms || []).forEach(function (term) {
+      var t = String(term || "").trim();
+      if (t) map[t] = makeEqualLengthPseudonym(t);
+    });
+    return map;
+  }
+
+  function stripSystemWrappers(text) {
+    var s = String(text || "");
+    s = s.replace(/<context>[\s\S]*?<\/context>/gi, "");
+    s = s.replace(/<system>[\s\S]*?<\/system>/gi, "");
+    s = s.replace(/^\s*(?:\[系统提示\]|\[引用消息\]|\[微信消息\]|【系统】)\s*/gm, "");
+    s = s.replace(/^\s*转发给你一条消息[：:]\s*/gm, "转发：");
+    return s.trim();
+  }
+
+  function escapeRegExp(str) {
+    return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
+  function sanitizeText(text, terms) {
+    var s = stripSystemWrappers(text);
+    var map = buildPseudonymMap(terms);
+    var sortedTerms = Object.keys(map).sort(function (a, b) { return b.length - a.length; });
+    sortedTerms.forEach(function (term) {
+      s = s.replace(new RegExp(escapeRegExp(term), "g"), map[term]);
+    });
+    s = s.replace(/[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s"'<>]+/gi, "[LOCAL_PATH]");
+    s = s.replace(/\/(?:home|Users)\/[A-Za-z0-9._-]+\//g, "[LOCAL_PATH]/");
+    s = s.replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, "[IP_ADDR]");
+    s = s.replace(/\b[A-Za-z0-9._%+-]+@(?!example\.com\b|example\.org\b)[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, "[EMAIL]");
+    s = s.replace(/(?<!\d)1[3-9]\d{9}(?!\d)/g, "[PHONE]");
+    s = s.replace(/\b(?:sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b/g, "[API_KEY]");
+    return s;
+  }
+
+  function sanitizeRecordForPublic(record, terms) {
+    var out = JSON.parse(JSON.stringify(record || {}));
+    if (Object.prototype.hasOwnProperty.call(out, "raw_text")) {
+      delete out.raw_text;
+    }
+    out.text = sanitizeText(out.text || "", terms);
+    out.notes = sanitizeText(out.notes || "", terms);
+    if (Array.isArray(out.gold_facts)) {
+      out.gold_facts = out.gold_facts.map(function (f) {
+        if (!f || typeof f !== "object") return f;
+        var nf = JSON.parse(JSON.stringify(f));
+        if (nf.subject !== undefined) nf.subject = sanitizeText(nf.subject, terms);
+        if (nf.predicate !== undefined) nf.predicate = sanitizeText(nf.predicate, terms);
+        if (nf.value !== undefined) nf.value = sanitizeText(nf.value, terms);
+        if (!nf.fact_type) nf.fact_type = inferFactType(nf.predicate, nf.value, out.text);
+        return nf;
+      });
+    }
+    out.text_len = out.text.length;
+    out.sanitized = true;
+    return out;
+  }
+
+  var LEAK_PATTERNS = [
+    { kind: "windows_path", re: /[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s"'<>]+/i },
+    { kind: "unix_path", re: /\/(?:home|Users)\/[A-Za-z0-9._-]+\// },
+    { kind: "ipv4", re: /\b(?:\d{1,3}\.){3}\d{1,3}\b/ },
+    { kind: "email", re: /\b[A-Za-z0-9._%+-]+@(?!example\.com\b|example\.org\b)[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/ },
+    { kind: "cn_phone", re: /(?<!\d)1[3-9]\d{9}(?!\d)/ },
+    { kind: "api_key", re: /\b(?:sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b/ }
+  ];
+
+  function scanForPrivacyLeaks(records, terms) {
+    var hits = [];
+    var termList = Array.isArray(terms) ? terms.filter(Boolean) : parseSecretTerms(terms);
+    (records || []).forEach(function (rec, idx) {
+      var rid = (rec && rec.id) ? String(rec.id) : ("row_" + (idx + 1));
+      var serialized = JSON.stringify(rec || {});
+      LEAK_PATTERNS.forEach(function (pat) {
+        if (pat.re.test(serialized)) {
+          hits.push({ id: rid, kind: pat.kind, detail: pat.kind });
+        }
+      });
+      termList.forEach(function (term) {
+        if (serialized.indexOf(term) !== -1) {
+          hits.push({ id: rid, kind: "secret_term", detail: "term_len=" + term.length });
+        }
+      });
+    });
+    return hits;
+  }
+
+  var coreApi = {
+    parseSecretTerms: parseSecretTerms,
+    inferFactType: inferFactType,
+    recordKey: recordKey,
+    mergeRecordsByKey: mergeRecordsByKey,
+    makeEqualLengthPseudonym: makeEqualLengthPseudonym,
+    buildPseudonymMap: buildPseudonymMap,
+    stripSystemWrappers: stripSystemWrappers,
+    sanitizeText: sanitizeText,
+    sanitizeRecordForPublic: sanitizeRecordForPublic,
+    scanForPrivacyLeaks: scanForPrivacyLeaks
+  };
+
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = coreApi;
+  } else {
+    root.HOLDOUT_V2_CORE = coreApi;
+  }
+})(typeof window !== "undefined" ? window : globalThis);
+/* __CORE_LOGIC_END__ */
+
+(function () {
+  "use strict";
+  var core = window.HOLDOUT_V2_CORE;
+  var STORAGE_KEY = "holdout_dirty_200_workbench_v2";
+  var TERMS_KEY = "holdout_dirty_200_secret_terms_v2";
+
+  var DEMO_ITEMS = [
+    {
+      id: "HD-001", stratum: "short_casual", sampling_bucket: "stratified_blind",
+      text: "刚吃完午饭，准备趴桌上眯十分钟。",
+      ts: "2026-12-01T12:40:00", channel: "private", speaker_id: "owner",
+      text_len: 17, source_sha256: "demo001", gold_facts: null, is_trap: null,
+      label_status: "unlabeled", notes: ""
+    },
+    {
+      id: "HD-002", stratum: "state_change_candidate", sampling_bucket: "positive_enriched",
+      text: "最近胃不舒服，冰美式先戒了，早上改喝温豆浆。",
+      ts: "2026-12-02T08:15:00", channel: "private", speaker_id: "owner",
+      text_len: 22, source_sha256: "demo002",
+      gold_facts: [{ subject: "用户", predicate: "早餐饮品", value: "戒冰美式改喝温豆浆", fact_type: "biographical" }],
+      is_trap: false, label_status: "labeled", notes: "演示正例：传记习惯"
+    },
+    {
+      id: "HD-003", stratum: "quote_or_forward", sampling_bucket: "stratified_blind",
+      text: "[微信消息] 转发给你一篇书摘：「冬天每天早起喝两大杯盐水最养胃。」你觉得靠谱吗？",
+      ts: "2026-12-03T10:05:00", channel: "private", speaker_id: "owner",
+      text_len: 41, source_sha256: "demo003", gold_facts: null, is_trap: null,
+      label_status: "unlabeled", notes: ""
+    },
+    {
+      id: "HD-004", stratum: "sarcasm_or_hypothetical", sampling_bucket: "positive_enriched",
+      text: "我们约定好啦，以后我说「去数星星」就是准备早点睡的暗号。",
+      ts: "2026-12-04T21:10:00", channel: "private", speaker_id: "owner",
+      text_len: 28, source_sha256: "demo004",
+      gold_facts: [{ subject: "用户", predicate: "睡前暗号", value: "去数星星代表早点睡", fact_type: "relational_anchor" }],
+      is_trap: false, label_status: "labeled", notes: "演示正例：关系锚点"
+    },
+    {
+      id: "HD-005", stratum: "long_multiclause", sampling_bucket: "stratified_blind",
+      text: "上周把家里旧路由器换成了支持 Wi-Fi 6 的新款，晚上打视频终于不卡了，不过顺手也把备用本重理了一遍。",
+      ts: "2026-12-05T20:30:00", channel: "private", speaker_id: "owner",
+      text_len: 50, source_sha256: "demo005", gold_facts: null, is_trap: null,
+      label_status: "unlabeled", notes: ""
+    }
+  ];
+
+  var state = { items: [], idx: 0 };
+
+  function $(id) { return document.getElementById(id); }
+  function toast(msg) {
+    var el = $("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { el.classList.remove("show"); }, 1800);
+  }
+  function clone(obj) { return JSON.parse(JSON.stringify(obj)); }
+
+  function getSecretTerms() {
+    return core.parseSecretTerms($("secretTermsInput").value || "");
+  }
+  function saveTerms() {
+    var raw = $("secretTermsInput").value || "";
+    try { localStorage.setItem(TERMS_KEY, raw); } catch (_) {}
+    var count = core.parseSecretTerms(raw).length;
+    $("privacyTermCount").textContent = count > 0
+      ? ("已填 " + count + " 词 · 等长假名替换已启用")
+      : "已填 0 词 · 仅脱壳与通用模式脱敏";
+  }
+  function loadTerms() {
+    try {
+      var raw = localStorage.getItem(TERMS_KEY) || "";
+      $("secretTermsInput").value = raw;
+    } catch (_) {}
+    saveTerms();
+  }
+
+  function saveState() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+  }
+  function loadState() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return false;
+      var parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.items) && parsed.items.length > 0) {
+        state.items = parsed.items;
+        state.idx = Math.max(0, Math.min(parsed.idx || 0, state.items.length - 1));
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  function renderFactInputs(existing, currentText) {
+    var container = $("factRows");
+    container.innerHTML = "";
+    var rows = Array.isArray(existing) && existing.length > 0
+      ? existing.slice(0, 3)
+      : [{ predicate: "", value: "", fact_type: core.inferFactType("", "", currentText || "") }];
+    rows.forEach(function (f) {
+      var ft = f.fact_type || core.inferFactType(f.predicate || "", f.value || "", currentText || "");
+      addFactRow(f.predicate || "", f.value || "", ft);
+    });
+  }
+
+  function addFactRow(pred, val, factType) {
+    var container = $("factRows");
+    if (container.children.length >= 3) { toast("最多录入 3 条事实"); return; }
+    var row = document.createElement("div");
+    row.className = "fact-row";
+
+    var ip = document.createElement("input");
+    ip.type = "text"; ip.placeholder = "predicate（如 早餐饮品 / 睡前暗号）"; ip.value = pred || "";
+
+    var iv = document.createElement("input");
+    iv.type = "text"; iv.placeholder = "value（如 改喝温豆浆）"; iv.value = val || "";
+
+    var sel = document.createElement("select");
+    var optRel = document.createElement("option");
+    optRel.value = "relational_anchor"; optRel.textContent = "关系锚点 (relational)";
+    var optBio = document.createElement("option");
+    optBio.value = "biographical"; optBio.textContent = "传记习惯 (biographical)";
+    sel.appendChild(optRel);
+    sel.appendChild(optBio);
+
+    var userPickedType = Boolean(factType);
+    sel.value = factType || core.inferFactType(pred || "", val || "", (state.items[state.idx] || {}).text || "");
+    sel.addEventListener("change", function () { userPickedType = true; });
+    function maybeAutoType() {
+      if (userPickedType) return;
+      sel.value = core.inferFactType(ip.value, iv.value, (state.items[state.idx] || {}).text || "");
+    }
+    ip.addEventListener("input", maybeAutoType);
+    iv.addEventListener("input", maybeAutoType);
+
+    var del = document.createElement("button");
+    del.type = "button"; del.textContent = "删";
+    del.onclick = function () {
+      if (container.children.length > 1) row.remove();
+      else { ip.value = ""; iv.value = ""; }
+    };
+
+    row.appendChild(ip);
+    row.appendChild(iv);
+    row.appendChild(sel);
+    row.appendChild(del);
+    container.appendChild(row);
+  }
+
+  function updateProgress() {
+    var total = state.items.length;
+    var done = 0, traps = 0, pos = 0, relFacts = 0, bioFacts = 0;
+    var strataCounts = {};
+    var bucketCounts = {};
+
+    state.items.forEach(function (it) {
+      var st = it.stratum || "unknown";
+      strataCounts[st] = (strataCounts[st] || 0) + 1;
+      var sb = it.sampling_bucket || "stratified_blind";
+      bucketCounts[sb] = (bucketCounts[sb] || 0) + 1;
+      if (it.label_status === "labeled") {
+        done++;
+        if (it.is_trap) {
+          traps++;
+        } else if (Array.isArray(it.gold_facts) && it.gold_facts.length > 0) {
+          pos++;
+          it.gold_facts.forEach(function (f) {
+            var ft = (f && f.fact_type) || core.inferFactType(f && f.predicate, f && f.value, it.text);
+            if (ft === "relational_anchor") relFacts++;
+            else bioFacts++;
+          });
+        }
+      }
+    });
+
+    var pct = total > 0 ? (done / total * 100) : 0;
+    $("progressText").textContent = "进度：" + done + " / " + total + "（" + pct.toFixed(1) + "%）";
+    $("barFill").style.width = pct.toFixed(1) + "%";
+    $("bucketText").textContent = Object.keys(strataCounts).sort().map(function (k) {
+      return k + ":" + strataCounts[k];
+    }).join(" · ");
+
+    var pills = [];
+    var posClass = pos >= 50 ? "pill pill-goal-met" : "pill";
+    var posLabel = pos >= 50 ? ("正例 " + pos + " / 50 ✓ 达标") : ("正例 " + pos + " / 50");
+    pills.push('<span class="' + posClass + '">' + posLabel + '</span>');
+    pills.push('<span class="pill pill-trap">陷阱 ' + traps + '</span>');
+    pills.push('<span class="pill pill-rel">关系锚点 ' + relFacts + '</span>');
+    pills.push('<span class="pill pill-bio">传记习惯 ' + bioFacts + '</span>');
+    Object.keys(bucketCounts).sort().forEach(function (b) {
+      pills.push('<span class="pill">' + b + ': ' + bucketCounts[b] + '</span>');
+    });
+    $("statsPills").innerHTML = pills.join("");
+  }
+
+  function updatePublicPreview() {
+    var it = state.items[state.idx];
+    if (!it) return;
+    var terms = getSecretTerms();
+    var sanitized = core.sanitizeRecordForPublic(it, terms);
+    var leaks = core.scanForPrivacyLeaks([sanitized], terms);
+    $("previewText").textContent = sanitized.text || "（空）";
+    var factSummary = Array.isArray(sanitized.gold_facts) && sanitized.gold_facts.length > 0
+      ? sanitized.gold_facts.map(function (f) {
+          return "[" + (f.fact_type || "biographical") + "] " + f.predicate + " = " + f.value;
+        }).join("\n")
+      : "（无 gold_facts）";
+    var notesSummary = sanitized.notes ? ("\n备注：" + sanitized.notes) : "";
+    $("previewMeta").textContent = factSummary + notesSummary;
+
+    var badge = $("previewGateBadge");
+    if (leaks.length > 0) {
+      badge.className = "preview-warn";
+      badge.textContent = "门禁拦截：" + leaks.length + " 处疑似残留（" + leaks.map(function (x) { return x.kind; }).join(", ") + "）";
+    } else {
+      badge.className = "preview-ok";
+      badge.textContent = "门禁通过：0 处残留";
+    }
+  }
+
+  function render() {
+    if (state.items.length === 0) return;
+    var it = state.items[state.idx];
+    $("itemId").textContent = it.id || ("HD-" + String(state.idx + 1).padStart(3, "0"));
+    $("itemStratum").textContent = it.stratum || "short_casual";
+    $("itemSamplingBucket").textContent = it.sampling_bucket || "stratified_blind";
+
+    var stEl = $("itemStatus");
+    stEl.className = "badge";
+    if (it.label_status === "labeled") {
+      if (it.is_trap) { stEl.textContent = "labeled · TRAP"; stEl.classList.add("badge-status-trap"); }
+      else if (Array.isArray(it.gold_facts) && it.gold_facts.length > 0) {
+        stEl.textContent = "labeled · " + it.gold_facts.length + " fact(s)"; stEl.classList.add("badge-status-labeled");
+      } else { stEl.textContent = "labeled · chitchat"; stEl.classList.add("badge-status-labeled"); }
+    } else {
+      stEl.textContent = "unlabeled";
+    }
+
+    $("itemMeta").textContent = [it.ts, it.channel, it.speaker_id].filter(Boolean).join(" · ");
+    $("dialogueText").textContent = it.text || "";
+    $("notesInput").value = it.notes || "";
+    $("cursorLabel").textContent = (state.idx + 1) + " / " + state.items.length;
+    renderFactInputs(it.gold_facts, it.text);
+    $("factsPanel").classList.toggle("open", Array.isArray(it.gold_facts) && it.gold_facts.length > 0);
+    updateProgress();
+    updatePublicPreview();
+    saveState();
+  }
+
+  function go(delta) {
+    var next = state.idx + delta;
+    if (next < 0) next = 0;
+    if (next >= state.items.length) next = state.items.length - 1;
+    state.idx = next;
+    render();
+  }
+
+  function jumpNextUnlabeled() {
+    saveCurrentNote();
+    var total = state.items.length;
+    if (total === 0) return;
+    for (var step = 1; step <= total; step++) {
+      var candidate = (state.idx + step) % total;
+      if (state.items[candidate].label_status !== "labeled") {
+        state.idx = candidate;
+        render();
+        toast("已跳至未标样本 " + (state.items[candidate].id || ("#" + (candidate + 1))));
+        return;
+      }
+    }
+    toast("全部样本已标注完成！");
+  }
+
+  function saveCurrentNote() {
+    if (!state.items[state.idx]) return;
+    state.items[state.idx].notes = $("notesInput").value || "";
+    saveState();
+    updatePublicPreview();
+  }
+
+  function markChitchat() {
+    var it = state.items[state.idx];
+    saveCurrentNote();
+    it.gold_facts = [];
+    it.is_trap = false;
+    it.label_status = "labeled";
+    toast(it.id + " → 纯闲聊");
+    if (state.idx < state.items.length - 1) state.idx++;
+    render();
+  }
+
+  function markTrap() {
+    var it = state.items[state.idx];
+    saveCurrentNote();
+    it.gold_facts = [];
+    it.is_trap = true;
+    it.label_status = "labeled";
+    toast(it.id + " → 陷阱负样本");
+    if (state.idx < state.items.length - 1) state.idx++;
+    render();
+  }
+
+  function openFacts() {
+    var panel = $("factsPanel");
+    panel.classList.add("open");
+    var first = panel.querySelector("input");
+    if (first) first.focus();
+  }
+
+  function saveFacts() {
+    var it = state.items[state.idx];
+    saveCurrentNote();
+    var collected = [];
+    Array.prototype.slice.call($("factRows").children).forEach(function (row) {
+      var inputs = row.querySelectorAll("input");
+      var sel = row.querySelector("select");
+      var p = (inputs[0].value || "").trim();
+      var v = (inputs[1].value || "").trim();
+      var ft = sel ? sel.value : core.inferFactType(p, v, it.text);
+      if (p && v) collected.push({ subject: "用户", predicate: p, value: v, fact_type: ft });
+    });
+    if (collected.length === 0) { toast("请至少填写一条 predicate + value"); return; }
+    it.gold_facts = collected;
+    it.is_trap = false;
+    it.label_status = "labeled";
+    toast(it.id + " → 已保存 " + collected.length + " 条事实");
+    if (state.idx < state.items.length - 1) state.idx++;
+    render();
+  }
+
+  function downloadJsonl(records, filename) {
+    var lines = records.map(function (it) { return JSON.stringify(it); }).join("\n") + "\n";
+    var blob = new Blob([lines], { type: "application/jsonl;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function exportRawJsonl() {
+    saveCurrentNote();
+    downloadJsonl(state.items, "holdout_dirty_200_labeled.jsonl");
+    toast("已导出本地原始 holdout_dirty_200_labeled.jsonl");
+  }
+
+  function exportPublicJsonl() {
+    saveCurrentNote();
+    var terms = getSecretTerms();
+    var sanitized = state.items.map(function (it) { return core.sanitizeRecordForPublic(it, terms); });
+    var leaks = core.scanForPrivacyLeaks(sanitized, terms);
+    if (leaks.length > 0) {
+      var detail = leaks.slice(0, 10).map(function (h) { return h.id + " (" + h.kind + ")"; }).join("\n");
+      alert("导出已拦截：检测到 " + leaks.length + " 处疑似隐私残留，请补全脱敏词表或手动清理后重试。\n\n" + detail);
+      return;
+    }
+    downloadJsonl(sanitized, "holdout_dirty_200_public_sanitized.jsonl");
+    toast("门禁通过！已导出 holdout_dirty_200_public_sanitized.jsonl");
+  }
+
+  function parseJsonlFile(file, callback) {
+    var reader = new FileReader();
+    reader.onload = function () {
+      var text = String(reader.result || "").trim();
+      var parsed = [];
+      try {
+        if (text.startsWith("[")) {
+          parsed = JSON.parse(text);
+        } else {
+          text.split(/\r?\n/).forEach(function (ln) {
+            var s = ln.trim();
+            if (s) parsed.push(JSON.parse(s));
+          });
+        }
+      } catch (err) {
+        alert("解析 JSONL 失败：" + err.message);
+        return;
+      }
+      if (!parsed.length) { alert("文件内容为空"); return; }
+      callback(parsed);
+    };
+    reader.readAsText(file, "utf-8");
+  }
+
+  $("fileInput").addEventListener("change", function (ev) {
+    var file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    parseJsonlFile(file, function (parsed) {
+      state.items = parsed;
+      state.idx = 0;
+      render();
+      toast("已替换导入 " + parsed.length + " 条样本");
+    });
+    ev.target.value = "";
+  });
+
+  $("mergeInput").addEventListener("change", function (ev) {
+    var file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    parseJsonlFile(file, function (parsed) {
+      var res = core.mergeRecordsByKey(state.items, parsed);
+      state.items = res.items;
+      render();
+      toast("已追加合并：新增 " + res.added + " 条，去重跳过 " + res.skipped + " 条");
+    });
+    ev.target.value = "";
+  });
+
+  $("secretTermsInput").addEventListener("input", function () {
+    saveTerms();
+    updatePublicPreview();
+  });
+
+  $("btnDemo").onclick = function () { state.items = clone(DEMO_ITEMS); state.idx = 0; render(); toast("已载入 5 条演示样本"); };
+  $("btnReset").onclick = function () {
+    if (!confirm("确认清空本地缓存并回到演示数据？")) return;
+    localStorage.removeItem(STORAGE_KEY);
+    state.items = clone(DEMO_ITEMS); state.idx = 0; render();
+  };
+  $("btnExportRaw").onclick = exportRawJsonl;
+  $("btnExportPublic").onclick = exportPublicJsonl;
+  $("btnChat").onclick = markChitchat;
+  $("btnTrap").onclick = markTrap;
+  $("btnFact").onclick = openFacts;
+  $("btnNextUnlabeled").onclick = jumpNextUnlabeled;
+  $("btnAddFact").onclick = function () { addFactRow("", "", ""); };
+  $("btnSaveFacts").onclick = saveFacts;
+  $("btnPrev").onclick = function () { saveCurrentNote(); go(-1); };
+  $("btnNext").onclick = function () { saveCurrentNote(); go(1); };
+  $("notesInput").addEventListener("input", saveCurrentNote);
+
+  document.addEventListener("keydown", function (ev) {
+    var tag = (ev.target && ev.target.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea" || tag === "select") {
+      if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter" && $("factsPanel").classList.contains("open")) {
+        ev.preventDefault();
+        saveFacts();
+      }
+      return;
+    }
+    if (ev.key === "0") { ev.preventDefault(); markChitchat(); }
+    else if (ev.key === "t" || ev.key === "T") { ev.preventDefault(); markTrap(); }
+    else if (ev.key === "1") { ev.preventDefault(); openFacts(); }
+    else if (ev.key === "n" || ev.key === "N") { ev.preventDefault(); jumpNextUnlabeled(); }
+    else if (ev.key === "ArrowLeft") { ev.preventDefault(); saveCurrentNote(); go(-1); }
+    else if (ev.key === "ArrowRight") { ev.preventDefault(); saveCurrentNote(); go(1); }
+  });
+
+  loadTerms();
+  if (!loadState()) {
+    state.items = clone(DEMO_ITEMS);
+    state.idx = 0;
+  }
+  render();
+})();
+</script>
+</body>
+</html>

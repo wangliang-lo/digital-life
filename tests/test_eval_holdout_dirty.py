@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -14,7 +15,16 @@ _HERE = Path(__file__).resolve().parents[1] / "benchmarks" / "holdout_dirty"
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+for _TOOLS in (
+    _REPO_ROOT / "chat_bridge" / "tools",
+    _REPO_ROOT / ("wechat" + "_bridge") / "tools",
+):
+    if _TOOLS.is_dir() and str(_TOOLS) not in sys.path:
+        sys.path.insert(0, str(_TOOLS))
+
 import eval_holdout_dirty as ehd  # noqa: E402
+import fact_extractor_offline as production_extractor  # noqa: E402
 
 
 def _build_synthetic_db(db_path: Path) -> dict[str, list[str]]:
@@ -256,6 +266,102 @@ class TestEvalHoldoutDirty(unittest.TestCase):
                 self.assertIn(column, md_text)
             self.assertIn("n_pos = 5 < 30", md_text)
             self.assertIn("更大正例留出集复核", md_text)
+            self.assertIn("Holdout-25", md_text.splitlines()[2])
+            result_objects = []
+            for row in payload["results"]:
+                updated = dict(row)
+                updated["total_items"] = 200
+                result_objects.append(ehd.StrategyResult(**updated))
+            md_200 = ehd.render_eval_markdown(
+                result_objects,
+                payload["mcnemar"],
+                provider="mock",
+                model_name="dry-run-mock",
+                labeled_name="synthetic.jsonl",
+            )
+            self.assertIn("Holdout-200", md_200.splitlines()[2])
+            self.assertNotIn("Holdout-100", md_200.splitlines()[2])
+
+    def test_rule_loader_resolves_production_in_isolated_python(self) -> None:
+        code = r'''
+import runpy
+import sys
+namespace = runpy.run_path(sys.argv[1])
+rule_fn = namespace["load_offline_rule_extractor"](prompt_mode="dual_track")
+assert rule_fn.__name__ == "_production_rule_fn", rule_fn.__name__
+assert rule_fn("你还是没记住") == []
+assert rule_fn("记住：CANARY99887766") == []
+'''
+        with tempfile.TemporaryDirectory() as td:
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    "-I",
+                    "-X",
+                    "utf8",
+                    "-c",
+                    code,
+                    str(_REPO_ROOT / "benchmarks" / "holdout_dirty" / "eval_holdout_dirty.py"),
+                ],
+                cwd=td,
+                capture_output=True,
+                text=True,
+                timeout=20,
+            )
+        self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
+
+    def test_dual_track_s1_matches_production_on_meta_remember_phrases(self) -> None:
+        rule_fn = ehd.load_offline_rule_extractor(prompt_mode="dual_track")
+        for text in ("你记住就行", "你还是没记住", "没必要强迫自己记住", "把这约定记下来"):
+            with self.subTest(text=text):
+                direct = production_extractor.extract_facts_from_text(
+                    "用户", text, at="2026-12-20", include_relational_anchors=True,
+                )
+                self.assertEqual(direct, [])
+                self.assertEqual(rule_fn(text), [])
+
+    def test_probe_guard_blocks_s1_and_llm_post_write(self) -> None:
+        rule_fn = ehd.load_offline_rule_extractor(prompt_mode="dual_track")
+        probes = (
+            "你是谁？记住这个词：隔离标记XYZ1793786730",
+            "记住：隔离标记XYZ1793786730",
+            "记住：CANARY99887766",
+            "记住：EVAL-PROBE_42",
+            "记住：QX12345678",
+        )
+        items = []
+        for index, text in enumerate(probes, start=1):
+            self.assertEqual(rule_fn(text), [])
+            item = {
+                "id": f"SYN-{index}", "stratum": "quote_or_forward", "text": text,
+                "gold_facts": [], "expected_should_write": False, "is_trap": True,
+            }
+            items.append(item)
+            client = ehd.LLMClient(provider="mock", prompt_mode="dual_track")
+            client._mock_extract = lambda _item, clean: (
+                True,
+                [{"subject": "用户", "predicate": "明确指令", "value": clean}],
+            )
+            should_write, _, *_ = client.extract(item)
+            self.assertFalse(should_write)
+        with tempfile.TemporaryDirectory() as td:
+            _ = td
+            result, _ = ehd.evaluate_strategy(
+                "S1_pure_rules", "S1_pure_rules_only", "rules", items, rule_fn,
+                ehd.LLMClient(provider="mock", prompt_mode="dual_track"),
+                prompt_mode="dual_track", anonymize_report=True,
+            )
+            self.assertEqual(result.fp, 0)
+            self.assertEqual(result.trap_fp, 0)
+            self.assertEqual(result.trap_fp_rate_pct, 0.0)
+
+    def test_probe_guard_preserves_real_relational_anchors(self) -> None:
+        rule_fn = ehd.load_offline_rule_extractor(prompt_mode="dual_track")
+        codeword = rule_fn("暗号是蓝色橘子，记住")
+        directive = rule_fn("记住：微信账号被封过一次")
+        self.assertTrue(any("蓝色橘子" in fact["value"] for fact in codeword))
+        self.assertTrue(any("微信账号被封过一次" in fact["value"] for fact in directive))
+        self.assertTrue(ehd.is_grounded("蓝色橘子", "暗号是蓝色橘子"))
 
     def test_dual_track_shell_strip_and_relational_anchors(self) -> None:
         raw = '[梗百科: 外部段子解释] 咱们的共同暗号是青松煮茶 [STICKER: wave] {"type": "image", "url": "x"}'

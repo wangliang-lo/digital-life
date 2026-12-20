@@ -1,6 +1,6 @@
 # Xiaoyu — Pluggable 0-API Biomimetic Memory Engine (`v0.2.2`)
 
-`Python 3.10+` · `Zero Dependencies (Stdlib + SQLite)` · `508 Python + 13 Node Tests Passing (521 Total)` · `Quad-Gate CI` · `Technical Report & Reproducible Benchmarks` · `License: MIT`
+`Python 3.10+` · `Zero Dependencies (Stdlib + SQLite)` · `526 Python + 13 Node Tests Passing (539 Total)` · `Quad-Gate CI` · `Technical Report & Reproducible Benchmarks` · `License: MIT`
 
 > **EN:** A pluggable, zero-API-cost biomimetic memory kernel that preserves a living companion persona (biological rhythm, emotional residue, Ebbinghaus forgetting, dreams, anti-AI-smell) while addressing four production failure modes: KV-cache prefix stability (`-86.7%` modeled), bilingual grounding (`60/60 = 100%`), polarity-safe bitemporal updates (`0%` false merges), and the **real-world Recall Cliff / hallucination avalanche** on 53 days of logs—cutting write-path LLM calls by **`86.0%`** while suppressing false writes from **`28 FP (Acc 0.68)`** to **`5 FP (Acc 0.89)`** (`p = 1.94e-5`).  
 > **ZH:** 面向长期陪伴与个性化 Agent 的可插拔 **仿生记忆内核**——保留激素节律、情绪余波、四态遗忘与梦境的「活人感」，同时直面真实 53 天对话暴露的核心发现：**结构化生平事实抽取遭遇 Recall Cliff（`0.867 → 0.100`，9/10 珍贵记忆是开放式关系锚点），而放开全量 LLM 抽开放关系会引发幻觉雪崩（`28 FP, Acc 0.68`），确定性门控可将其显著压制（`p < 2e-5`）**；配套 KV-Cache 静态前缀锁、60/60 双语防污染与 0% 极性反转误并，纯标准库零依赖，附原生 Node.js / OpenFish v2 AI 交接套件。
@@ -74,6 +74,20 @@ Source artifact: [`HOLDOUT_DIRTY_DUAL_TRACK_REPORT.md`](benchmarks/holdout_dirty
 | `S2_cascade_recall` vs `S1_pure_rules` | `4 / 26` | `5.9e-5` | Significant (`S1` wins over `S2_recall`) |
 
 *Trap FP note:* All four strategies recorded `0/3` trap false positives (`0.0%`, Wilson 95% CI `[0.0%, 56.1%]`) on the `quote_or_forward` traps in this set. Because `n_pos = 10`, our next milestone is expanding the human-labeled positive set to **50–100 positive turns** before drawing any claim separating `S2_cascade_balanced` from `S1_pure_rules`.
+
+### Holdout-200 Public Reproducible Expansion (`dual_track`, `qwen2.5:14b`, `N = 200`, `n_pos = 25`, `traps = 4`)
+
+**Public 0-residual sanitized dataset now included in-repo:** [`holdout_200_public_sanitized.jsonl`](benchmarks/holdout_dirty/holdout_200_public_sanitized.jsonl) · [`SANITIZE_AUDIT_200.json`](benchmarks/holdout_dirty/SANITIZE_AUDIT_200.json) · [`HOLDOUT_DIRTY_200_REPORT.md`](benchmarks/holdout_dirty/HOLDOUT_DIRTY_200_REPORT.md) · [`holdout_dirty_200_results.json`](benchmarks/holdout_dirty/holdout_dirty_200_results.json)
+
+| Strategy | LLM Calls | TP / FP / FN / TN | Acc (95% CI) | Precision | Recall | F1 | Trap FP% |
+|---|---:|---|---|---:|---:|---:|---:|
+| `S0_all_llm` | 200 (`0.0%` cut) | `19 / 54 / 6 / 121` | **0.700** `[0.633, 0.759]` | 0.260 | 0.760 | 0.388 | `0.0%` (`0/4`) |
+| `S1_pure_rules` | 0 (`-100.0%`) | `3 / 0 / 22 / 175` | **0.890** `[0.839, 0.926]` | 1.000 | 0.120 | 0.214 | `0.0%` (`0/4`) |
+| `S2_cascade_balanced` | 38 (`-81.0%`) | `8 / 9 / 17 / 166` | **0.870** `[0.816, 0.910]` | 0.471 | 0.320 | 0.381 | `0.0%` (`0/4`) |
+| `S2_cascade_recall` | 152 (`-24.0%`) | `18 / 51 / 7 / 124` | **0.710** `[0.644, 0.768]` | 0.261 | 0.720 | 0.383 | `0.0%` (`0/4`) |
+
+- **2× scale replication (Exact McNemar):** `S2_cascade_balanced` vs `S0_all_llm` = **`45 / 11`, `p = 5.38e-6`** (-81.0% LLM calls, -83.3% FP, +17.0 pp Acc, 98.2% F1 parity `0.381` vs `0.388`); `S1_pure_rules` vs `S0_all_llm` = **`54 / 16`, `p = 5.85e-6`**; **`S2_cascade_balanced` vs `S1_pure_rules` = `5 / 9`, `p = 0.424` (still n.s. on overall Acc at `n_pos = 25`, while lifting Recall 2.67× `0.120 → 0.320` and F1 +78% `0.214 → 0.381`)**.
+- **Full-corpus reality check:** Across all `5,208` real 53-day traces, traditional biographical state-change cues (`戒了/改喝/跳槽/搬家`) matched only **2 turns** in the entire database, whereas relational anchors & social/preference cues filled 62+ turns.
 
 ---
 

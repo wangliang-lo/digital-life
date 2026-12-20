@@ -1,0 +1,22 @@
+{
+  "total_rows": 200,
+  "labeled_rows": 200,
+  "positive_rows": 25,
+  "trap_rows": 4,
+  "strata_counts": {
+    "short_casual": 20,
+    "state_change_candidate": 20,
+    "quote_or_forward": 20,
+    "sarcasm_or_hypothetical": 20,
+    "long_multiclause": 20,
+    "relational_anchor_cue": 25,
+    "bio_state_change_cue": 2,
+    "social_tie_and_pref_cue": 37,
+    "hard_negative_control": 36
+  },
+  "replacements_applied": 301,
+  "expand_short_aliases": true,
+  "expanded_alias_count": 0,
+  "privacy_hits": 0,
+  "sha256_output": "aa9378d8872284a799c3e35331147a4008cc7b05c26e2d534526b1241d3351b1"
+}

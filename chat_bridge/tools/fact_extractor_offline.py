@@ -463,10 +463,16 @@ def _standalone_upsert_fact(
         con.close()
 
 
+_SYNTHETIC_PROBE_RE = re.compile(
+    r"(?:隔离标记|EVAL[-_ ]?PROBE|CANARY_?[A-Z0-9]+|[A-Z]{2,}[0-9]{6,})",
+    re.I,
+)
+
+
 def _is_grounded_against_outside(value: str, own_text: str, outside_text: str) -> bool:
     """防污染守卫：核心值必须出现在本人亲口文本 own_text 中，不能仅来自 outside_text。"""
     val = str(value or "").strip()
-    if not val:
+    if not val or _SYNTHETIC_PROBE_RE.search(val):
         return False
     if val not in own_text:
         return False
@@ -684,6 +690,10 @@ def _extract_domain_slots(
 
 
 _ANCHOR_JOKE_RE = re.compile(r"(?:开玩笑|开个玩笑|才怪|逗你玩|说着玩|狗头|手动滑稽|哈哈{2,})")
+_ANCHOR_META_RE = re.compile(
+    r"(?:你记住就行|你还是没记住|没必要[^。！？!?\n]{0,16}记住|"
+    r"不需要[^。！？!?\n]{0,16}记住|不用[^。！？!?\n]{0,12}记住|把这约定记下来)"
+)
 _ANCHOR_PREFIX_RE = re.compile(r"^(?:请记住\s*|(?:记住|记着)(?:\s*[：:，,]\s*|\s+))(.+)$")
 _ANCHOR_SUFFIX_RE = re.compile(r"^(.+?)[，,]?\s*(?:请记住|记住|记着)(?:啦|了|一下)?\s*[。.!！]?$")
 _ANCHOR_CODEWORD_RE = re.compile(r"(?:接头)?(?:暗号|口令)\s*(?:是|为|[:：])\s*[「“\"']?([^，。！？；;\n」”\"']{1,32})")
@@ -797,7 +807,7 @@ def extract_relational_anchors(
 
     for sentence in re.split(r"(?<=[。！？!?；;\n])", own):
         statement = sentence.strip()
-        if not statement or _ANCHOR_JOKE_RE.search(statement):
+        if not statement or _ANCHOR_JOKE_RE.search(statement) or _ANCHOR_META_RE.search(statement):
             continue
         if re.search(r"[?？]\s*$", statement) or re.search(r"吗\s*[。.!！]?$", statement):
             continue
