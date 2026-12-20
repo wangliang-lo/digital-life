@@ -25,3 +25,5 @@ jobs:
         run: node --test benchmarks/openfish_v2/openfish_v2_pr_kit/test_openfish_v2_pr.mjs benchmarks/openfish_v2/openfish_v2_pr_kit/test_bench_ts_scaling.mjs benchmarks/openfish_v2/openfish_v2_pr_kit/test_e2e_mem_item_sqlite.mjs
       - name: Verify zero paper number drift (strict CI gate)
         run: python paper/verify_paper_numbers.py --strict
+      - name: Enforce anti-hype & rigor audit (strict 4th CI gate)
+        run: python scripts/audit_repo_rigor.py --strict

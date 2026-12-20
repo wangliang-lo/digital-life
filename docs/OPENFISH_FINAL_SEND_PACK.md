@@ -1,8 +1,8 @@
-# OpenFish 即发终稿打包（三件套）
+# OpenFish 即发终稿打包 V2（三件套 · 去美颜硬核版）
 
-> 所有数字均对照 `ts_scaling_results.json`、`exp12_results.json`、`rrf_ablation_results.json`、`exp2b_paraphrase_results.json`、`cascade_pareto_results.json` 与 `OPENFISH_V2_PROPOSAL_DRAFT.md` 核对。
+> 所有数字均严格对照 `ts_scaling_results.json`、`exp12_results.json`、`rrf_ablation_results.json`、`exp2b_paraphrase_results.json`、`cascade_pareto_results.json` 与 `HOLDOUT_DIRTY_DUAL_TRACK_REPORT.md` 核对。
 > 发送纪律：任何内容发出或 PR 提交前，都需要你本人确认。蓝图与提案均建议先发数据讨论，得到作者回应后再分拆提交小 PR。
-> 下文给出的复现链接沿用提案草稿中的公开仓库地址。
+> 下文保留 `openfish_v2_pr_kit` AI 交接链接与精确的 Holdout-100 配对统计。
 
 ---
 
@@ -28,7 +28,7 @@ The prefilter is faster from N = 1,000 in this Node run, and decision agreement 
 
 **Polarity.** Dense-only dedup falsely merged 13.33% (4/30) of polarity/state-flip pairs; a small conflict guard brings this to 0.00%. Caveat: the guard detects only 40% (12/30) of conflicts.
 
-**Write path.** On a constructed 120-item diagnostic set (local `qwen2.5:14b`), a tiered cascade cut model calls by 67.5% (120 to 39) while F1 went from 0.8837 to 0.9286, and trap false writes from 3/15 to 0/15. On 100 real human-labeled turns from 53 days of logs (90% noise/wrappers), switching to a dual-track prompt raised recall 6x (0.10 to 0.60), and balanced cascade gating cut calls by 86.0% (100 to 14) while beating all-LLM F1 (0.421 vs 0.273, 2.5x precision) because deterministic pre-filtering stops LLM over-extraction on chitchat.
+**Write path.** On a constructed 120-item diagnostic set (local `qwen2.5:14b`), a tiered cascade cut model calls by 67.5% (120 to 39) while F1 went from 0.8837 to 0.9286, and trap false writes from 3/15 to 0/15. On 100 real human-labeled turns from 53 days of logs (only `n_pos = 10` positives; 9/10 are open-ended relational anchors rather than profile slots), narrow biographical extraction collapsed to 0.10 recall; widening to a dual-track prompt raised recall to 0.60 but triggered an all-LLM hallucination avalanche (28 FP, Acc 0.68, P 0.176, F1 0.273). Deterministic gating cuts calls by 86.0% (100 to 14) and significantly beats all-LLM accuracy: `S2_cascade_balanced` reaches Acc 0.89 / F1 0.421 (`23 vs 2`, exact McNemar `p = 1.94e-5`), and 0-API `S1_pure_rules` reaches Acc 0.92 / P 1.000 / F1 0.333 (`28 vs 4`, `p = 1.93e-5`). Caveat: because `n_pos = 10`, the difference between `S2_cascade_balanced` and `S1_pure_rules` is not statistically significant (`2 vs 5`, `p = 0.453`, overlapping Wilson 95% CIs); we plan to expand the positive set to 50–100 turns next.
 
 To verify the prototypes locally — including native `node:sqlite` FTS5 `mem_item` E2E (13 tests, zero `npm install`):
 
@@ -90,8 +90,8 @@ Low lexical-overlap Chinese queries (n = 100, mean 2-gram Jaccard 0.0599), R@1:
 - [ ] Low lexical overlap: dense weight increases and a semantic match can reach rank 1.
 - [ ] High lexical overlap: exact FTS5 match stays at rank 1.
 - [ ] Weight formula matches for alpha = 0.10 and 0.20.
-- [ ] Prototype verification (standalone ESM kit, 12 tests including the dedup tests):
-      `node --test test_openfish_v2_pr.mjs test_bench_ts_scaling.mjs`
+- [ ] Prototype verification (standalone ESM kit, 13 tests across the kit):
+      `node --test test_openfish_v2_pr.mjs test_bench_ts_scaling.mjs test_e2e_mem_item_sqlite.mjs`
 ~~~
 
 ---
@@ -150,5 +150,5 @@ was between 1k and 5k. At 30k, that Python run showed a 6.18x single-write speed
 - [ ] Similar topic but distinct facts below threshold: both kept.
 - [ ] Empty or single-character input: no invalid FTS query.
 - [ ] Prototype verification:
-      `node --test test_openfish_v2_pr.mjs test_bench_ts_scaling.mjs`
+      `node --test test_openfish_v2_pr.mjs test_bench_ts_scaling.mjs test_e2e_mem_item_sqlite.mjs`
 ~~~

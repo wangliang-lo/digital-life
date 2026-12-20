@@ -1,9 +1,9 @@
 # Xiaoyu — Pluggable 0-API Biomimetic Memory Engine (`v0.2.2`)
 
-`Python 3.10+` · `Zero Dependencies (Stdlib + SQLite)` · `499 Python + 13 Node Tests Passing (512 Total)` · `Triple-Gate CI` · `arXiv Preprint Ready` · `License: MIT`
+`Python 3.10+` · `Zero Dependencies (Stdlib + SQLite)` · `508 Python + 13 Node Tests Passing (521 Total)` · `Quad-Gate CI` · `Technical Report & Reproducible Benchmarks` · `License: MIT`
 
-> **EN:** A pluggable, zero-API-cost biomimetic memory kernel that preserves a living companion persona (biological rhythm, emotional residue, Ebbinghaus forgetting, dreams, anti-AI-smell) while solving KV-cache prefix stability (`-86.7%`), bilingual grounding (`60/60 = 100%`), polarity-safe bitemporal updates (`0%` false merges), and dual-track write cascades (`-86.0%` calls, `+54%` relative F1 over All-LLM on real 53-day logs).  
-> **ZH:** 面向长期陪伴与个性化 Agent 的可插拔 **仿生记忆内核**——保留激素节律、情绪余波、四态遗忘与梦境的「活人感」，同时攻克长期运行的四大工程顽疾：**KV-Cache 静态前缀锁降本 `-86.7%`、60/60 双语/中英混杂零污染、0% 极性反转误并、真实 53 天对话省 86% LLM 调用且 F1 反超全量 14B `+54%`**，纯标准库零依赖，2 行代码即插即用，并附原生 Node.js / OpenFish v2 AI 交接套件。
+> **EN:** A pluggable, zero-API-cost biomimetic memory kernel that preserves a living companion persona (biological rhythm, emotional residue, Ebbinghaus forgetting, dreams, anti-AI-smell) while addressing four production failure modes: KV-cache prefix stability (`-86.7%` modeled), bilingual grounding (`60/60 = 100%`), polarity-safe bitemporal updates (`0%` false merges), and the **real-world Recall Cliff / hallucination avalanche** on 53 days of logs—cutting write-path LLM calls by **`86.0%`** while suppressing false writes from **`28 FP (Acc 0.68)`** to **`5 FP (Acc 0.89)`** (`p = 1.94e-5`).  
+> **ZH:** 面向长期陪伴与个性化 Agent 的可插拔 **仿生记忆内核**——保留激素节律、情绪余波、四态遗忘与梦境的「活人感」，同时直面真实 53 天对话暴露的核心发现：**结构化生平事实抽取遭遇 Recall Cliff（`0.867 → 0.100`，9/10 珍贵记忆是开放式关系锚点），而放开全量 LLM 抽开放关系会引发幻觉雪崩（`28 FP, Acc 0.68`），确定性门控可将其显著压制（`p < 2e-5`）**；配套 KV-Cache 静态前缀锁、60/60 双语防污染与 0% 极性反转误并，纯标准库零依赖，附原生 Node.js / OpenFish v2 AI 交接套件。
 
 ---
 
@@ -11,19 +11,22 @@
 
 1. **Persona-Preserving Biomimetic Soul（不杀死人格的活人感）**: 5-class decaying emotional residue (`hurt / warm / annoyed / amused / groggy`, zero numeric scores shown to the LLM), Ebbinghaus four-state decay (`detail → summary → ghost → dormant`), dream consolidation, 6-hour phrase cooldown, and 58-rule anti-AI-smell linting (`P50 = 11.0 chars/bubble` stable across 53 real days).
 2. **Dual-Track Memory（双轨记忆：情景叙事 + 双时态状态与关系锚点）**: Episodic narrative `books` + offline hippocampus preserve open-ended relational rituals (codewords, inside jokes, shared vows), while `bitemporal_facts` + `hasPolarityConflict` seals superseded life updates (`13.33% → 0.00%` fatal conflict merges).
-3. **Extreme Cost Efficiency（极致省钱还更准）**: Static Prefix Lock + `≤450`-char dynamic tail + deferred `redact_queue` yields **`91.7%` cached prefix tokens (`-86.68%` DeepSeek / `-58.77%` OpenAI simulated input cost)**; balanced dual-track cascade cuts **`86.0%` LLM calls** on real 53-day dirty logs while beating All-LLM F1 **`0.421 vs 0.273` (+54% relative, 2.5× precision)**.
-4. **Memory Immune System（防污染 + 防梦境诈尸 + 隐私隔离）**: Bilingual `is_grounded()` blocks external webpage/tool snippets & short entities (`Go`, `K8s`, `CLI`, `枫`) at **60/60 (`100.0%`, `0%` FPR/FNR)**; soft-forgotten memories never resurrect in dreams or hippocampus links (`0%`) and stay auditable/restorable; strict owner/guest isolation.
+3. **Deterministic Gate Against Hallucination Avalanche & Cost Waste（确定性门控压制幻觉雪崩与调用成本）**: Static Prefix Lock + `≤450`-char dynamic tail + deferred `redact_queue` yields **`91.7%` cached prefix tokens (`-86.68%` DeepSeek / `-58.77%` OpenAI modeled input cost)**; on real 53-day Holdout-100 (`qwen2.5:14b`), `S2_cascade_balanced` cuts **`86.0%` LLM calls (`100 → 14`)** and reduces false positives from **`28 → 5`** (**`Acc 0.89 vs 0.68`, `F1 0.421 vs 0.273`, exact McNemar `p = 1.94e-5`**).
+4. **Memory Immune System（防污染 + 防梦境诈尸 + 隐私隔离）**: Bilingual `is_grounded()` blocks external webpage/tool snippets & short entities (`Go`, `K8s`, `CLI`, `枫`) at **60/60 (`100.0%`, Wilson 95% CI `[0.9398, 1.0]`)**; soft-forgotten memories never resurrect in dreams or hippocampus links (`0%`) and stay auditable/restorable; strict owner/guest isolation.
 5. **Zero-Dependency Pluggable Ecosystem（纯标准库零依赖、7 种即插即用）**: Completely decoupled from host UI/hormone modules—plug in via `pip install -e packages/biomimetic_memory`, 2-line `BiomimeticOpenAIWrapper`, MCP Server (6 tools), OpenAI Proxy, FastAPI ASGI Middleware, HTTP Webhook + Docker, LangGraph Store, or our **AI-agent-ready [OpenFish v2 Node/TS PR Kit](benchmarks/openfish_v2/openfish_v2_pr_kit/)**.
 
 ---
 
-## Why Biomimetic Memory? (30 Seconds)
+## Why Biomimetic Memory? (The Real-World Failure Mode)
 
-Treating a long-term companion like a generic RAG chatbot quietly breaks its persona:
+Treating a long-term companion like a generic profile-slot RAG chatbot breaks in ways synthetic benchmarks miss:
 
-1. **Dynamic prompts bust your prefix cache.** Injecting clocks or freshly retrieved fragments at the top of `system` destroys DeepSeek/OpenAI/Anthropic KV-cache hits on every turn.
-2. **Naive similarity merges overwrite life updates.** Dense cosine similarity alone falsely merges polarity flips (e.g., *"loves iced americano"* → *"quit iced americano, switched to hot barley tea"*), corrupting memory state (**13.33%** false-merge rate in our Exp 2B benchmark).
-3. **90% of cherished companion memories are NOT profile slots—and naive All-LLM hallucinates in the wild.** On 100 real human-labeled turns from 53 days of logs (local `qwen2.5:14b`), narrow biographical extraction (`bio`) dropped from **`0.867` to `0.100` recall** because 9/10 treasured memories are open-ended relational anchors (codewords, inside jokes, shared vows). Switching to our **dual-track** relational prompt + wrapper stripping raised recall **6× (`0.100 → 0.600`)**, while exposing an all-LLM hallucination avalanche (**28 FP, `P = 0.176, F1 = 0.273`**). Our balanced cascade (`S2_cascade_balanced`) acted as a precision filter—cutting **86.0% of LLM calls (`100 → 14`)** while beating All-LLM F1 (**`0.421 vs 0.273`**, **2.5× precision**, `0.0%` trap FP)—and even our 0-API rules (`S1`) beat 100-call 14B LLM (`F1 0.333 vs 0.273`, `P = 1.000`, `p = 5.9e-5`).
+1. **The Recall Cliff (`0.867 → 0.100`)**: On 100 real human-labeled turns from 53 days of logs (local `qwen2.5:14b`), narrow biographical extraction (`bio`) collapsed from `0.867` to **`0.100` recall** because **9 out of 10 treasured memories are open-ended relational anchors** (codewords, inside jokes, shared vows), not fixed profile fields.
+2. **The All-LLM Hallucination Avalanche (`28 FP, Acc = 0.68`)**: Widening the prompt to `dual_track` relational extraction raised recall **6× (`0.100 → 0.600`)**, but running the 14B LLM on every turn flooded memory with **28 false positives** (`Acc = 0.68, P = 0.176, F1 = 0.273`). Deterministic gating fixes this:
+   - `S2_cascade_balanced` (`14` calls, `-86.0%`): **`Acc = 0.89`, `F1 = 0.421`** vs `S0_all_llm` (`23 vs 2`, exact McNemar **`p = 1.94e-5`**).
+   - `S1_pure_rules` (`0` calls, `-100%`): **`Acc = 0.92`, `P = 1.000`, `F1 = 0.333`** vs `S0_all_llm` (`28 vs 4`, exact McNemar **`p = 1.93e-5`**).
+   - **Honest statistical caveat**: On this `n_pos = 10` sample, **`S2_cascade_balanced` vs `S1_pure_rules` is NOT statistically significant (`2 vs 5`, `p = 0.453`)** and their Wilson 95% CIs overlap. Expanding the labeled positive set to 50–100 turns is our explicit next step.
+3. **Cache Busting & Polarity Merges**: Injecting clocks or dynamic snippets at the top of `system` invalidates KV-cache prefixes on every turn, while dense cosine dedup alone falsely merges polarity flips (**`13.33%` → `0.00%`** with our conflict guard in Exp 2B).
 
 ---
 
@@ -49,9 +52,34 @@ python chat_bridge/tools/biomimetic_inspector_ui.py
 
 ---
 
+## Holdout-100 Real Dirty-Data Breakdown (`dual_track`, `qwen2.5:14b`, `N = 100`, `n_pos = 10`)
+
+Source artifact: [`HOLDOUT_DIRTY_DUAL_TRACK_REPORT.md`](benchmarks/holdout_dirty/HOLDOUT_DIRTY_DUAL_TRACK_REPORT.md) · [`holdout_dirty_dual_track_results.json`](benchmarks/holdout_dirty/holdout_dirty_dual_track_results.json)
+
+| Strategy | LLM Calls | TP / FP / FN / TN | Acc | Precision | Recall | F1 |
+|---|---:|---|---:|---:|---:|---:|
+| `S0_all_llm` | 100 (`0.0%` cut) | `6 / 28 / 4 / 62` | **0.68** | 0.176 | 0.600 | 0.273 |
+| `S1_pure_rules` | 0 (`-100.0%`) | `2 / 0 / 8 / 90` | **0.92** | 1.000 | 0.200 | 0.333 |
+| `S2_cascade_balanced` | 14 (`-86.0%`) | `4 / 5 / 6 / 85` | **0.89** | 0.444 | 0.400 | 0.421 |
+| `S2_cascade_recall` | 65 (`-35.0%`) | `6 / 26 / 4 / 64` | **0.70** | 0.188 | 0.600 | 0.286 |
+
+**All 5 Exact McNemar Two-Sided Paired Tests (Accuracy):**
+
+| Comparison (A vs B) | A-only / B-only | Two-sided `p` | Interpretation |
+|---|---:|---:|---|
+| `S2_cascade_balanced` vs `S0_all_llm` | `23 / 2` | **`1.94e-5`** | Significant (`S2_balanced` wins) |
+| `S1_pure_rules` vs `S0_all_llm` | `28 / 4` | **`1.93e-5`** | Significant (`S1` wins) |
+| **`S2_cascade_balanced` vs `S1_pure_rules`** | **`2 / 5`** | **`0.453`** | **Not significant** (`n_pos = 10`, Wilson 95% CIs overlap) |
+| `S2_cascade_recall` vs `S0_all_llm` | `2 / 0` | `0.500` | Not significant |
+| `S2_cascade_recall` vs `S1_pure_rules` | `4 / 26` | `5.9e-5` | Significant (`S1` wins over `S2_recall`) |
+
+*Trap FP note:* All four strategies recorded `0/3` trap false positives (`0.0%`, Wilson 95% CI `[0.0%, 56.1%]`) on the `quote_or_forward` traps in this set. Because `n_pos = 10`, our next milestone is expanding the human-labeled positive set to **50–100 positive turns** before drawing any claim separating `S2_cascade_balanced` from `S1_pure_rules`.
+
+---
+
 ## Verified Benchmark Scorecard (All 9 Datasets)
 
-Every metric below maps directly to a reproducible JSON artifact in this repository. Unexecuted experiments are explicitly marked `[TBD]`.
+Every metric below maps directly to a reproducible artifact in this repository. Unexecuted experiments are explicitly marked `[TBD]`.
 
 | # | Benchmark & Source Artifact | Scope | Verified Headline Result |
 |---:|---|---|---|
@@ -63,7 +91,7 @@ Every metric below maps directly to a reproducible JSON artifact in this reposit
 | 6 | **Exp 3: Tiered Write Cascade Pareto** ([`cascade_pareto_results.json`](benchmarks/openfish_v2/cascade_pareto_results.json)) | `n=120`, LIVE `qwen2.5:14b` | `S0_all_cloud_llm`: 120 calls, F1 **0.8837**, Trap FP **20.0%** → `S2_cascade_recall`: **39** calls (**-67.5%**), **-64.64%** tokens, F1 **0.9286**, Trap FP **0.0%** |
 | 7 | **Native Node.js V8 Scaling** ([`ts_scaling_results.json`](benchmarks/openfish_v2/openfish_v2_pr_kit/ts_scaling_results.json)) | `Node v26.13.0`, `1k → 30k`, 50 queries | 30k P50 **9.7879 → 0.7582 ms** (**12.91×**); Batch50 **467.271 → 41.783 ms**; Heap Δ **12.3 MB**; Agreement **1.00**; Polarity false merges **0** |
 | 8 | **Cross-Persona & Bilingual Grounding** ([`cross_persona_n3`](benchmarks/cross_persona_n3/cross_persona_n3_results.json) / [`bilingual_60`](benchmarks/bilingual_grounding_60/bilingual_grounding_results.json)) | `N=3` personas + `n=60` ZH/EN/mixed | Cross-persona `all_pass=True`, LCP **100%**, Resurrection **0%**, max **P95 = 0.958 ms**; Bilingual grounding **60/60** (`100%`, Wilson 95% CI `[0.9398, 1.0]`), P50 **38.75 µs** |
-| 9 | **KV-Cache Audit, 53-Day Telemetry & Real Holdout-100 (`bio → dual_track`)** ([`kv_cache`](benchmarks/kv_cache_prefix_audit/kv_cache_prefix_results.json) / [`53d`](benchmarks/longitudinal_53day/growth_53day_telemetry.json) / [`holdout_dual`](benchmarks/holdout_dirty/HOLDOUT_DIRTY_DUAL_TRACK_REPORT.md)) | 100-turn sim; 53d (`5,192` traces); real Holdout-100 (`qwen2.5:14b`) | KV-Cache **-86.68%** (DeepSeek) / **-58.77%** (OpenAI); 53d: **2,738** human turns, `P50=11.0` chars/bubble; **Holdout-100**: `bio` R=`0.100` → `dual_track` R=`0.600` (6×); `S2_balanced` **-86.0%** calls (`14/100`), **F1 `0.421` vs All-LLM `0.273`** (+54%, 2.5× P); 0-API `S1` **P=`1.000`, F1 `0.333`** (`p=5.9e-5`) |
+| 9 | **KV-Cache Audit, 53-Day Telemetry & Real Holdout-100** ([`kv_cache`](benchmarks/kv_cache_prefix_audit/kv_cache_prefix_results.json) / [`53d`](benchmarks/longitudinal_53day/growth_53day_telemetry.json) / [`holdout_dual`](benchmarks/holdout_dirty/HOLDOUT_DIRTY_DUAL_TRACK_REPORT.md)) | 100-turn sim; 53d (`5,192` traces); real Holdout-100 | KV-Cache **-86.68%** (DeepSeek) / **-58.77%** (OpenAI) modeled; 53d: **2,738** human turns, `P50=11.0` chars/bubble; **Holdout-100**: `bio` R=`0.100` → `dual_track` R=`0.600`; `S2_balanced` **Acc `0.89`** vs `S0` **`0.68`** (`p=1.94e-5`), `S1` **Acc `0.92`** vs `S0` (`p=1.93e-5`), **`S2_balanced vs S1` `p=0.453` (n.s.)** |
 
 ---
 
@@ -90,7 +118,7 @@ Every metric below maps directly to a reproducible JSON artifact in this reposit
 - **Competitive Landscape (2026)**: [`docs/COMPETITIVE_LANDSCAPE_2026.md`](docs/COMPETITIVE_LANDSCAPE_2026.md)
 - **5-Minute Lightning Talk Script**: [`docs/LIGHTNING_TALK_5MIN_SCRIPT.md`](docs/LIGHTNING_TALK_5MIN_SCRIPT.md)
 - **53-Day Replay Spec**: [`docs/REPLAY_53DAY_SPEC.md`](docs/REPLAY_53DAY_SPEC.md)
-- **arXiv Preprint Source**: [`paper/paper_arxiv.tex`](paper/paper_arxiv.tex)
+- **Technical Report Source (draft, contains `[TBD]` items)**: [`paper/paper_arxiv.tex`](paper/paper_arxiv.tex)
 
 ---
 
@@ -111,6 +139,7 @@ node --test benchmarks/openfish_v2/openfish_v2_pr_kit/test_openfish_v2_pr.mjs
 
 ## Honest Limitations & Non-Claims
 
+- **Small Holdout-100 positive count (`n_pos = 10`)**: While deterministic gating decisively beats `S0_all_llm` (`S2_balanced vs S0`: `23 vs 2, p = 1.94e-5`; `S1 vs S0`: `28 vs 4, p = 1.93e-5`), **`S2_cascade_balanced` vs `S1_pure_rules` is not significant (`2 vs 5, p = 0.453`)** and Wilson 95% CIs overlap. Expanding to 50–100 positive turns is our next benchmark step.
 - **Table 4 (53-day 4-arm cloud timeline replay) is `[TBD]`**: See [`docs/REPLAY_53DAY_SPEC.md`](docs/REPLAY_53DAY_SPEC.md). We do not publish estimated or fabricated replay scores.
 - **Private conversation logs are never open-sourced**: Holdout-100 and 53-day raw chat transcripts remain strictly local and private; only aggregate telemetry and synthetic/sanitized benchmark datasets are included.
 - **KV-Cache savings are modeled**: Figures in `fig8_kv_cache_prefix_cost.svg` come from a deterministic 64-token block-level prefix-cache simulation, not live provider invoices.

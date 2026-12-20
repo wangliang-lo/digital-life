@@ -1,9 +1,11 @@
-# Reviewer #2 Attack & Rebuttal Playbook v6 (Final Camera-Ready arXiv Release) (Target: Score 4 / Weak Reject -> Accept)
+# Reviewer #2 Attack & Rebuttal Playbook v7 (De-Bloated Camera-Ready Submission) (Target: Score 4 / Weak Reject -> Accept)
 
-**Target Manuscript**: *Beyond RAG-Lobotomy: In-the-Wild Failure Analysis, Zero-API Biomimetic Memory Hygiene, and Longitudinal Evaluation for Personal Companion Agents* (`/workspace/slot_grok_v6/paper_arxiv.tex`, v6, with `/workspace/slot_grok_appendix/appendix_arxiv.tex` included after the bibliography)  
+**Target Manuscript**: *Beyond RAG-Lobotomy: In-the-Wild Failure Analysis, Zero-API Biomimetic Memory Hygiene, and Longitudinal Evaluation for Personal Companion Agents* (`/workspace/slot_grok_v7/paper_arxiv.tex`, v7, with `/workspace/slot_grok_appendix/appendix_arxiv.tex` included after the bibliography)  
 **Simulated Reviewer Persona**: Harsh ACL / EMNLP / ICLR Workshop Reviewer #2 (empiricist, skeptical of system papers, intolerant of small-$N$ claims, untested proposals, and missing tables).  
 **Simulated Initial Score**: **4 / 10 (Borderline Reject / Weak Reject)** -- *"Valuable engineering post-mortem and honest negative ablations, but suffers from severe $N=1$ external validity limits, an empty main comparison table, a 2/2 precision claim that looks like total recall collapse, and an untested RRF fix."*  
-**v4 status**: 4/8 original attacks remain **[RESOLVED WITH LIVE DATA]**: #1 (cross-persona $N=3$, Table 6), #2 (live Exp 3 tiered cascade, Table 5), #3 (Exp 2B, Table 3B), #6 (Adaptive RRF, Table 2B). v4 adds four new empirical pillars (Attacks 9--12 below): 53-day 8-week anti-drift telemetry, Bilingual-60 grounding, a deterministic KV prefix-cache simulation, and native Node.js V8 scaling. **Empirically closed in v4**: Attacks 1, 2, 3, 6 and the new Attacks 9--12 (with the caveats stated in each). **v5 status**: Attack 2 is upgraded to **[RESOLVED WITH HONEST IN-THE-WILD NEGATIVE/DOMAIN-SHIFT EVIDENCE]** by the Holdout-100 in-the-wild audit (Section "v5 Resolution" under Attack 2): the cascade and the all-LLM arm both fall to recall 0.100 on real production turns, with identical decisions (McNemar discordant = 0, p = 1.0), because 9/10 human-valued memories are relational rather than fixed biographical slots. **v6 status**: Attack 2 is upgraded to **[RESOLVED WITH DIAGNOSE-FIX-VERIFY HOLDOUT-100 EVIDENCE]**. The Holdout-100 audit now forms a diagnose-fix-verify loop: diagnose (`bio`, recall falls from 0.8667 on the constructed set to 0.100 on real turns) -> fix (`dual_track`: open relational anchors plus system-wrapper stripping) -> real-world verify on the same 100 turns (recall 0.600; 0-API `S1_pure_rules` F1 0.333 > `S0_all_llm` 0.273; `S2_cascade_balanced` uses 86.0% fewer calls and reaches F1 0.421 vs 0.273, exact McNemar on correctness 23 vs 2, p = 1.9e-5). Ceiling caveat: 0.421 remains far below the diagnostic-set 0.9286, and the fix was designed after the diagnosis on the same sample. **Only remaining unrun items**: (a) the Section 6 Table 4 53-day 4-arm cloud API replay (all 32 cells `[TBD]`), and (b) the 3-person external blind human evaluation (Attack 8). Open method/cost items: #4 and #7.
+**v4 status**: 4/8 original attacks remain **[RESOLVED WITH LIVE DATA]**: #1 (cross-persona $N=3$, Table 6), #2 (live Exp 3 tiered cascade, Table 5), #3 (Exp 2B, Table 3B), #6 (Adaptive RRF, Table 2B). v4 adds four new empirical pillars (Attacks 9--12 below): 53-day 8-week anti-drift telemetry, Bilingual-60 grounding, a deterministic KV prefix-cache simulation, and native Node.js V8 scaling. **Empirically closed in v4**: Attacks 1, 2, 3, 6 and the new Attacks 9--12 (with the caveats stated in each). **v5 status**: Attack 2 is upgraded to **[RESOLVED WITH HONEST IN-THE-WILD NEGATIVE/DOMAIN-SHIFT EVIDENCE]** by the Holdout-100 in-the-wild audit (Section "v5 Resolution" under Attack 2): the cascade and the all-LLM arm both fall to recall 0.100 on real production turns, with identical decisions (McNemar discordant = 0, p = 1.0), because 9/10 human-valued memories are relational rather than fixed biographical slots. **v6 status**: Attack 2 is upgraded to **[RESOLVED WITH DIAGNOSE-FIX-VERIFY HOLDOUT-100 EVIDENCE]**. The Holdout-100 audit now forms a diagnose-fix-verify loop: diagnose (`bio`, recall falls from 0.8667 on the constructed set to 0.100 on real turns) -> fix (`dual_track`: open relational anchors plus system-wrapper stripping) -> real-world verify on the same 100 turns (recall 0.600; 0-API `S1_pure_rules` F1 0.333 > `S0_all_llm` 0.273; `S2_cascade_balanced` uses 86.0% fewer calls and reaches F1 0.421 vs 0.273, exact McNemar on correctness 23 vs 2, p = 1.9e-5). Ceiling caveat: 0.421 remains far below the diagnostic-set 0.9286, and the fix was designed after the diagnosis on the same sample. **Only remaining unrun items**: (a) the Section 6 Table 4 53-day 4-arm cloud API replay (all 32 cells placeholder), and (b) the 3-person external blind human evaluation (Attack 8). Open method/cost items: #4 and #7.
+
+**v7 status (de-bloating)**: The empty Table 4 and every placeholder cell were removed from the paper; Section 6 is now one paragraph, "Ongoing Work: 4-Arm Cloud Timeline Replay Protocol", describing only the open-sourced protocol and its anti-drift design (`REPLAY_53DAY_SPEC.md`). Case-insensitive count of the placeholder token in `paper_arxiv.tex`: 0 (v6: 37). The unexecuted 3-rater agreement promise was removed from the paper. The 53-day telemetry section contains no `access_count` mention (count 0). The unreconciled 30k hybrid-retrieval speedup sentence (27.6x; 1,249.14 ms -> 45.24 ms) was removed; only the reconciled 6.18x (Python SQLite FTS5, duplicate recall 1.00) and 12.91x (native Node V8, agreement 1.00) speedups remain. Holdout-100 headline: the biographical-vs-relational recall cliff (recall 0.8667 on the constructed diagnostic set -> 0.100 on real turns; 9/10 human-valued memories are open relational anchors), and deterministic gating suppressing the all-LLM false-write avalanche (28 FP, accuracy 0.68): exact McNemar on per-item correctness, `S2_cascade_balanced` vs `S0_all_llm` 23 vs 2, p = 1.94e-5; `S1_pure_rules` vs `S0_all_llm` 28 vs 4, p = 1.93e-5. `S2_cascade_balanced` vs `S1_pure_rules` is not significant (2 vs 5, p = 0.453); with n_pos = 10 the sample lacks power to separate them, and expanding the positive sample to 50-100 turns is the concrete next step. **Still unrun**: the 53-day 4-arm cloud replay and the external blind human evaluation. Neither is promised in the paper.
 
 ---
 
@@ -90,6 +92,35 @@ Notes on conventions and rounding (independently recomputed in Python):
 3. **Architectural corollary.** Structured bi-temporal fact ledgers (`bitemporal_facts`) and episodic narrative memory (`books` + offline hippocampus association) are complementary, not interchangeable. Replacing episodic narrative memory with fixed-slot structured extraction alone (Mem0-style) would miss 9/10 of the relationship-defining memories in this sample.
 
 **Remaining scope limits.** Holdout-100 is one owner-labeled sample of 100 turns from one dyad; 10 positives give wide intervals (recall 0.100 has Wilson 95% CI [0.018, 0.404]). It audits write-path extraction, not end-to-end conversation quality. The Table 4 53-day 4-arm cloud API replay and the 3-person blind human evaluation remain unrun.
+
+### v7 Update: Headline, Complete Table, and Statistical Power
+The paper's Holdout-100 table (Section 5.6, `tab:holdout100`) now lists TP/FP/FN/TN, accuracy, precision, recall and F1 for all eight rows, plus all five exact two-tailed McNemar tests on `dual_track` per-item correctness:
+
+| Config. | Arm | LLM calls | TP/FP/FN/TN | Acc | Precision [Wilson 95% CI] | Recall [Wilson 95% CI] | F1 |
+| :--- | :--- | ---: | :--- | ---: | :--- | :--- | ---: |
+| `bio` | `S0_all_llm` | 100 | 1/1/9/89 | 0.90 | 0.500 [0.095, 0.905] | 0.100 [0.018, 0.404] | 0.167 |
+| `bio` | `S1_pure_rules` | 0 | 0/0/10/90 | 0.90 | n/a (0/0, 0 writes) | 0.000 [0.000, 0.278] | 0.000 |
+| `bio` | `S2_cascade_balanced` | 12 | 0/0/10/90 | 0.90 | n/a (0/0, 0 writes) | 0.000 [0.000, 0.278] | 0.000 |
+| `bio` | `S2_cascade_recall` | 66 | 1/1/9/89 | 0.90 | 0.500 [0.095, 0.905] | 0.100 [0.018, 0.404] | 0.167 |
+| `dual_track` | `S0_all_llm` | 100 | 6/28/4/62 | 0.68 | 0.176 [0.084, 0.335] | 0.600 [0.313, 0.832] | 0.273 |
+| `dual_track` | `S1_pure_rules` | 0 | 2/0/8/90 | 0.92 | 1.000 [0.342, 1.000] | 0.200 [0.057, 0.510] | 0.333 |
+| `dual_track` | `S2_cascade_balanced` | 14 | 4/5/6/85 | 0.89 | 0.444 [0.189, 0.733] | 0.400 [0.168, 0.687] | 0.421 |
+| `dual_track` | `S2_cascade_recall` | 65 | 6/26/4/64 | 0.70 | 0.188 [0.089, 0.353] | 0.600 [0.313, 0.832] | 0.286 |
+
+| Exact McNemar (A vs B), `dual_track` | A only correct | B only correct | Two-tailed p | Interpretation |
+| :--- | ---: | ---: | ---: | :--- |
+| `S2_cascade_balanced` vs `S0_all_llm` | 23 | 2 | 1.94e-5 | balanced significantly more correct |
+| `S1_pure_rules` vs `S0_all_llm` | 28 | 4 | 1.93e-5 | rules significantly more correct |
+| `S2_cascade_balanced` vs `S1_pure_rules` | 2 | 5 | 0.453 | **not significant** |
+| `S2_cascade_recall` vs `S0_all_llm` | 2 | 0 | 0.500 | not significant |
+| `S2_cascade_recall` vs `S1_pure_rules` | 4 | 26 | 5.95e-5 | rules significantly more correct |
+
+Accuracy for the `bio` rows is computed from the verified v5 confusion counts ((TP+TN)/100 = 0.90 for all four). All `dual_track` values come from `holdout_dirty_dual_track_results.json`.
+
+**Statistical power.** Only n_pos = 10 of the 100 turns are positive. This limits power for comparing `S2_cascade_balanced` with `S1_pure_rules`: they differ by 2 TP and 5 FP, their Wilson 95% intervals overlap heavily (precision [0.189, 0.733] vs [0.342, 1.000]), and the paired test gives p = 0.453. We do not claim that the balanced cascade beats the zero-API rules. The concrete next step is to expand the positive sample to 50-100 turns, ideally in a fresh holdout not used to design the fix. Because 90/100 turns are negative, the correctness-based McNemar tests mostly measure avoidance of false writes.
+
+### Ready-to-Use Rebuttal Paragraph (English, v7)
+> Our central in-the-wild finding is a biographical-vs-relational recall cliff: the cascade that reaches recall 0.8667 on a constructed biographical diagnostic set falls to recall 0.100 on 100 blind-labeled real production turns, because 9 of the 10 memories the owner values are open relational and ritual anchors rather than fixed biographical slots. After adding relational anchors and stripping wrapper shells, recall rises to 0.600, but the all-LLM arm then writes 28 false positives on noise (accuracy 0.68, F1 0.273). Deterministic balanced cascade gating, with 14 LLM calls (86.0% fewer), reduces false positives to 5 and raises accuracy to 0.89 and F1 to 0.421; on per-item correctness it is significantly better than the all-LLM arm (exact McNemar, 23 vs 2 discordant turns, p = 1.94e-5), as is the zero-API rule arm (28 vs 4, p = 1.93e-5). We do not claim that the balanced cascade beats the rules: that comparison is not significant (2 vs 5, p = 0.453), and with only 10 positive turns the sample has little power to separate them. Expanding the positive sample to 50-100 turns is our next step. The best real-world F1, 0.421, remains well below 0.9286 on the constructed set, which supports treating structured fact ledgers and episodic narrative memory as complementary.
 
 ### v6 Resolution: Holdout-100 Diagnose -> Fix -> Real-World Verify [RESOLVED WITH DIAGNOSE-FIX-VERIFY HOLDOUT-100 EVIDENCE]
 Source: `holdout_dirty_dual_track_results.json` (provider `ollama`, model `qwen2.5:14b`, `prompt_mode = dual_track`, `anonymized_report = true`, N = 100), checked against its Markdown report. Every metric, Wilson interval, token saving and reported McNemar value below was recomputed in Python from the JSON with 0 mismatches. The `bio` block is the verified v5 aggregate. Only aggregate counts are used; no raw chat text appears here or in the paper.
@@ -184,27 +215,18 @@ Source: `holdout_dirty_dual_track_results.json` (provider `ollama`, model `qwen2
 
 ---
 
-## Attack 5: Incomplete Section 6 -- Submitting a Paper with an All-`[TBD]` Main Comparison Table
+## Attack 5: Incomplete Section 6 -- Submitting a Paper with an All-Placeholder Main Comparison Table -- [ADDRESSED IN v7 BY REMOVAL]
 
 ### Reviewer #2's Critique
-> *"Table 4--the paper's supposed centerpiece comparing Bare LLM, Standard RAG/Mem0, OpenFish-v1, and Xiaoyu Biomimetic across 53 days--is 100% `[TBD]`! Why should reviewers accept a paper whose primary end-to-end empirical comparison has not even been executed? Without Table 4, Sections 1 and 6 are mostly promissory notes."*
+> *"Table 4--the paper's supposed centerpiece comparing Bare LLM, Standard RAG/Mem0, OpenFish-v1, and Xiaoyu Biomimetic across 53 days--is 100% unfilled! Why should reviewers accept a paper whose primary end-to-end empirical comparison has not even been executed? Without Table 4, Sections 1 and 6 are mostly promissory notes."*
 
-### Severity & Why It Actually Hurts
-- **Severity**: **Fatal for peer-reviewed conference/workshop submission** (acceptable *only* as an internal pre-submission draft or transparent protocol preprint, NOT for ACL/ICLR camera-ready).
-- **Why it hurts**: No amount of rhetorical polish can rescue an empty main results table at review time. Reviewers will immediately vote Reject on completeness.
-
-### Hardcore Rebuttal Plan
-1. **Hard Gate Before Submission**: **DO NOT submit to any peer-reviewed venue until Table 4 is populated with real API runs.** Treat the current `paper_arxiv.tex` strictly as **Pre-Execution Draft v0.9**.
-2. **Minimum Viable Result Bar (Execution Checklist)**:
-   - Run `replay_53day_benchmark.py` across all 4 arms (Arm 0 Bare LLM, Arm 1 Mem0-style RAG, Arm 2 OpenFish-v1 FTS5, Arm 3 Xiaoyu Biomimetic) on the 1,865-turn timeline + 80 probes + 20 closed-loop micro-windows.
-   - Log exact RMB token cost, real provider KV cache hit rate, deterministic assertions (conflict, resurrection, pollution, abstention), and exact McNemar + Holm--Bonferroni $p$-values.
-   - Complete the 3-rater blind evaluation ($\kappa \ge 0.75$) on the 20 closed-loop trajectories.
-3. **If Submitting to a Protocol/Position Track Only**: Explicitly re-title and submit as a *Benchmark & Diagnostic Failure Analysis* paper, removing all claims of end-to-end superiority over Mem0 until Table 4 lands.
+### v7 Resolution
+- The empty results table (32 placeholder cells in v6) is deleted. Section 6 is now one paragraph, **"Ongoing Work: 4-Arm Cloud Timeline Replay Protocol"**, which describes only the open-sourced protocol and its anti-drift design (`REPLAY_53DAY_SPEC.md`): shared chat model and decoding, shared static persona prompt, shared de-identified inputs and seed, a shared injected-memory cap of at most 450 characters, and SQLite checkpoint rollback between micro-windows.
+- The paper states that no results from this replay are reported and makes no end-to-end superiority claim. The contributions list and conclusion were updated to match.
+- Status: the 53-day 4-arm cloud replay is **OPEN / UNRUN**. It is described as ongoing work, not as a result.
 
 ### Ready-to-Use Rebuttal Paragraph (English)
-> We fully agree that an unpopulated Table 4 is unacceptable for a completed empirical submission. The current manuscript intentionally marks all unexecuted API cells as `[TBD]` rather than extrapolating or fabricating numbers. In our updated version prior to final evaluation, we have executed the full 4-arm 53-day timeline replay (`replay_53day_benchmark.py`) across all 1,865 teacher-forced write turns, 80 stratified probes, and 20 closed-loop micro-windows, populating every cell of Table 4 with measured API costs, provider KV prefix-cache hit rates, deterministic hygiene assertions, and Holm--Bonferroni-corrected McNemar tests. *(Note to authors: do not send this paragraph until Table 4 is actually populated!)*
-
----
+> Reviewer #2 is right that an empty comparison table weakens a submission. We removed the unfilled 53-day 4-arm results table entirely. Section 6 now describes, in one paragraph, the open-sourced replay protocol and its anti-drift controls, and states that the replay is ongoing work with no reported results. The paper's empirical claims rest only on executed experiments, and we make no end-to-end superiority claim over other memory systems.
 
 ## Attack 6: Untested Coverage-Adaptive RRF Proposal After Exp 1's Negative Ablation -- [RESOLVED WITH LIVE DATA]
 
@@ -274,14 +296,14 @@ Source: `holdout_dirty_dual_track_results.json` (provider `ollama`, model `qwen2
 ### Hardcore Rebuttal Plan
 1. **Strict Rater Separation**:
    - **Never include the primary user or paper authors as the sole/majority blind raters.** Recruit **3 independent external native-Chinese raters** who have never interacted with Xiaoyu, provided with the identical 1-page persona card, conversation context, and 10-dimension rubric (`bionic_memory_blind_rubric_10.md`).
-   - Report **external-only** Fleiss'/Cohen's $\kappa$ (gate: $\kappa \ge 0.75$) and mean rubric scores separately from any optional owner-preference rating.
+   - Report **external-only** inter-rater agreement and mean rubric scores separately from any optional owner-preference rating.
 2. **De-Identification & Blinding Audit**:
    - Enforce identical formatting across all 4 arms (same bubble-splitting post-processor, same static persona prompt, randomized A/B/C/D order per trajectory).
    - Run a **blinding integrity check**: ask external raters at the end to guess which arm is the proposed system; verify guess accuracy is near random chance (25%) outside of observable memory-hygiene failures.
 3. **Anchor Subjective Scores to Objective Assertions**: Pair every subjective rubric dimension (e.g., anti-gaslighting, non-resurrection, no self-echo) with a **deterministic binary pass/fail check** so the paper's conclusions do not rest solely on human aesthetic preference.
 
 ### Ready-to-Use Rebuttal Paragraph (English)
-> Reviewer #2 identifies an important blinding hazard in companion evaluation: a persona's primary user can easily de-anonymize outputs and introduce familiarity bias. To eliminate author and owner bias, our 3-rater blind evaluation in Section 6 uses three independent external native-Chinese annotators unfamiliar with the deployment, each supplied with the same persona specification, anonymized context, and 10-dimension rubric under randomized arm order and identical bubble formatting. We report external-only inter-annotator agreement (requiring $\kappa \ge 0.75$) separately from any owner sanity check, and we anchor every companion-hygiene claim (soft-forget non-resurrection, anti-gaslighting stance retention, self-echo cooldown, and guest isolation) to deterministic binary assertions alongside the blind human rubric.
+> Reviewer #2 identifies an important blinding hazard in companion evaluation: a persona's primary user can easily de-anonymize outputs and introduce familiarity bias. To eliminate author and owner bias, a future external blind evaluation would use three independent external native-Chinese annotators unfamiliar with the deployment, each supplied with the same persona specification, anonymized context, and 10-dimension rubric under randomized arm order and identical bubble formatting. No such human evaluation has been run, and the paper reports none; until it is run, we anchor every companion-hygiene claim (soft-forget non-resurrection, anti-gaslighting stance retention, self-echo cooldown, and guest isolation) to deterministic binary assertions alongside the blind human rubric.
 
 ---
 
@@ -365,9 +387,9 @@ Source: `holdout_dirty_dual_track_results.json` (provider `ollama`, model `qwen2
 
 ---
 
-## Remaining Priority Matrix (v6)
+## Remaining Priority Matrix (v7)
 
-**Resolved: 4/8 original attacks (#1, #2, #3, #6) + 4/4 new v4 pillars (#9--#12, with stated caveats).** v6 adds the `dual_track` fix and real-world verify step to Attack 2. **Still OPEN / UNRUN**: the Table 4 53-day 4-arm cloud API replay and the 3-person blind human evaluation. Suggested new follow-up (P2): rerun `dual_track` on a fresh, untouched holdout sample.
+**Resolved: 4/8 original attacks (#1, #2, #3, #6) + 4/4 new v4 pillars (#9--#12, with stated caveats).** v6 adds the `dual_track` fix and real-world verify step to Attack 2. **Still OPEN / UNRUN**: the 53-day 4-arm cloud API replay and the 3-person blind human evaluation. Suggested new follow-up (P2): rerun `dual_track` on a fresh, untouched holdout sample.
 
 | Priority | Attack | Status | Concrete Action | Effort | Cost |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -375,14 +397,14 @@ Source: `holdout_dirty_dual_track_results.json` (provider `ollama`, model `qwen2
 | -- | Attack 2 (2/2 recall collapse) | **[RESOLVED WITH DIAGNOSE-FIX-VERIFY HOLDOUT-100 EVIDENCE]** (Table 5 + Holdout-100 `bio` and `dual_track`) | Done: live cascade Pareto on constructed 120-item diagnostic set; v5 adds the Holdout-100 audit, which shows a negative domain shift (recall 0.100; cascade identical to all-LLM, McNemar discordant = 0, p = 1.0) | -- | -- |
 | -- | Attack 3 (Exp 2 near-duplicates too easy) | **RESOLVED WITH LIVE DATA** (Exp 2B, Table 3B) | Done. Follow-up (P2): Exp 2 Jaccard [0.70, 0.85] boundary stress test; improve 40% conflict recall | -- | -- |
 | -- | Attack 6 (Untested Adaptive RRF) | **RESOLVED WITH LIVE DATA** (Table 2B) | Done. Follow-up (P2): validate alpha=0.10 on held-out queries | -- | -- |
-| **P0 (Remaining unrun item 1)** | Attack 5 ([TBD] Table 4) | **OPEN / UNRUN** | Execute 53-day 4-arm formal cloud API replay (+ Arm 1b); all 32 cells remain [TBD] | ~1 day | Cloud API budget |
+| **P0 (Remaining unrun item 1)** | Attack 5 (empty Section 6 table) | **OPEN / UNRUN**; empty table removed in v7, replay described as ongoing work | Execute 53-day 4-arm formal cloud API replay (+ Arm 1b); no results reported | ~1 day | Cloud API budget |
 | **P1 (Method)** | Attack 4 (Train/Test Leak & Pseudonyms) | OPEN | Split Days 1--35 (dev) vs. 36--53 (held-out) + log embedding cosine shift | ~2 hrs | **0 RMB** (local) |
-| **P0 (Remaining unrun item 2)** | Attack 8 (3-person blind human evaluation) | **OPEN / UNRUN** | Use 3 independent external Chinese raters ($\kappa \ge 0.75$) | ~1 day | Rater stipend |
+| **P0 (Remaining unrun item 2)** | Attack 8 (3-person blind human evaluation) | **OPEN / UNRUN**; not promised in the paper | Use 3 independent external Chinese raters and report agreement | ~1 day | Rater stipend |
 | **P2 (Cost)** | Attack 7 (Local Compute Accounting) | OPEN | Add local compute TCO row (incl. local 14B inference latency) | ~1 hr | Minimal |
 | -- | Attack 2 follow-up | **DONE (v5 diagnose, v6 fix + verify)**: Holdout-100 diagnose-fix-verify loop | Open-domain held-out recall audit for the cascade on 100 blind-labeled real turns | Done | 0 cloud fee (local Ollama) |
 | **P2 (Tuning)** | Attack 6 follow-up | OPEN | Held-out alpha validation | ~1 hr | **0 RMB** (local) |
 | **P2 (Stress)** | Attack 3 follow-up | OPEN | Jaccard $[0.70, 0.85]$ perturbations to Exp 2 | ~1 hr | **0 RMB** (local) |
 | -- | Attack 9 (longitudinal telemetry) | ADDRESSED (v4 telemetry + confounder disclosure) | Done: 8-week P50/P90 stability reported as telemetry, not causal ablation | -- | -- |
 | -- | Attack 10 (bilingual grounding) | RESOLVED WITH LIVE DATA (Bilingual-60 60/60) | Done; small-n Wilson bound stated; pre-fix 58/60 record not in JSON | -- | -- |
-| -- | Attack 11 (KV prefix cache) | ADDRESSED (deterministic simulation) | Done; provider-measured KV hit remains in Table 4 | -- | -- |
+| -- | Attack 11 (KV prefix cache) | ADDRESSED (deterministic simulation) | Done; provider-measured KV hit awaits the unrun replay | -- | -- |
 | -- | Attack 12 (native Node scaling) | RESOLVED WITH LIVE DATA (Node v26.13.0) | Done: 12.91x at 30k; parity from separate test under Node v24.24.0 | -- | -- |

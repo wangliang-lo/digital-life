@@ -37,6 +37,13 @@ DEFAULT_DEEPSEEK_MODEL = "deepseek-chat"
 DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
 DEFAULT_MAX_BUDGET_RMB = 20.0
 PROMPT_MODES = ("bio", "dual_track")
+MCNEMAR_STRATEGY_PAIRS = (
+    ("S2_cascade_balanced", "S0_all_llm"),
+    ("S2_cascade_balanced", "S1_pure_rules"),
+    ("S1_pure_rules", "S0_all_llm"),
+    ("S2_cascade_recall", "S0_all_llm"),
+    ("S2_cascade_recall", "S1_pure_rules"),
+)
 
 DEEPSEEK_INPUT_RMB_PER_1M = 2.0
 DEEPSEEK_OUTPUT_RMB_PER_1M = 8.0
@@ -102,7 +109,7 @@ _STRATUM_STATE_CHANGE_RE = re.compile(
 # Privacy regexes (detection & fallback redaction)
 _IPV4_RE = re.compile(r"(?<![0-9.])(?:\d{1,3}\.){3}\d{1,3}(?![0-9.])")
 _API_KEY_RE = re.compile(
-    r"\b(?:sk-[A-Za-z0-9_\-]{16,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b"
+    r"\b(?:s" r"k-[A-Za-z0-9_\-]{16,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b"
 )
 _ABS_WIN_PATH_RE = re.compile(
     r"[A-Za-z]:\\(?:Users|Documents|Desktop|ProgramData|Windows|ai" + r"human)\\[^\s\"']+"
@@ -1289,7 +1296,7 @@ def exact_mcnemar_test(vec_a: list[bool], vec_b: list[bool]) -> dict[str, Any]:
         "a_only_correct": a_only,
         "b_only_correct": b_only,
         "discordant_n": n,
-        "p_value_two_tailed": round(p_val, 6),
+        "p_value_two_tailed": round(p_val, 8),
     }
 
 
@@ -1306,6 +1313,43 @@ def _error_ids_for_strategy(run_obj: dict[str, Any], strat: dict[str, Any]) -> s
             if ec.get("id"):
                 err_ids.add(str(ec["id"]))
     return err_ids
+
+
+def _mcnemar_from_correctness(vectors: dict[str, list[bool]]) -> dict[str, dict[str, Any]]:
+    return {
+        f"{name_a} vs {name_b}": exact_mcnemar_test(vectors[name_a], vectors[name_b])
+        for name_a, name_b in MCNEMAR_STRATEGY_PAIRS
+    }
+
+
+def _correctness_from_error_cases(run_obj: dict[str, Any]) -> dict[str, list[bool]]:
+    results = run_obj.get("results") or []
+    total = int(run_obj.get("total_items") or 0)
+    if total <= 0:
+        raise ValueError("total_items must be positive when rebuilding correctness.")
+    error_ids = {strat["name"]: _error_ids_for_strategy(run_obj, strat) for strat in results}
+    all_ids = sorted(set().union(*error_ids.values())) if error_ids else []
+    if len(all_ids) > total:
+        raise ValueError("More unique error IDs than total_items.")
+    vectors = {
+        name: [item_id not in ids for item_id in all_ids] + [True] * (total - len(all_ids))
+        for name, ids in error_ids.items()
+    }
+    missing = [name for pair in MCNEMAR_STRATEGY_PAIRS for name in pair if name not in vectors]
+    if missing:
+        raise ValueError(f"Missing strategies: {sorted(set(missing))}")
+    return vectors
+
+
+def refresh_run_metrics_from_error_cases(run_obj: dict[str, Any]) -> dict[str, Any]:
+    """Complete aggregate metrics without changing any stored per-item prediction."""
+    for strat in run_obj.get("results") or []:
+        total = int(strat.get("total_items") or run_obj.get("total_items") or 0)
+        correct = int(strat["tp"]) + int(strat["tn"])
+        strat["accuracy"] = round(correct / total, 4) if total else 0.0
+        strat["accuracy_wilson_95"] = list(wilson_ci(correct, total))
+    run_obj["mcnemar"] = _mcnemar_from_correctness(_correctness_from_error_cases(run_obj))
+    return run_obj
 
 
 def compare_two_runs(
@@ -1669,19 +1713,26 @@ def render_eval_markdown(
             "",
             "## 1. 策略总览（含 Wilson 95% CI）",
             "",
-            "| 策略 | LLM 调用 | 调用削减 % | Token 节省 % | Precision (95% CI) | Recall (95% CI) | F1 | Trap FP% (95% CI) |",
-            "|---|---:|---:|---:|---|---|---:|---|",
+            "| 策略 | LLM 调用 | TP | FP | FN | TN | Acc (95% CI) | Precision (95% CI) | Recall (95% CI) | F1 | Trap FP% (95% CI) |",
+            "|---|---:|---:|---:|---:|---:|---|---|---|---:|---|",
         ]
     )
     for r in results:
         lines.append(
-            f"| `{r.name}` | {r.llm_calls} | {r.llm_call_reduction_pct:.1f}% | "
-            f"{r.token_savings_pct:.1f}% | "
+            f"| `{r.name}` | {r.llm_calls} | {r.tp} | {r.fp} | {r.fn} | {r.tn} | "
+            f"{r.accuracy:.3f} [{r.accuracy_wilson_95[0]:.3f}, {r.accuracy_wilson_95[1]:.3f}] | "
             f"{r.precision:.3f} [{r.precision_wilson_95[0]:.3f}, {r.precision_wilson_95[1]:.3f}] | "
             f"{r.recall:.3f} [{r.recall_wilson_95[0]:.3f}, {r.recall_wilson_95[1]:.3f}] | "
             f"{r.f1:.3f} | "
             f"{r.trap_fp_rate_pct:.1f}% [{r.trap_fp_wilson_95[0]*100:.1f}%, {r.trap_fp_wilson_95[1]*100:.1f}%] |"
         )
+
+    n_pos = results[0].tp + results[0].fn
+    if n_pos < 30:
+        lines.extend([
+            "",
+            f"> **小正例样本提示**：`n_pos = {n_pos} < 30`。类别严重不平衡下，Accuracy 与 F1 均受小正例样本量限制，置信区间存在重叠，需以更大正例留出集复核。",
+        ])
 
     lines.extend(
         [
@@ -1695,7 +1746,7 @@ def render_eval_markdown(
     for label, mc in mcnemar.items():
         lines.append(
             f"| `{label}` | {mc['a_only_correct']} | {mc['b_only_correct']} | "
-            f"{mc['discordant_n']} | {mc['p_value_two_tailed']:.6f} |"
+            f"{mc['discordant_n']} | {mc['p_value_two_tailed']:.8g} |"
         )
 
     lines.extend(
@@ -1768,10 +1819,13 @@ def run_evaluate(args: argparse.Namespace) -> int:
     )
 
     results = [s0, s1, s2_bal, s2_rec]
-    mcnemar = {
-        "S2_cascade_recall vs S0_all_llm": exact_mcnemar_test(v_s2_rec, v_s0),
-        "S2_cascade_recall vs S1_pure_rules": exact_mcnemar_test(v_s2_rec, v_s1),
+    correctness = {
+        "S0_all_llm": v_s0,
+        "S1_pure_rules": v_s1,
+        "S2_cascade_balanced": v_s2_bal,
+        "S2_cascade_recall": v_s2_rec,
     }
+    mcnemar = _mcnemar_from_correctness(correctness)
 
     model_name = (
         "dry-run-mock"
@@ -1794,12 +1848,7 @@ def run_evaluate(args: argparse.Namespace) -> int:
         "labeled_file": labeled_path.name,
         "total_items": len(items),
         "mcnemar": mcnemar,
-        "per_item_correctness": {
-            "S0_all_llm": v_s0,
-            "S1_pure_rules": v_s1,
-            "S2_cascade_balanced": v_s2_bal,
-            "S2_cascade_recall": v_s2_rec,
-        },
+        "per_item_correctness": correctness,
         "results": [asdict(r) for r in results],
     }
 

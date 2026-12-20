@@ -131,6 +131,10 @@ class TestAnalyze53DayGrowth(unittest.TestCase):
             self.assertEqual(data["memory_dynamics"]["total_books"], 18)
             self.assertEqual(data["memory_dynamics"]["high_access_count"], 6)
             self.assertAlmostEqual(data["memory_dynamics"]["high_access_pct"], 33.33, places=2)
+            self.assertTrue(data["memory_dynamics"]["access_count_available"])
+            self.assertEqual(data["memory_dynamics"]["high_access_books"], 6)
+            self.assertAlmostEqual(data["memory_dynamics"]["high_access_ratio"], 1 / 3, places=4)
+            self.assertIsNotNone(data["memory_dynamics"]["access_count_distribution"])
             for st in ag.CANONICAL_BOOK_STATUSES:
                 self.assertEqual(data["memory_dynamics"]["status_counts"][st], 3)
 
@@ -147,6 +151,47 @@ class TestAnalyze53DayGrowth(unittest.TestCase):
 
             # Confounder disclosure present
             self.assertIn("混杂因素", md_text)
+
+    def test_missing_access_count_is_na_and_real_columns_are_measured(self) -> None:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+            tmp = Path(td)
+            db_path = tmp / "without_access_count.db"
+            with sqlite3.connect(db_path) as conn:
+                conn.execute(
+                    "CREATE TABLE books (id INTEGER PRIMARY KEY, created_at TEXT, status TEXT, mv REAL, ghost_hits INTEGER)"
+                )
+                conn.execute("INSERT INTO books VALUES (1, '2026-12-01', 'detail', 10.0, 0)")
+                conn.execute("INSERT INTO books VALUES (2, '2026-12-02', 'ghost', 20.0, 2)")
+            conn.close()
+            sha_before = ag.sha256_file(db_path)
+            data = ag.analyze_database(db_path)
+            self.assertEqual(ag.sha256_file(db_path), sha_before)
+            md = data["memory_dynamics"]
+            self.assertFalse(md["access_count_available"])
+            self.assertIsNone(md["high_access_books"])
+            self.assertIsNone(md["high_access_ratio"])
+            self.assertIsNone(md["access_count_distribution"])
+            self.assertIsNone(md["high_access_count"])
+            self.assertIsNone(md["high_access_pct"])
+            self.assertTrue(md["mv_available"])
+            self.assertEqual(md["mv_stats"]["mean"], 15.0)
+            self.assertEqual(md["mv_stats"]["p50"], 15.0)
+            self.assertEqual(md["mv_stats"]["p90"], 19.0)
+            self.assertEqual(md["mv_stats"]["min"], 10.0)
+            self.assertEqual(md["mv_stats"]["max"], 20.0)
+            self.assertEqual(md["ghost_hits_positive_count"], 1)
+            self.assertEqual(md["ghost_hits_positive_ratio"], 0.5)
+            self.assertEqual(md["ghost_hits_max"], 2.0)
+            report = ag.render_markdown_report(data)
+            self.assertIn("N/A（数据库 schema 未记录 access_count 列）", report)
+            access_lines = [
+                line for line in report.splitlines()
+                if "access_count" in line or "访问次数分布" in line
+            ]
+            self.assertTrue(access_lines)
+            self.assertTrue(all("0.00%" not in line for line in access_lines))
+            self.assertIn("记忆价值 `mv`", report)
+            self.assertIn("幽灵记忆命中 `ghost_hits`", report)
 
 
 if __name__ == "__main__":

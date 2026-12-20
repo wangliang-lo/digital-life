@@ -198,6 +198,19 @@ def summarize_distribution(values: list[float]) -> dict[str, float]:
     }
 
 
+def summarize_numeric_stats(values: list[float]) -> dict[str, float | int] | None:
+    if not values:
+        return None
+    return {
+        "count": len(values),
+        "mean": round(sum(values) / len(values), 2),
+        "p50": percentile(values, 50.0),
+        "p90": percentile(values, 90.0),
+        "min": round(min(values), 2),
+        "max": round(max(values), 2),
+    }
+
+
 def strip_tags_and_split_bubbles(reply_text: str) -> list[str]:
     """剥离 [THOUGHT]/[DOODLE]/[PAINT] 等内部控制标签并按 ||| 拆气泡。"""
     s = str(reply_text or "")
@@ -332,7 +345,12 @@ def analyze_database(db_path: Path) -> dict[str, Any]:
         status_counts: dict[str, int] = {k: 0 for k in CANONICAL_BOOK_STATUSES}
         access_counts: list[float] = []
         scores: list[float] = []
+        mv_values: list[float] = []
+        ghost_hits_values: list[float] = []
         total_books = 0
+        access_count_available = False
+        mv_available = False
+        ghost_hits_available = False
 
         if books_table:
             bcols = {r[1] for r in conn.execute(f"PRAGMA table_info({books_table})").fetchall()}
@@ -341,10 +359,12 @@ def analyze_database(db_path: Path) -> dict[str, Any]:
                 None,
             )
             b_status_col = next((c for c in ("status", "state", "tier") if c in bcols), None)
-            b_acc_col = next(
-                (c for c in ("access_count", "hits", "hit_count", "recall_count", "read_count") if c in bcols),
-                None,
-            )
+            b_acc_col = "access_count" if "access_count" in bcols else None
+            access_count_available = b_acc_col is not None
+            b_mv_col = "mv" if "mv" in bcols else None
+            mv_available = b_mv_col is not None
+            b_ghost_hits_col = "ghost_hits" if "ghost_hits" in bcols else None
+            ghost_hits_available = b_ghost_hits_col is not None
             b_score_col = next(
                 (c for c in ("score", "importance", "weight", "salience", "confidence") if c in bcols),
                 None,
@@ -363,6 +383,18 @@ def analyze_database(db_path: Path) -> dict[str, Any]:
                 if b_acc_col and row[b_acc_col] is not None:
                     try:
                         access_counts.append(float(row[b_acc_col]))
+                    except (ValueError, TypeError):
+                        pass
+
+                if b_mv_col and row[b_mv_col] is not None:
+                    try:
+                        mv_values.append(float(row[b_mv_col]))
+                    except (ValueError, TypeError):
+                        pass
+
+                if b_ghost_hits_col and row[b_ghost_hits_col] is not None:
+                    try:
+                        ghost_hits_values.append(float(row[b_ghost_hits_col]))
                     except (ValueError, TypeError):
                         pass
 
@@ -428,8 +460,23 @@ def analyze_database(db_path: Path) -> dict[str, Any]:
         k: round((v / total_books * 100.0), 2) if total_books > 0 else 0.0
         for k, v in status_counts.items()
     }
-    high_access_count = sum(1 for x in access_counts if x >= 3.0)
-    high_access_pct = round((high_access_count / total_books * 100.0), 2) if total_books > 0 else 0.0
+    high_access_count = sum(1 for x in access_counts if x >= 3.0) if access_count_available else None
+    high_access_pct = (
+        round((high_access_count / total_books * 100.0), 2)
+        if high_access_count is not None and total_books > 0
+        else (0.0 if high_access_count is not None else None)
+    )
+    access_count_distribution = summarize_distribution(access_counts) if access_count_available else None
+    mv_stats = summarize_numeric_stats(mv_values) if mv_available else None
+    ghost_hits_positive_count = (
+        sum(1 for value in ghost_hits_values if value > 0) if ghost_hits_available else None
+    )
+    ghost_hits_positive_ratio = (
+        round(ghost_hits_positive_count / total_books, 4)
+        if ghost_hits_positive_count is not None and total_books > 0
+        else (0.0 if ghost_hits_positive_count is not None else None)
+    )
+    ghost_hits_max = round(max(ghost_hits_values), 2) if ghost_hits_values else None
 
     # Weekly reply bubble rhythm stability
     weekly_bubble_lens: list[list[float]] = [[] for _ in range(num_weeks)]
@@ -495,9 +542,23 @@ def analyze_database(db_path: Path) -> dict[str, Any]:
             "status_counts": status_counts,
             "status_ratios_pct": status_ratios_pct,
             "high_access_threshold": 3,
+            "access_count_available": access_count_available,
+            "high_access_books": high_access_count,
+            "high_access_ratio": (
+                round(high_access_count / total_books, 4)
+                if high_access_count is not None and total_books > 0
+                else (0.0 if high_access_count is not None else None)
+            ),
+            "access_count_distribution": access_count_distribution,
             "high_access_count": high_access_count,
             "high_access_pct": high_access_pct,
-            "access_count_stats": summarize_distribution(access_counts),
+            "access_count_stats": access_count_distribution,
+            "mv_available": mv_available,
+            "mv_stats": mv_stats,
+            "ghost_hits_available": ghost_hits_available,
+            "ghost_hits_positive_count": ghost_hits_positive_count,
+            "ghost_hits_positive_ratio": ghost_hits_positive_ratio,
+            "ghost_hits_max": ghost_hits_max,
             "score_stats": summarize_distribution(scores),
             "weekly_series": weekly_memory_series,
         },
@@ -645,6 +706,34 @@ def render_markdown_report(telemetry: dict[str, Any]) -> str:
     pr = telemetry["persona_rhythm"]
     sp = telemetry["schema_probe"]
 
+    access_na = "N/A（数据库 schema 未记录 access_count 列）"
+    if md["access_count_available"]:
+        access_lines = [
+            f"- **高访问记忆（`access_count >= {md['high_access_threshold']}`）**：`{md['high_access_books']}`（占比 `{md['high_access_pct']:.2f}%`）",
+            f"- **访问次数分布**：mean `{md['access_count_distribution']['mean']}` / P50 `{md['access_count_distribution']['p50']}` / P90 `{md['access_count_distribution']['p90']}` / P99 `{md['access_count_distribution']['p99']}`",
+        ]
+    else:
+        access_lines = [
+            f"- **高访问记忆（`access_count >= {md['high_access_threshold']}`）**：{access_na}",
+            f"- **访问次数分布**：{access_na}",
+        ]
+    if md["mv_stats"] is None:
+        mv_line = "- **记忆价值 `mv`**：N/A（数据库 schema 未记录 mv 列或列内无可用数值）"
+    else:
+        mv = md["mv_stats"]
+        mv_line = (
+            f"- **记忆价值 `mv`**：mean `{mv['mean']}` / P50 `{mv['p50']}` / "
+            f"P90 `{mv['p90']}` / min `{mv['min']}` / max `{mv['max']}`"
+        )
+    if not md["ghost_hits_available"]:
+        ghost_line = "- **幽灵记忆命中 `ghost_hits`**：N/A（数据库 schema 未记录 ghost_hits 列）"
+    else:
+        ghost_max = "N/A" if md["ghost_hits_max"] is None else f"{md['ghost_hits_max']:g}"
+        ghost_line = (
+            f"- **幽灵记忆命中 `ghost_hits`**：`>0` 共 `{md['ghost_hits_positive_count']}` 条"
+            f"（占比 `{md['ghost_hits_positive_ratio'] * 100:.2f}%`），最大值 `{ghost_max}`"
+        )
+
     lines = [
         "# 53 天真实纵向生长遥测报告（In-the-Wild Longitudinal Deployment Telemetry）",
         "",
@@ -662,8 +751,9 @@ def render_markdown_report(telemetry: dict[str, Any]) -> str:
         "## 2. 四态记忆演进动力学（`books`）",
         "",
         f"- **记忆总量**：`{md['total_books']}`",
-        f"- **高访问记忆（`access_count >= {md['high_access_threshold']}`）**：`{md['high_access_count']}`（占比 `{md['high_access_pct']:.2f}%`）",
-        f"- **访问次数分布**：mean `{md['access_count_stats']['mean']}` / P50 `{md['access_count_stats']['p50']}` / P90 `{md['access_count_stats']['p90']}` / P99 `{md['access_count_stats']['p99']}`",
+        *access_lines,
+        mv_line,
+        ghost_line,
         "",
         "| 状态 (`status`) | 数量 | 占比 |",
         "|---|---:|---:|",

@@ -240,9 +240,22 @@ class TestEvalHoldoutDirty(unittest.TestCase):
             self.assertEqual(payload["warning"], "DRY-RUN MOCK — NOT REAL LLM DATA")
             self.assertEqual(len(payload["results"]), 4)
             self.assertEqual(payload["prompt_mode"], "bio")
-            self.assertIn("S2_cascade_recall vs S0_all_llm", payload["mcnemar"])
+            expected_pairs = {f"{a} vs {b}" for a, b in ehd.MCNEMAR_STRATEGY_PAIRS}
+            self.assertEqual(set(payload["mcnemar"]), expected_pairs)
+            self.assertEqual(len(payload["mcnemar"]), 5)
+            for strat in payload["results"]:
+                expected_accuracy = round((strat["tp"] + strat["tn"]) / strat["total_items"], 4)
+                self.assertEqual(strat["accuracy"], expected_accuracy)
+                self.assertEqual(
+                    strat["accuracy_wilson_95"],
+                    list(ehd.wilson_ci(strat["tp"] + strat["tn"], strat["total_items"])),
+                )
             md_text = (out_dir / "HOLDOUT_DIRTY_REPORT.md").read_text(encoding="utf-8")
             self.assertTrue(md_text.startswith("> **⚠️ DRY-RUN MOCK — NOT REAL LLM DATA**"))
+            for column in ("TP", "FP", "FN", "TN", "Acc (95% CI)", "Precision", "Recall", "F1", "Trap FP%"):
+                self.assertIn(column, md_text)
+            self.assertIn("n_pos = 5 < 30", md_text)
+            self.assertIn("更大正例留出集复核", md_text)
 
     def test_dual_track_shell_strip_and_relational_anchors(self) -> None:
         raw = '[梗百科: 外部段子解释] 咱们的共同暗号是青松煮茶 [STICKER: wave] {"type": "image", "url": "x"}'
@@ -299,6 +312,52 @@ class TestEvalHoldoutDirty(unittest.TestCase):
                     for ec in bucket["error_cases"]:
                         self.assertNotIn("text", ec)
                         self.assertIn("text_len", ec)
+
+    def test_refresh_metrics_from_anonymous_error_cases(self) -> None:
+        names = (
+            "S0_all_llm",
+            "S1_pure_rules",
+            "S2_cascade_balanced",
+            "S2_cascade_recall",
+        )
+        errors = {
+            "S0_all_llm": {"E1", "E2"},
+            "S1_pure_rules": {"E2"},
+            "S2_cascade_balanced": {"E1"},
+            "S2_cascade_recall": set(),
+        }
+        run_obj = {"total_items": 4, "results": []}
+        for name in names:
+            run_obj["results"].append({
+                "name": name,
+                "total_items": 4,
+                "tp": 1,
+                "tn": 2,
+                "error_breakdown_by_stratum": {
+                    "synthetic": {
+                        "error_cases": [
+                            {"id": item_id, "error_type": "FP"} for item_id in sorted(errors[name])
+                        ]
+                    }
+                },
+            })
+        ehd.refresh_run_metrics_from_error_cases(run_obj)
+        self.assertEqual(len(run_obj["mcnemar"]), 5)
+        balanced_vs_s0 = run_obj["mcnemar"]["S2_cascade_balanced vs S0_all_llm"]
+        self.assertEqual(balanced_vs_s0["a_only_correct"], 1)
+        self.assertEqual(balanced_vs_s0["b_only_correct"], 0)
+        for strat in run_obj["results"]:
+            self.assertEqual(strat["accuracy"], 0.75)
+            self.assertEqual(strat["accuracy_wilson_95"], list(ehd.wilson_ci(3, 4)))
+
+    def test_exact_mcnemar_retains_required_precision(self) -> None:
+        result = ehd.exact_mcnemar_test(
+            [True] * 23 + [False] * 2,
+            [False] * 23 + [True] * 2,
+        )
+        self.assertEqual(result["a_only_correct"], 23)
+        self.assertEqual(result["b_only_correct"], 2)
+        self.assertEqual(result["p_value_two_tailed"], 1.943e-05)
 
     def test_compare_two_runs_exact_mcnemar(self) -> None:
         run_a = {

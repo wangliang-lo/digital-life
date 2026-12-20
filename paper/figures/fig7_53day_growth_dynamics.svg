@@ -3,7 +3,7 @@
   <desc>Dual-panel Okabe-Ito chart: daily human turns vs cumulative memory books, and weekly reply bubble length P50/P90 stability.</desc>
   <rect x="0" y="0" width="1040" height="440" fill="#FFFFFF" />
   <text x="36" y="34" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans SC', 'Microsoft YaHei', Arial, sans-serif" font-size="16" font-weight="700" fill="#0F172A">Fig. 7 — In-the-Wild Longitudinal Growth Telemetry (Zero Raw Text)</text>
-  <text x="36" y="54" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans SC', 'Microsoft YaHei', Arial, sans-serif" font-size="11.5" fill="#64748B">Span: 53 days | Valid Human Turns: 2738 | Memory Books: 1365 | Read-only (?mode=ro)</text>
+  <text x="36" y="54" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans SC', 'Microsoft YaHei', Arial, sans-serif" font-size="11.5" fill="#64748B">Span: 54 days | Valid Human Turns: 2742 | Memory Books: 1306 | Read-only (?mode=ro)</text>
   <rect x="62" y="92" width="410" height="268" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" rx="4" />
   <text x="62" y="80" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans SC', 'Microsoft YaHei', Arial, sans-serif" font-size="12.5" font-weight="600" fill="#334155">(a) Daily Human Turns &amp; Cumulative Memory Growth</text>
   <line x1="62" y1="360.00" x2="472" y2="360.00" stroke="#E2E8F0" stroke-width="1" />
@@ -11,81 +11,82 @@
   <text x="480" y="364.00" text-anchor="start" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans SC', 'Microsoft YaHei', Arial, sans-serif" font-size="10" fill="#0072B2">0</text>
   <line x1="62" y1="293.00" x2="472" y2="293.00" stroke="#E2E8F0" stroke-width="1" />
   <text x="54" y="297.00" text-anchor="end" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans SC', 'Microsoft YaHei', Arial, sans-serif" font-size="10" fill="#56B4E9">89</text>
-  <text x="480" y="297.00" text-anchor="start" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans SC', 'Microsoft YaHei', Arial, sans-serif" font-size="10" fill="#0072B2">341</text>
+  <text x="480" y="297.00" text-anchor="start" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans SC', 'Microsoft YaHei', Arial, sans-serif" font-size="10" fill="#0072B2">326</text>
   <line x1="62" y1="226.00" x2="472" y2="226.00" stroke="#E2E8F0" stroke-width="1" />
   <text x="54" y="230.00" text-anchor="end" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans SC', 'Microsoft YaHei', Arial, sans-serif" font-size="10" fill="#56B4E9">178</text>
-  <text x="480" y="230.00" text-anchor="start" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans SC', 'Microsoft YaHei', Arial, sans-serif" font-size="10" fill="#0072B2">682</text>
+  <text x="480" y="230.00" text-anchor="start" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans SC', 'Microsoft YaHei', Arial, sans-serif" font-size="10" fill="#0072B2">653</text>
   <line x1="62" y1="159.00" x2="472" y2="159.00" stroke="#E2E8F0" stroke-width="1" />
   <text x="54" y="163.00" text-anchor="end" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans SC', 'Microsoft YaHei', Arial, sans-serif" font-size="10" fill="#56B4E9">268</text>
-  <text x="480" y="163.00" text-anchor="start" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans SC', 'Microsoft YaHei', Arial, sans-serif" font-size="10" fill="#0072B2">1024</text>
+  <text x="480" y="163.00" text-anchor="start" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans SC', 'Microsoft YaHei', Arial, sans-serif" font-size="10" fill="#0072B2">980</text>
   <line x1="62" y1="92.00" x2="472" y2="92.00" stroke="#E2E8F0" stroke-width="1" />
   <text x="54" y="96.00" text-anchor="end" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans SC', 'Microsoft YaHei', Arial, sans-serif" font-size="10" fill="#56B4E9">357</text>
-  <text x="480" y="96.00" text-anchor="start" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans SC', 'Microsoft YaHei', Arial, sans-serif" font-size="10" fill="#0072B2">1365</text>
-  <rect x="63.24" y="257.38" width="5.26" height="102.62" fill="#56B4E9" opacity="0.80" />
-  <rect x="70.97" y="259.55" width="5.26" height="100.45" fill="#56B4E9" opacity="0.80" />
-  <rect x="78.71" y="311.58" width="5.26" height="48.42" fill="#56B4E9" opacity="0.80" />
-  <rect x="86.45" y="284.84" width="5.26" height="75.16" fill="#56B4E9" opacity="0.80" />
-  <rect x="94.18" y="195.23" width="5.26" height="164.77" fill="#56B4E9" opacity="0.80" />
-  <rect x="101.92" y="299.29" width="5.26" height="60.71" fill="#56B4E9" opacity="0.80" />
-  <rect x="109.65" y="346.27" width="5.26" height="13.73" fill="#56B4E9" opacity="0.80" />
-  <rect x="117.39" y="208.96" width="5.26" height="151.04" fill="#56B4E9" opacity="0.80" />
-  <rect x="125.12" y="349.88" width="5.26" height="10.12" fill="#56B4E9" opacity="0.80" />
-  <rect x="132.86" y="351.33" width="5.26" height="8.67" fill="#56B4E9" opacity="0.80" />
-  <rect x="140.60" y="174.99" width="5.26" height="185.01" fill="#56B4E9" opacity="0.80" />
-  <rect x="148.33" y="102.00" width="5.26" height="258.00" fill="#56B4E9" opacity="0.80" />
-  <rect x="156.07" y="306.52" width="5.26" height="53.48" fill="#56B4E9" opacity="0.80" />
-  <rect x="163.80" y="349.88" width="5.26" height="10.12" fill="#56B4E9" opacity="0.80" />
-  <rect x="171.54" y="345.55" width="5.26" height="14.45" fill="#56B4E9" opacity="0.80" />
-  <rect x="179.28" y="329.65" width="5.26" height="30.35" fill="#56B4E9" opacity="0.80" />
-  <rect x="187.01" y="316.64" width="5.26" height="43.36" fill="#56B4E9" opacity="0.80" />
-  <rect x="194.75" y="309.41" width="5.26" height="50.59" fill="#56B4E9" opacity="0.80" />
-  <rect x="202.48" y="320.97" width="5.26" height="39.03" fill="#56B4E9" opacity="0.80" />
-  <rect x="210.22" y="300.02" width="5.26" height="59.98" fill="#56B4E9" opacity="0.80" />
-  <rect x="217.95" y="303.63" width="5.26" height="56.37" fill="#56B4E9" opacity="0.80" />
-  <rect x="225.69" y="318.08" width="5.26" height="41.92" fill="#56B4E9" opacity="0.80" />
-  <rect x="233.43" y="337.60" width="5.26" height="22.40" fill="#56B4E9" opacity="0.80" />
-  <rect x="241.16" y="321.70" width="5.26" height="38.30" fill="#56B4E9" opacity="0.80" />
-  <rect x="248.90" y="336.87" width="5.26" height="23.13" fill="#56B4E9" opacity="0.80" />
-  <rect x="256.63" y="340.49" width="5.26" height="19.51" fill="#56B4E9" opacity="0.80" />
-  <rect x="264.37" y="356.39" width="5.26" height="3.61" fill="#56B4E9" opacity="0.80" />
-  <rect x="272.11" y="355.66" width="5.26" height="4.34" fill="#56B4E9" opacity="0.80" />
-  <rect x="279.84" y="349.88" width="5.26" height="10.12" fill="#56B4E9" opacity="0.80" />
-  <rect x="287.58" y="344.10" width="5.26" height="15.90" fill="#56B4E9" opacity="0.80" />
-  <rect x="295.31" y="359.28" width="5.26" height="0.72" fill="#56B4E9" opacity="0.80" />
-  <rect x="303.05" y="341.93" width="5.26" height="18.07" fill="#56B4E9" opacity="0.80" />
-  <rect x="310.78" y="346.27" width="5.26" height="13.73" fill="#56B4E9" opacity="0.80" />
-  <rect x="318.52" y="346.27" width="5.26" height="13.73" fill="#56B4E9" opacity="0.80" />
-  <rect x="326.26" y="333.26" width="5.26" height="26.74" fill="#56B4E9" opacity="0.80" />
-  <rect x="333.99" y="345.55" width="5.26" height="14.45" fill="#56B4E9" opacity="0.80" />
-  <rect x="341.73" y="350.61" width="5.26" height="9.39" fill="#56B4E9" opacity="0.80" />
-  <rect x="349.46" y="334.71" width="5.26" height="25.29" fill="#56B4E9" opacity="0.80" />
-  <rect x="357.20" y="349.16" width="5.26" height="10.84" fill="#56B4E9" opacity="0.80" />
-  <rect x="364.94" y="354.22" width="5.26" height="5.78" fill="#56B4E9" opacity="0.80" />
-  <rect x="372.67" y="354.22" width="5.26" height="5.78" fill="#56B4E9" opacity="0.80" />
-  <rect x="380.41" y="354.22" width="5.26" height="5.78" fill="#56B4E9" opacity="0.80" />
-  <rect x="388.14" y="354.22" width="5.26" height="5.78" fill="#56B4E9" opacity="0.80" />
-  <rect x="395.88" y="337.60" width="5.26" height="22.40" fill="#56B4E9" opacity="0.80" />
-  <rect x="403.62" y="354.22" width="5.26" height="5.78" fill="#56B4E9" opacity="0.80" />
-  <rect x="411.35" y="354.22" width="5.26" height="5.78" fill="#56B4E9" opacity="0.80" />
-  <rect x="419.09" y="331.09" width="5.26" height="28.91" fill="#56B4E9" opacity="0.80" />
-  <rect x="426.82" y="354.22" width="5.26" height="5.78" fill="#56B4E9" opacity="0.80" />
-  <rect x="434.56" y="354.22" width="5.26" height="5.78" fill="#56B4E9" opacity="0.80" />
-  <rect x="442.29" y="354.22" width="5.26" height="5.78" fill="#56B4E9" opacity="0.80" />
-  <rect x="450.03" y="340.49" width="5.26" height="19.51" fill="#56B4E9" opacity="0.80" />
-  <rect x="457.77" y="355.66" width="5.26" height="4.34" fill="#56B4E9" opacity="0.80" />
-  <rect x="465.50" y="357.11" width="5.26" height="2.89" fill="#56B4E9" opacity="0.80" />
-  <text x="65.87" y="376" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans SC', 'Microsoft YaHei', Arial, sans-serif" font-size="10" fill="#64748B">D1</text>
-  <text x="267.00" y="376" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans SC', 'Microsoft YaHei', Arial, sans-serif" font-size="10" fill="#64748B">D27</text>
-  <text x="468.13" y="376" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans SC', 'Microsoft YaHei', Arial, sans-serif" font-size="10" fill="#64748B">D53</text>
-  <circle cx="87.62" cy="289.48" r="3.5" fill="#0072B2" stroke="#FFFFFF" stroke-width="1" />
-  <circle cx="138.88" cy="252.07" r="3.5" fill="#0072B2" stroke="#FFFFFF" stroke-width="1" />
-  <circle cx="190.12" cy="208.72" r="3.5" fill="#0072B2" stroke="#FFFFFF" stroke-width="1" />
-  <circle cx="241.38" cy="187.69" r="3.5" fill="#0072B2" stroke="#FFFFFF" stroke-width="1" />
-  <circle cx="292.62" cy="164.62" r="3.5" fill="#0072B2" stroke="#FFFFFF" stroke-width="1" />
-  <circle cx="343.88" cy="141.91" r="3.5" fill="#0072B2" stroke="#FFFFFF" stroke-width="1" />
-  <circle cx="395.12" cy="120.14" r="3.5" fill="#0072B2" stroke="#FFFFFF" stroke-width="1" />
+  <text x="480" y="96.00" text-anchor="start" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans SC', 'Microsoft YaHei', Arial, sans-serif" font-size="10" fill="#0072B2">1306</text>
+  <rect x="63.21" y="257.38" width="5.16" height="102.62" fill="#56B4E9" opacity="0.80" />
+  <rect x="70.81" y="259.55" width="5.16" height="100.45" fill="#56B4E9" opacity="0.80" />
+  <rect x="78.40" y="311.58" width="5.16" height="48.42" fill="#56B4E9" opacity="0.80" />
+  <rect x="85.99" y="284.84" width="5.16" height="75.16" fill="#56B4E9" opacity="0.80" />
+  <rect x="93.59" y="195.23" width="5.16" height="164.77" fill="#56B4E9" opacity="0.80" />
+  <rect x="101.18" y="299.29" width="5.16" height="60.71" fill="#56B4E9" opacity="0.80" />
+  <rect x="108.77" y="346.27" width="5.16" height="13.73" fill="#56B4E9" opacity="0.80" />
+  <rect x="116.36" y="208.96" width="5.16" height="151.04" fill="#56B4E9" opacity="0.80" />
+  <rect x="123.96" y="349.88" width="5.16" height="10.12" fill="#56B4E9" opacity="0.80" />
+  <rect x="131.55" y="351.33" width="5.16" height="8.67" fill="#56B4E9" opacity="0.80" />
+  <rect x="139.14" y="174.99" width="5.16" height="185.01" fill="#56B4E9" opacity="0.80" />
+  <rect x="146.73" y="102.00" width="5.16" height="258.00" fill="#56B4E9" opacity="0.80" />
+  <rect x="154.33" y="306.52" width="5.16" height="53.48" fill="#56B4E9" opacity="0.80" />
+  <rect x="161.92" y="349.88" width="5.16" height="10.12" fill="#56B4E9" opacity="0.80" />
+  <rect x="169.51" y="345.55" width="5.16" height="14.45" fill="#56B4E9" opacity="0.80" />
+  <rect x="177.10" y="329.65" width="5.16" height="30.35" fill="#56B4E9" opacity="0.80" />
+  <rect x="184.70" y="316.64" width="5.16" height="43.36" fill="#56B4E9" opacity="0.80" />
+  <rect x="192.29" y="309.41" width="5.16" height="50.59" fill="#56B4E9" opacity="0.80" />
+  <rect x="199.88" y="320.97" width="5.16" height="39.03" fill="#56B4E9" opacity="0.80" />
+  <rect x="207.47" y="300.02" width="5.16" height="59.98" fill="#56B4E9" opacity="0.80" />
+  <rect x="215.07" y="303.63" width="5.16" height="56.37" fill="#56B4E9" opacity="0.80" />
+  <rect x="222.66" y="318.08" width="5.16" height="41.92" fill="#56B4E9" opacity="0.80" />
+  <rect x="230.25" y="337.60" width="5.16" height="22.40" fill="#56B4E9" opacity="0.80" />
+  <rect x="237.84" y="321.70" width="5.16" height="38.30" fill="#56B4E9" opacity="0.80" />
+  <rect x="245.44" y="336.87" width="5.16" height="23.13" fill="#56B4E9" opacity="0.80" />
+  <rect x="253.03" y="340.49" width="5.16" height="19.51" fill="#56B4E9" opacity="0.80" />
+  <rect x="260.62" y="356.39" width="5.16" height="3.61" fill="#56B4E9" opacity="0.80" />
+  <rect x="268.21" y="355.66" width="5.16" height="4.34" fill="#56B4E9" opacity="0.80" />
+  <rect x="275.81" y="349.88" width="5.16" height="10.12" fill="#56B4E9" opacity="0.80" />
+  <rect x="283.40" y="344.10" width="5.16" height="15.90" fill="#56B4E9" opacity="0.80" />
+  <rect x="290.99" y="359.28" width="5.16" height="0.72" fill="#56B4E9" opacity="0.80" />
+  <rect x="298.59" y="341.93" width="5.16" height="18.07" fill="#56B4E9" opacity="0.80" />
+  <rect x="306.18" y="346.27" width="5.16" height="13.73" fill="#56B4E9" opacity="0.80" />
+  <rect x="313.77" y="346.27" width="5.16" height="13.73" fill="#56B4E9" opacity="0.80" />
+  <rect x="321.36" y="333.26" width="5.16" height="26.74" fill="#56B4E9" opacity="0.80" />
+  <rect x="328.96" y="345.55" width="5.16" height="14.45" fill="#56B4E9" opacity="0.80" />
+  <rect x="336.55" y="350.61" width="5.16" height="9.39" fill="#56B4E9" opacity="0.80" />
+  <rect x="344.14" y="334.71" width="5.16" height="25.29" fill="#56B4E9" opacity="0.80" />
+  <rect x="351.73" y="349.16" width="5.16" height="10.84" fill="#56B4E9" opacity="0.80" />
+  <rect x="359.33" y="354.22" width="5.16" height="5.78" fill="#56B4E9" opacity="0.80" />
+  <rect x="366.92" y="354.22" width="5.16" height="5.78" fill="#56B4E9" opacity="0.80" />
+  <rect x="374.51" y="354.22" width="5.16" height="5.78" fill="#56B4E9" opacity="0.80" />
+  <rect x="382.10" y="354.22" width="5.16" height="5.78" fill="#56B4E9" opacity="0.80" />
+  <rect x="389.70" y="337.60" width="5.16" height="22.40" fill="#56B4E9" opacity="0.80" />
+  <rect x="397.29" y="354.22" width="5.16" height="5.78" fill="#56B4E9" opacity="0.80" />
+  <rect x="404.88" y="354.22" width="5.16" height="5.78" fill="#56B4E9" opacity="0.80" />
+  <rect x="412.47" y="331.09" width="5.16" height="28.91" fill="#56B4E9" opacity="0.80" />
+  <rect x="420.07" y="354.22" width="5.16" height="5.78" fill="#56B4E9" opacity="0.80" />
+  <rect x="427.66" y="354.22" width="5.16" height="5.78" fill="#56B4E9" opacity="0.80" />
+  <rect x="435.25" y="354.22" width="5.16" height="5.78" fill="#56B4E9" opacity="0.80" />
+  <rect x="442.84" y="340.49" width="5.16" height="19.51" fill="#56B4E9" opacity="0.80" />
+  <rect x="450.44" y="355.66" width="5.16" height="4.34" fill="#56B4E9" opacity="0.80" />
+  <rect x="458.03" y="354.22" width="5.16" height="5.78" fill="#56B4E9" opacity="0.80" />
+  <rect x="465.62" y="360.00" width="5.16" height="0.00" fill="#56B4E9" opacity="0.80" />
+  <text x="65.80" y="376" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans SC', 'Microsoft YaHei', Arial, sans-serif" font-size="10" fill="#64748B">D1</text>
+  <text x="270.80" y="376" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans SC', 'Microsoft YaHei', Arial, sans-serif" font-size="10" fill="#64748B">D28</text>
+  <text x="468.20" y="376" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans SC', 'Microsoft YaHei', Arial, sans-serif" font-size="10" fill="#64748B">D54</text>
+  <circle cx="87.62" cy="288.23" r="3.5" fill="#0072B2" stroke="#FFFFFF" stroke-width="1" />
+  <circle cx="138.88" cy="251.87" r="3.5" fill="#0072B2" stroke="#FFFFFF" stroke-width="1" />
+  <circle cx="190.12" cy="213.94" r="3.5" fill="#0072B2" stroke="#FFFFFF" stroke-width="1" />
+  <circle cx="241.38" cy="192.16" r="3.5" fill="#0072B2" stroke="#FFFFFF" stroke-width="1" />
+  <circle cx="292.62" cy="168.04" r="3.5" fill="#0072B2" stroke="#FFFFFF" stroke-width="1" />
+  <circle cx="343.88" cy="144.31" r="3.5" fill="#0072B2" stroke="#FFFFFF" stroke-width="1" />
+  <circle cx="395.12" cy="121.56" r="3.5" fill="#0072B2" stroke="#FFFFFF" stroke-width="1" />
   <circle cx="446.38" cy="106.00" r="3.5" fill="#0072B2" stroke="#FFFFFF" stroke-width="1" />
-  <polyline points="87.62,289.48 138.88,252.07 190.12,208.72 241.38,187.69 292.62,164.62 343.88,141.91 395.12,120.14 446.38,106.00" fill="none" stroke="#0072B2" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" />
+  <polyline points="87.62,288.23 138.88,251.87 190.12,213.94 241.38,192.16 292.62,168.04 343.88,144.31 395.12,121.56 446.38,106.00" fill="none" stroke="#0072B2" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" />
   <rect x="62" y="392" width="12" height="8" fill="#56B4E9" />
   <text x="80" y="400" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans SC', 'Microsoft YaHei', Arial, sans-serif" font-size="10.5" fill="#334155">Daily human turns (left axis)</text>
   <line x1="247" y1="396" x2="267" y2="396" stroke="#0072B2" stroke-width="2.4" />
@@ -127,11 +128,11 @@
   <circle cx="909.12" cy="327.75" r="3.6" fill="#009E73" stroke="#FFFFFF" stroke-width="1" />
   <circle cx="909.12" cy="311.62" r="3.6" fill="#D55E00" stroke="#FFFFFF" stroke-width="1" />
   <text x="909.12" y="376" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans SC', 'Microsoft YaHei', Arial, sans-serif" font-size="10" fill="#64748B">W7</text>
-  <circle cx="960.38" cy="318.07" r="3.6" fill="#009E73" stroke="#FFFFFF" stroke-width="1" />
-  <circle cx="960.38" cy="298.73" r="3.6" fill="#D55E00" stroke="#FFFFFF" stroke-width="1" />
+  <circle cx="960.38" cy="314.85" r="3.6" fill="#009E73" stroke="#FFFFFF" stroke-width="1" />
+  <circle cx="960.38" cy="295.50" r="3.6" fill="#D55E00" stroke="#FFFFFF" stroke-width="1" />
   <text x="960.38" y="376" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans SC', 'Microsoft YaHei', Arial, sans-serif" font-size="10" fill="#64748B">W8</text>
-  <polyline points="601.62,324.52 652.88,324.52 704.12,327.75 755.38,327.75 806.62,324.52 857.88,327.75 909.12,327.75 960.38,318.07" fill="none" stroke="#009E73" stroke-width="2.2" stroke-linejoin="round" />
-  <polyline points="601.62,279.38 652.88,305.18 704.12,292.27 755.38,301.95 806.62,295.50 857.88,306.46 909.12,311.62 960.38,298.73" fill="none" stroke="#D55E00" stroke-width="2.2" stroke-linejoin="round" />
+  <polyline points="601.62,324.52 652.88,324.52 704.12,327.75 755.38,327.75 806.62,324.52 857.88,327.75 909.12,327.75 960.38,314.85" fill="none" stroke="#009E73" stroke-width="2.2" stroke-linejoin="round" />
+  <polyline points="601.62,279.38 652.88,305.18 704.12,292.27 755.38,301.95 806.62,295.50 857.88,306.46 909.12,311.62 960.38,295.50" fill="none" stroke="#D55E00" stroke-width="2.2" stroke-linejoin="round" />
   <line x1="576" y1="396" x2="596" y2="396" stroke="#009E73" stroke-width="2.2" />
   <text x="602" y="400" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans SC', 'Microsoft YaHei', Arial, sans-serif" font-size="10.5" fill="#334155">Bubble length P50 (chars)</text>
   <line x1="761" y1="396" x2="781" y2="396" stroke="#D55E00" stroke-width="2.2" />

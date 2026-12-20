@@ -7,6 +7,33 @@
   "labeled_file": "holdout_dirty_100_labeled.jsonl",
   "total_items": 100,
   "mcnemar": {
+    "S2_cascade_balanced vs S0_all_llm": {
+      "n_total": 100,
+      "both_correct": 66,
+      "both_wrong": 9,
+      "a_only_correct": 23,
+      "b_only_correct": 2,
+      "discordant_n": 25,
+      "p_value_two_tailed": 1.943e-05
+    },
+    "S2_cascade_balanced vs S1_pure_rules": {
+      "n_total": 100,
+      "both_correct": 87,
+      "both_wrong": 6,
+      "a_only_correct": 2,
+      "b_only_correct": 5,
+      "discordant_n": 7,
+      "p_value_two_tailed": 0.453125
+    },
+    "S1_pure_rules vs S0_all_llm": {
+      "n_total": 100,
+      "both_correct": 64,
+      "both_wrong": 4,
+      "a_only_correct": 28,
+      "b_only_correct": 4,
+      "discordant_n": 32,
+      "p_value_two_tailed": 1.93e-05
+    },
     "S2_cascade_recall vs S0_all_llm": {
       "n_total": 100,
       "both_correct": 68,
@@ -23,7 +50,7 @@
       "a_only_correct": 4,
       "b_only_correct": 26,
       "discordant_n": 30,
-      "p_value_two_tailed": 5.9e-05
+      "p_value_two_tailed": 5.948e-05
     }
   },
   "per_item_correctness": {
