@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="小鱼 App 图标">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#172554" />
+      <stop offset="100%" stop-color="#111318" />
+    </linearGradient>
+    <linearGradient id="fish" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#60a5fa" />
+      <stop offset="100%" stop-color="#2dd4bf" />
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#bg)" />
+  <circle cx="176" cy="78" r="10" fill="#93c5fd" opacity="0.45" />
+  <circle cx="198" cy="58" r="6" fill="#99f6e4" opacity="0.55" />
+  <path d="M56 128 C78 86, 134 80, 168 128 C134 176, 78 170, 56 128 Z" fill="url(#fish)" />
+  <path d="M160 128 L204 94 L196 128 L204 162 Z" fill="url(#fish)" />
+  <circle cx="94" cy="118" r="7" fill="#0f172a" />
+  <circle cx="92" cy="116" r="2.5" fill="#f8fafc" />
+  <path d="M84 140 Q106 150 124 136" fill="none" stroke="#0f172a" stroke-width="5" stroke-linecap="round" opacity="0.35" />
+</svg>

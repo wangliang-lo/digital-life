@@ -1,0 +1,68 @@
+name: Build Xiaoyu Android Debug APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_version:
+        description: 'Optional display version tag (e.g. 0.1.0-beta.1)'
+        required: false
+        default: '0.1.0-beta.1'
+        type: string
+
+jobs:
+  build-android-debug:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile_apk_scaffold
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup JDK 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Capacitor dependencies
+        run: npm install
+
+      - name: Sync web assets
+        run: npm run sync:web
+
+      - name: Initialize Android project
+        run: npx cap add android
+
+      - name: Sync Capacitor Android bridge
+        run: npx cap sync android
+
+      - name: Patch AndroidManifest.xml (idempotent)
+        run: node scripts/prepare-android.mjs
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x android/gradlew
+
+      - name: Build Debug APK
+        env:
+          APP_VERSION: ${{ inputs.app_version }}
+        run: cd android && ./gradlew assembleDebug
+
+      - name: Rename artifact to xiaoyu-beta-debug.apk
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk xiaoyu-beta-debug.apk
+
+      - name: Upload xiaoyu-beta-debug.apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: xiaoyu-beta-debug-apk
+          path: mobile_apk_scaffold/xiaoyu-beta-debug.apk
+          if-no-files-found: error
